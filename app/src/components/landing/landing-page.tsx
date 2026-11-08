@@ -123,7 +123,7 @@ export function LandingPage() {
               </EnterChannelForm>
             </div>
           </div>
-          <span aria-hidden="true" className={styles.hint} />
+          <span aria-hidden="true" data-scroll-hint className={styles.hint} />
         </section>
 
         {/* 3. Sáu ô số liệu */}
