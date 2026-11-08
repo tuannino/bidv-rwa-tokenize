@@ -1,10 +1,34 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
 import { isBelowFold, revealDelay, revealKind } from '@/components/motion/motion-math';
 import { easeInOutCubic, rollCells, scrollDuration, shouldRoll, tweenTop } from '@/components/motion/landing-motion';
+import { RollingValue } from '@/components/motion/rolling-value';
+import { LandingPage, integer, oneDecimal } from '@/components/landing/landing-page';
+import { WPT_ANNUAL_YIELD_PERCENT } from '@/lib/config/issue-terms';
+import { MOCK_PROJECTS, MOCK_WIND_STATS } from '@/lib/mock-data';
+
+vi.mock('@/app/actions/session', () => ({ setChannel: vi.fn() }));
 
 /**
  * FE-UX-08: chuyển động hoàn thiện (design mục 3).
  */
+const APP = path.resolve(__dirname, '..');
+const read = (file: string) => readFileSync(path.join(APP, file), 'utf8');
+const FORBIDDEN = /[\u00b7\u2014\u2192]/;
+
+/** Sáu giá trị của hàng ô số liệu `/gioi-thieu`, tính từ hằng như trang (không viết cứng). */
+const KPI_TEXTS = [
+  integer(MOCK_PROJECTS.length),
+  oneDecimal(MOCK_WIND_STATS.totalCapacityMw),
+  integer(MOCK_WIND_STATS.cumulativeGenerationMwh),
+  integer(MOCK_WIND_STATS.wptIssued),
+  oneDecimal(MOCK_WIND_STATS.profitDistributedVndBn),
+  oneDecimal(WPT_ANNUAL_YIELD_PERCENT),
+];
+const stripTags = (html: string) => html.replace(/<[^>]*>/g, '');
 
 describe('FE-UX-08 nhóm 2: hàm thuần', () => {
   it('isBelowFold: đúng mép dưới là dưới mép; cao hơn 1 px hoặc âm thì không', () => {
@@ -82,5 +106,49 @@ describe('FE-UX-08 nhóm 2: hàm thuần', () => {
       expect(top).toBeGreaterThanOrEqual(0);
       prev = top;
     }
+  });
+});
+
+describe('FE-UX-08 nhóm 3: RollingValue dựng ở máy chủ', () => {
+  it.each(KPI_TEXTS)('%s: chữ đúng chuỗi cuối, mỗi chữ số có data-digit và --d, chưa có data-roll', (text) => {
+    const html = renderToStaticMarkup(createElement(RollingValue, { text }));
+    expect(stripTags(html)).toBe(text);
+    const digits = [...html.matchAll(/<span data-digit="" style="--d:(\d)">(\d)<\/span>/g)];
+    expect(digits.length).toBe([...text].filter((char) => char >= '0' && char <= '9').length);
+    for (const [, d, shown] of digits) expect(d).toBe(shown);
+    expect(html).not.toContain('data-roll=');
+    expect(html).not.toContain('tabular-nums');
+    expect(html).not.toMatch(FORBIDDEN);
+  });
+});
+
+describe('FE-UX-08 nhóm 4: /gioi-thieu dựng ở máy chủ', () => {
+  const html = renderToStaticMarkup(createElement(LandingPage));
+  const source = read('src/components/landing/landing-page.tsx');
+
+  it('đúng 6 ô số liệu có data-reveal="gust" và chứa số lăn đúng chữ', () => {
+    const parts = html.split('data-kpi=""').slice(1);
+    expect(parts).toHaveLength(6);
+    parts.forEach((part, index) => {
+      const openTag = part.slice(0, part.indexOf('>'));
+      expect(openTag, `ô ${index + 1}`).toContain('data-reveal="gust"');
+      expect(part, `ô ${index + 1}`).toContain('data-rolling=""');
+      const value = part.slice(part.indexOf('data-rolling=""'));
+      expect(stripTags('<span ' + value).startsWith(KPI_TEXTS[index]), `ô ${index + 1}`).toBe(true);
+    });
+  });
+
+  it('section có id không có data-reveal; số data-reveal="title" bằng số SectionHead', () => {
+    const sections = [...html.matchAll(/<section[^>]*>/g)].map((match) => match[0]);
+    expect(sections.filter((tag) => tag.includes(' id=')).length).toBeGreaterThanOrEqual(4);
+    for (const tag of sections) if (tag.includes(' id=')) expect(tag).not.toContain('data-reveal');
+    const heads = (source.match(/<SectionHead\b/g) ?? []).length;
+    expect(heads).toBe(4);
+    expect((html.match(/data-reveal="title"/g) ?? []).length).toBe(heads);
+  });
+
+  it('máy chủ không ẩn gì: không phần tử nào có data-reveal-state', () => {
+    expect(html).not.toContain('data-reveal-state');
+    expect(html).toContain('data-scroll-hint');
   });
 });

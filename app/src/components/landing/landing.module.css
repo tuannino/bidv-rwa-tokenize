@@ -93,6 +93,15 @@
   }
 }
 
+/* FE-UX-08 QĐ-2: sáu ô số liệu vào lần lượt ngay khi trang hiện (chạy cả trước hydrate). Ô đã nhận
+   `data-reveal-state` (nằm dưới mép lúc hydrate, hiện khi cuộn tới; hoặc đã xong) không chạy kiểu này. */
+.kpiIn:not([data-reveal-state]) {
+  animation: kpi-in .8s var(--ease-wind) calc(.45s + var(--i) * .07s) both;
+}
+@keyframes kpi-in {
+  from { opacity: 0; translate: 0 18px; }
+}
+
 /* Năm chặng: ba chấm chạy dọc đường ray. Mỗi chấm là một lớp rộng bằng đường ray, dịch bằng
    translate theo phần trăm bề rộng của chính nó (chỉ đổi translate, opacity). */
 .pulse {

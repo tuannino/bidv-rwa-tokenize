@@ -7,6 +7,7 @@ import { useTheme } from "next-themes";
 import { useIsMounted } from "@/lib/hooks/use-is-mounted";
 import { headerProgress, progressRange, stepProgress } from "./header-progress";
 import { HeaderWalletButton } from "./header-wallet-button";
+import { RevealOnScroll } from "@/components/motion/reveal-on-scroll";
 import { MENU_BUTTON_ID, openDrawer, useDrawerPath, useNarrow } from "./shell-state";
 
 interface HeaderProps {
@@ -152,10 +153,13 @@ export function Header({ breadcrumbs = [], logo }: HeaderProps) {
 /** Vùng nội dung chính; có `inert` khi ngăn kéo đang mở (FE-UX-01b QĐ-4). */
 export function ShellMain({ children }: { children: React.ReactNode }) {
   const open = useDrawerOpen();
+  const pathname = usePathname();
   return (
     <main inert={open} className="flex-1 px-3 pt-4 pb-6 min-[1100px]:px-6">
       {/* FE-UX-01c QĐ-4: nội dung màn hiện dần, dịch lên khi vào màn (`rise` trong `globals.css`). */}
       <div data-page-enter>{children}</div>
+      {/* FE-UX-08 QĐ-1: ô số liệu, thẻ nằm dưới mép hiện dần khi cuộn tới; `key` để chạy lại khi đổi trang. */}
+      <RevealOnScroll key={pathname} scope="[data-page-enter]" targets='[data-kpi], [data-slot="card"]' />
     </main>
   );
 }
