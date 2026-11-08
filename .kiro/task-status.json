@@ -80,7 +80,8 @@
     "FE-UX-06b",
     "FIX-08",
     "FE-UX-07a",
-    "FE-UX-07b"
+    "FE-UX-07b",
+    "FE-UX-08"
   ],
   "inProgress": [],
   "planned": [
@@ -94,8 +95,7 @@
     "IN-02",
     "SC-04",
     "SC-08",
-    "IN-03",
-    "FE-UX-08"
+    "IN-03"
   ],
   "_reservedByFE20": {
     "_why": "FE-20 phải ghi 'màn nào chờ task nào' lên từng trang chỗ trống, nhưng lộ trình chưa có mã cho năm việc dưới đây. Đặt trước ở đây để marker hợp lệ; Owner đổi tên thì grep đúng mã là xong. Xem docs/CHECKPOINT_FE20.md mục câu hỏi mở.",

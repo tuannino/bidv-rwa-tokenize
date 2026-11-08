@@ -1,12 +1,14 @@
+/// <reference types="react/canary" />
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, ViewTransition } from "react";
 import { Menu, Sun, Moon } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useIsMounted } from "@/lib/hooks/use-is-mounted";
 import { headerProgress, progressRange, stepProgress } from "./header-progress";
 import { HeaderWalletButton } from "./header-wallet-button";
+import { RevealOnScroll } from "@/components/motion/reveal-on-scroll";
 import { MENU_BUTTON_ID, openDrawer, useDrawerPath, useNarrow } from "./shell-state";
 
 interface HeaderProps {
@@ -49,6 +51,10 @@ export function Header({ breadcrumbs = [], logo }: HeaderProps) {
     const scroller = header?.parentElement;
     if (!header || !scroller) return;
     const main = scroller.querySelector("main");
+    // FE-UX-08 QĐ-4: tiêu đề màn (`h1` đầu tiên trong `main`, chính phần tử `progressRange` đọc) mờ dần theo
+    // cùng `--hp`; ghi lên đúng phần tử đó, không lên tổ tiên (biến kế thừa làm tính lại kiểu cả cây).
+    const title = main?.querySelector<HTMLElement>("h1") ?? null;
+    title?.setAttribute("data-title-fade", "");
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let range = progressRange(scroller, main);
     let target = 0;
@@ -57,6 +63,7 @@ export function Header({ breadcrumbs = [], logo }: HeaderProps) {
     const tick = () => {
       current = stepProgress({ current, target, reduce: motion.matches });
       header.style.setProperty("--hp", current.toFixed(3));
+      title?.style.setProperty("--hp", current.toFixed(3));
       header.toggleAttribute("data-on", current > 0.5);
       frame = current !== target ? window.requestAnimationFrame(tick) : 0;
     };
@@ -75,6 +82,8 @@ export function Header({ breadcrumbs = [], logo }: HeaderProps) {
       scroller.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
       window.cancelAnimationFrame(frame);
+      title?.removeAttribute("data-title-fade");
+      title?.style.removeProperty("--hp");
     };
   }, [pathname]);
 
@@ -91,6 +100,8 @@ export function Header({ breadcrumbs = [], logo }: HeaderProps) {
         "[backdrop-filter:blur(14px)] min-[1100px]:[backdrop-filter:blur(calc(var(--hp)*18px))_saturate(calc(1_+_var(--hp)*0.35))]",
         "[box-shadow:0_10px_28px_-18px_color-mix(in_oklab,var(--hdr-shadow)_calc(var(--hp)*90%),transparent)]",
         "dark:[box-shadow:0_1px_0_color-mix(in_oklab,var(--hdr-shadow)_calc(var(--hp)*6%),transparent)]",
+        // FE-UX-08 QĐ-6: khi đổi trang, thanh đầu chụp riêng, nằm trên ảnh nội dung cũ (`globals.css`).
+        "[view-transition-name:shell-header]",
       ].join(" ")}
     >
       {/* QĐ-3: nền xanh tối hiện theo `--hp`; dưới 1100 px ở Sáng còn 4% ở đầu trang. Là phần tử riêng thay
@@ -152,10 +163,18 @@ export function Header({ breadcrumbs = [], logo }: HeaderProps) {
 /** Vùng nội dung chính; có `inert` khi ngăn kéo đang mở (FE-UX-01b QĐ-4). */
 export function ShellMain({ children }: { children: React.ReactNode }) {
   const open = useDrawerOpen();
+  const pathname = usePathname();
   return (
     <main inert={open} className="flex-1 px-3 pt-4 pb-6 min-[1100px]:px-6">
-      {/* FE-UX-01c QĐ-4: nội dung màn hiện dần, dịch lên khi vào màn (`rise` trong `globals.css`). */}
-      <div data-page-enter>{children}</div>
+      {/* FE-UX-01c QĐ-4: nội dung màn hiện dần, dịch lên khi vào màn (`rise` trong `globals.css`).
+          FE-UX-08 QĐ-6: đổi trang thì nội dung cũ mờ đi (`page-out`); nội dung mới vẫn vào bằng `rise`. Mỗi
+          trang tự dựng khung (cả `main` dựng mới), nên ranh giới có tên để React ghép cặp cũ, mới; không tên
+          thì `exit` không chạy vì nằm trong `main` đang bị gỡ. */}
+      <ViewTransition key={pathname} name="page-content" share="page-out" enter="none" exit="page-out" update="none" default="none">
+        <div data-page-enter>{children}</div>
+      </ViewTransition>
+      {/* FE-UX-08 QĐ-1: ô số liệu, thẻ nằm dưới mép hiện dần khi cuộn tới; `key` để chạy lại khi đổi trang. */}
+      <RevealOnScroll key={pathname} scope="[data-page-enter]" targets='[data-kpi], [data-slot="card"]' />
     </main>
   );
 }

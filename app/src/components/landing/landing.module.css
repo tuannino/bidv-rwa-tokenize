@@ -58,10 +58,11 @@
   100% { transform: scale(2.8); opacity: 0; }
 }
 
-/* Gợi ý cuộn ở đáy màn đầu. */
+/* Gợi ý cuộn ở đáy màn đầu. FE-UX-08 QĐ-7: hàng ô số liệu kéo lên đè đáy màn đầu 36 px (từ 760 px
+   56 px, lớp `-mt-9`, `-mt-14` ở `landing-page.tsx`), nên gợi ý đặt trên mép trên hàng ô 8 px. */
 .hint {
   position: absolute;
-  bottom: 18px;
+  bottom: calc(36px + 8px);
   left: 50%;
   width: 26px;
   height: 40px;
@@ -85,6 +86,20 @@
   0% { opacity: 0; transform: translateY(-4px); }
   40% { opacity: 1; }
   100% { opacity: 0; transform: translateY(12px); }
+}
+@media (min-width: 760px) {
+  .hint {
+    bottom: calc(56px + 8px);
+  }
+}
+
+/* FE-UX-08 QĐ-2: sáu ô số liệu vào lần lượt ngay khi trang hiện (chạy cả trước hydrate). Ô đã nhận
+   `data-reveal-state` (nằm dưới mép lúc hydrate, hiện khi cuộn tới; hoặc đã xong) không chạy kiểu này. */
+.kpiIn:not([data-reveal-state]) {
+  animation: kpi-in .8s var(--ease-wind) calc(.45s + var(--i) * .07s) both;
+}
+@keyframes kpi-in {
+  from { opacity: 0; translate: 0 18px; }
 }
 
 /* Năm chặng: ba chấm chạy dọc đường ray. Mỗi chấm là một lớp rộng bằng đường ray, dịch bằng

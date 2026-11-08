@@ -4,6 +4,8 @@ import { Card } from '@/components/ui/card';
 import { Kpi } from '@/components/ui/kpi';
 import { UnverifiedNote } from '@/components/ui/unverified-note';
 import { BidvLogo } from '@/components/bidv-logo';
+import { RevealOnScroll } from '@/components/motion/reveal-on-scroll';
+import { RollingValue } from '@/components/motion/rolling-value';
 import { WPT_ANNUAL_YIELD_PERCENT } from '@/lib/config/issue-terms';
 import { MOCK_PROJECTS, MOCK_WIND_STATS, PROJECT_STATUS_LABELS, REGION_LABELS } from '@/lib/mock-data';
 import { cn } from '@/lib/utils';
@@ -23,8 +25,8 @@ import styles from './landing.module.css';
 const FRAME = 'mx-auto w-[min(1200px,calc(100%-48px))]';
 const SECTION = 'scroll-mt-24 py-16 min-[760px]:py-24';
 
-const integer = (value: number) => value.toLocaleString('vi-VN');
-const oneDecimal = (value: number) =>
+export const integer = (value: number) => value.toLocaleString('vi-VN');
+export const oneDecimal = (value: number) =>
   value.toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /** Nút lớn trên nền tối: trắng chữ xanh đậm, hoặc kính mờ chữ trắng (bản chốt `.btn.white`, `.btn.glass`). */
@@ -62,7 +64,7 @@ function Img3d({ name, size, className }: { name: string; size: number; classNam
 
 function SectionHead({ title, sub }: { title: string; sub?: string }) {
   return (
-    <div className="mb-9">
+    <div data-reveal="title" className="mb-9">
       <h2 className="max-w-[20ch] text-[clamp(28px,3.4vw,42px)] leading-[1.12] font-bold tracking-[-.02em]">{title}</h2>
       {sub && <p className="mt-3 max-w-[62ch] text-base text-muted-foreground">{sub}</p>}
     </div>
@@ -72,7 +74,9 @@ function SectionHead({ title, sub }: { title: string; sub?: string }) {
 export function LandingPage() {
   const totalTurbines = MOCK_PROJECTS.reduce((sum, project) => sum + project.turbines, 0);
   // Ô số liệu gọn hơn mặc định (bản chốt `.stats .kpi`): đệm 16 px, giá trị 23 px không xuống dòng.
-  const kpiValue = 'p-4 [&>p]:text-[23px] [&>p]:whitespace-nowrap';
+  const kpiValue = cn('p-4 [&>p]:text-[23px] [&>p]:whitespace-nowrap', styles.kpiIn);
+  // FE-UX-08 QĐ-2: thứ tự ô cho kiểu vào CSS (trễ theo `--i`); ô dưới mép lúc hydrate hiện khi cuộn tới.
+  const kpiIn = (index: number) => ({ 'data-reveal': 'gust', style: { '--i': index } as React.CSSProperties });
 
   return (
     <>
@@ -123,7 +127,7 @@ export function LandingPage() {
               </EnterChannelForm>
             </div>
           </div>
-          <span aria-hidden="true" className={styles.hint} />
+          <span aria-hidden="true" data-scroll-hint className={styles.hint} />
         </section>
 
         {/* 3. Sáu ô số liệu */}
@@ -131,50 +135,56 @@ export function LandingPage() {
           <Kpi
             tone="hl"
             className={kpiValue}
+            {...kpiIn(0)}
             label={<>Dự án điện gió<UnverifiedNote className="ml-1.5" /></>}
-            value={integer(MOCK_PROJECTS.length)}
+            value={<RollingValue text={integer(MOCK_PROJECTS.length)} />}
             sub="Gần bờ và ven biển"
           />
           <Kpi
             tone="leaf"
             className={kpiValue}
+            {...kpiIn(1)}
             label={<>Công suất đặt<UnverifiedNote className="ml-1.5" /></>}
-            value={oneDecimal(MOCK_WIND_STATS.totalCapacityMw)}
+            value={<RollingValue text={oneDecimal(MOCK_WIND_STATS.totalCapacityMw)} />}
             unit="MW"
             sub={`${integer(totalTurbines)} tua-bin`}
           />
           <Kpi
             className={kpiValue}
+            {...kpiIn(2)}
             label={<>Sản lượng luỹ kế<UnverifiedNote className="ml-1.5" /></>}
-            value={integer(MOCK_WIND_STATS.cumulativeGenerationMwh)}
+            value={<RollingValue text={integer(MOCK_WIND_STATS.cumulativeGenerationMwh)} />}
             unit="MWh"
             sub="Nguồn EnergyOracle"
           />
           <Kpi
             tone="leaf"
             className={kpiValue}
+            {...kpiIn(3)}
             label={<>WPT đã phát hành<UnverifiedNote className="ml-1.5" /></>}
-            value={integer(MOCK_WIND_STATS.wptIssued)}
+            value={<RollingValue text={integer(MOCK_WIND_STATS.wptIssued)} />}
             sub="Token quyền hưởng"
           />
           <Kpi
             tone="gold"
             className={kpiValue}
+            {...kpiIn(4)}
             label={<>Lợi tức đã chia<UnverifiedNote className="ml-1.5" /></>}
-            value={oneDecimal(MOCK_WIND_STATS.profitDistributedVndBn)}
+            value={<RollingValue text={oneDecimal(MOCK_WIND_STATS.profitDistributedVndBn)} />}
             unit="tỷ"
             sub={`VND, ${MOCK_WIND_STATS.distributionPeriods} kỳ`}
           />
           <Kpi
             tone="au"
             className={kpiValue}
+            {...kpiIn(5)}
             label={
               <>
                 Lợi tức mục tiêu
                 <UnverifiedNote className="ml-1.5" title="Hằng mặc định, chưa đọc cấu hình đang hiệu lực" />
               </>
             }
-            value={oneDecimal(WPT_ANNUAL_YIELD_PERCENT)}
+            value={<RollingValue text={oneDecimal(WPT_ANNUAL_YIELD_PERCENT)} />}
             unit="%/năm"
             sub="Theo điều khoản phát hành"
           />
@@ -187,7 +197,7 @@ export function LandingPage() {
               title="Gió hoá dòng tiền trong năm chặng"
               sub="Mỗi kỳ, sản lượng điện của nhà máy trở thành doanh thu, đi vào vault thanh toán của dự án rồi được chia cho người nắm giữ WPT theo tỷ lệ sở hữu."
             />
-            <div className="relative grid gap-[22px] min-[760px]:grid-cols-5 min-[760px]:gap-0">
+            <div data-reveal="lift" className="relative grid gap-[22px] min-[760px]:grid-cols-5 min-[760px]:gap-0">
               <span
                 aria-hidden="true"
                 className={cn(styles.rail, 'absolute inset-x-[10%] top-11 hidden h-1 rounded-full min-[760px]:block')}
@@ -223,7 +233,7 @@ export function LandingPage() {
               {MOCK_PROJECTS.map((project, index) => {
                 const pic = PROJECT_PICS[index % PROJECT_PICS.length];
                 return (
-                  <article key={project.id} className="lift relative overflow-hidden rounded-[28px] bg-card ring-1 ring-border">
+                  <article key={project.id} data-reveal="lift" className="lift relative overflow-hidden rounded-[28px] bg-card ring-1 ring-border">
                     <div className={cn(pic.tile, 'relative h-[190px] overflow-hidden')}>
                       {pic.overlay && <span aria-hidden="true" className="absolute inset-0 bg-(--tile-hl-chip)" />}
                       <div className={cn(styles.pic, 'absolute inset-0')}>
@@ -270,7 +280,7 @@ export function LandingPage() {
               title="Một nền tảng, bốn vai"
               sub="Chọn vai để vào thử hệ thống. Mỗi vai thấy đúng menu và quyền của mình."
             />
-            <div className="grid gap-4 min-[760px]:grid-cols-2 min-[1100px]:grid-cols-4">
+            <div data-reveal="lift" className="grid gap-4 min-[760px]:grid-cols-2 min-[1100px]:grid-cols-4">
               {LANDING_ROLES.map((role) => (
                 <EnterChannelForm
                   key={role.channel}
@@ -302,7 +312,7 @@ export function LandingPage() {
             <SectionHead title="Minh bạch và kiểm soát như ngân hàng" />
             <div className="grid gap-4 min-[760px]:grid-cols-2 min-[1100px]:grid-cols-4">
               {TRUST.map((item) => (
-                <Card key={item.label} className="group lift gap-0 p-5">
+                <Card key={item.label} data-reveal="lift" className="group lift gap-0 p-5">
                   <div className="mb-3.5 grid size-12 place-items-center rounded-2xl bg-muted">
                     <Img3d name={item.image} size={34} className="size-[34px] transition-transform duration-700 ease-spring group-hover:scale-115 group-hover:-rotate-8" />
                   </div>
@@ -317,7 +327,7 @@ export function LandingPage() {
         {/* 8. Khối kết */}
         <section className={cn(SECTION, 'pt-0 min-[760px]:pt-0')}>
           <div className={FRAME}>
-            <div className="tile-hl relative isolate overflow-hidden rounded-[28px] px-[22px] py-12 text-center min-[760px]:rounded-[36px] min-[760px]:px-12 min-[760px]:py-16">
+            <div data-reveal="lift" className="tile-hl relative isolate overflow-hidden rounded-[28px] px-[22px] py-12 text-center min-[760px]:rounded-[36px] min-[760px]:px-12 min-[760px]:py-16">
               <TurbineScene turbines={9} className="h-[60%] opacity-35" />
               <h2 className="relative text-[clamp(28px,3.4vw,44px)] font-bold tracking-[-.02em]">Sẵn sàng xem thử hệ thống?</h2>
               <p className="relative mx-auto mt-3 max-w-[56ch] text-(--tile-hl-sub)">
@@ -340,6 +350,7 @@ export function LandingPage() {
             </div>
           </div>
         </section>
+        <RevealOnScroll scope="main#top" targets="[data-reveal]" />
       </main>
 
       <footer className={cn(FRAME, 'pt-14 pb-10')}>
