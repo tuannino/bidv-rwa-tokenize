@@ -5,11 +5,14 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  /* FE-UX-01c: easing dùng chung (lớp `ease-wind`, `ease-spring`). */
+  --ease-wind: cubic-bezier(.16, 1, .3, 1);
+  --ease-spring: cubic-bezier(.34, 1.4, .64, 1);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-sans: var(--font-roboto);
+  --font-heading: var(--font-roboto);
+  --font-code: var(--font-roboto-condensed);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -39,6 +42,15 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  /* FE-UX-02a: nền và chữ trạng thái (lớp `bg-ok-bg`, `text-ok-ink`, ...). */
+  --color-ok-bg: var(--ok-bg);
+  --color-ok-ink: var(--ok-ink);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-ink: var(--warn-ink);
+  --color-bad-bg: var(--bad-bg);
+  --color-bad-ink: var(--bad-ink);
+  --color-info-bg: var(--info-bg);
+  --color-info-ink: var(--info-ink);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -48,115 +60,151 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* ── BIDV Brand Colors ──────────────────────────────────────────────────────
-   Primary:  BIDV Green  #1a6b3c  (forest green)
-   Accent:   BIDV Gold   #b8860b  (dark goldenrod)
-   ───────────────────────────────────────────────────────────────────────── */
-
 :root {
-  /* BIDV Light Mode */
-  --background:            oklch(0.98 0.004 145);   /* near-white with green tint */
-  --foreground:            oklch(0.18 0.02 145);    /* deep green-black */
-  --card:                  oklch(1 0 0);
-  --card-foreground:       oklch(0.18 0.02 145);
-  --popover:               oklch(1 0 0);
-  --popover-foreground:    oklch(0.18 0.02 145);
-
-  /* Primary = BIDV Green */
-  --primary:               oklch(0.42 0.12 145);
-  --primary-foreground:    oklch(0.98 0 0);
-
-  /* Secondary = light green tint */
-  --secondary:             oklch(0.94 0.025 145);
-  --secondary-foreground:  oklch(0.3 0.08 145);
-
-  --muted:                 oklch(0.94 0.012 145);
-  --muted-foreground:      oklch(0.52 0.04 145);
-
-  /* Accent = BIDV Gold */
-  --accent:                oklch(0.72 0.13 82);
-  --accent-foreground:     oklch(0.15 0.04 82);
-
-  --destructive:           oklch(0.577 0.245 27.325);
-  --border:                oklch(0.88 0.02 145);
-  --input:                 oklch(0.88 0.02 145);
-  --ring:                  oklch(0.42 0.12 145);
-
-  /* Bảng màu chart (điện gió): xanh BIDV · vàng đồng · sky-blue · amber-đỏ · teal.
-     KHÔNG dùng tím: hue tím lạc tông trên nền xanh-vàng và khó nhìn.
-     chart-5 đã đổi sang teal hue 195 — gợi "gió/năng lượng".
-     Mọi màu dưới đây đã kiểm >= 3:1 so với --card ở CẢ light và dark (WCAG 1.4.11). */
-  --chart-1:               oklch(0.42 0.12 145);   /* BIDV green */
-  /* Gold của chart tối hơn --accent: ở L 0.72 nó chỉ đạt 2.5:1 trên nền card trắng,
-     dưới ngưỡng 3:1 (WCAG 1.4.11) cho đường/vùng biểu đồ. Giữ nguyên hue vàng 82. */
-  --chart-2:               oklch(0.60 0.13 82);    /* BIDV gold (đã hạ L cho tương phản) */
-  --chart-3:               oklch(0.55 0.15 250);   /* sky-blue */
-  --chart-4:               oklch(0.62 0.18 30);    /* amber-đỏ */
-  --chart-5:               oklch(0.60 0.10 195);   /* teal */
-
+  /* Token theo bản chốt UI/UX (xanh ngọc, vàng). Sáng ở :root, Tối ở .dark.
+     Ràng buộc tương phản (WCAG): chữ từ 4,5:1, đồ hoạ từ 3:1 trên nền đặt chúng.
+     Biểu đồ Sáng dùng vàng đậm, xanh 500 thay màu bản chốt vì màu gốc dưới 3:1 trên trắng.
+     --chart-4 đang làm màu chữ nên giữ từ 4,5:1 trên --card. */
+  --background:                   #eff4f4;
+  --foreground:                   #0e1e1d;
+  --card:                         #ffffff;
+  --card-foreground:              #0e1e1d;
+  --popover:                      #ffffff;
+  --popover-foreground:           #0e1e1d;
+  --primary:                      #176e6d;
+  --primary-foreground:           #ffffff;
+  --secondary:                    #f3f7f7;
+  --secondary-foreground:         #324443;
+  --muted:                        #f3f7f7;
+  --muted-foreground:             #556867;
+  --accent:                       #c9971c;
+  --accent-foreground:            #0e1e1d;
+  --destructive:                  #b42318;
+  --border:                       #e1e8e8;
+  --input:                        #e1e8e8;
+  --ring:                         #37a7a5;
+  --chart-1:                      #176e6d;
+  --chart-2:                      #a87a09;
+  --chart-3:                      #1e8886;
+  --chart-4:                      #115d5c;
+  --chart-5:                      #8a6406;
   --radius: 0.625rem;
+  --sidebar:                      #ffffff;
+  --sidebar-foreground:           #0e1e1d;
+  --sidebar-primary:              #176e6d;
+  --sidebar-primary-foreground:   #ffffff;
+  --sidebar-accent:               #dff1f1;
+  --sidebar-accent-foreground:    #0e1e1d;
+  --sidebar-border:               #e1e8e8;
+  --sidebar-ring:                 #37a7a5;
 
-  /* Sidebar light */
-  --sidebar:                      oklch(0.96 0.018 145);
-  --sidebar-foreground:           oklch(0.2 0.04 145);
-  --sidebar-primary:              oklch(0.42 0.12 145);
-  --sidebar-primary-foreground:   oklch(0.98 0 0);
-  --sidebar-accent:               oklch(0.90 0.03 145);
-  --sidebar-accent-foreground:    oklch(0.25 0.06 145);
-  --sidebar-border:               oklch(0.85 0.025 145);
-  --sidebar-ring:                 oklch(0.42 0.12 145);
+  /* FE-UX-02a: trạng thái (bản chốt c.css dòng 19). */
+  --ok-bg:                        #e2f2f2;
+  --ok-ink:                       #0c4746;
+  --warn-bg:                      #fdf1d3;
+  --warn-ink:                     #6e4b00;
+  --bad-bg:                       #fde8e6;
+  --bad-ink:                      #8a1c13;
+  --info-bg:                      #e6eef8;
+  --info-ink:                     #1d3f6b;
 
-  /* BIDV custom tokens */
-  --bidv-green:   #1a6b3c;
-  --bidv-green-light: #2d9058;
-  --bidv-gold:    #b8860b;
-  --bidv-gold-light: #d4a017;
+  /* FE-UX-02a: ô số liệu theo ngữ nghĩa (xanh là token, vàng là tiền). Nền là gradient nên dùng làm
+     ảnh nền (utility `tile-*` cuối tệp), không khai báo thành `--color-*`. `-ink`: chữ chính,
+     `-sub`: nhãn và chữ phụ, `-bar`: thanh tiến độ trong ô. */
+  /* `hl`: điểm sáng nhất #1e8886 của bản chốt chỉ đạt 4,27:1 với chữ trắng, nên dùng #176e6d; chữ phụ
+     trắng 85% (bản chốt 78% chỉ 3,24:1). `au`: chữ phụ #332200 (bản chốt #4d3500 chỉ 3,52:1 ở góc tối). */
+  --tile-hl:      radial-gradient(120% 130% at 100% 100%, #176e6d 0%, #115d5c 45%, #093f3e 100%);
+  --tile-hl-ink:  #ffffff;
+  --tile-hl-sub:  rgb(255 255 255 / 0.85);
+  --tile-hl-bar:  #efd28a;
+  --tile-hl-chip: rgb(255 255 255 / 0.15);
+  --tile-au:      radial-gradient(120% 140% at 100% 0%, #fbe39a 0%, #eec158 38%, #d9a22c 75%, #b98510 100%);
+  --tile-au-ink:  #2a1c00;
+  --tile-au-sub:  #332200;
+  --tile-au-chip: rgb(255 255 255 / 0.4);
+  --tile-leaf:    linear-gradient(150deg, #f1fafa 0%, #dcf0f0 100%);
+  --tile-leaf-ink: #0e1e1d;
+  --tile-leaf-sub: #4f6261;
+  --tile-leaf-ring: rgb(23 110 109 / 0.12);
+  --tile-leaf-deco: rgb(23 110 109 / 0.08);
+  --tile-gold:    linear-gradient(150deg, #fff9e9 0%, #fbedc4 100%);
+  --tile-gold-ink: #0e1e1d;
+  --tile-gold-sub: #5a4a1f;
+  --tile-gold-ring: rgb(201 151 28 / 0.22);
+  --tile-gold-deco: rgb(201 151 28 / 0.16);
+
+  /* FE-UX-07a: chữ của nút trắng trên nền tối ở trang giới thiệu (--g700 bản chốt, 7,6:1 trên --tile-hl-ink); Sáng, Tối như nhau. */
+  --lp-deep: #115d5c;
+
+  /* FE-UX-07b: thanh đầu theo bản chốt (shell.css:180-183, :283; c.css:110). Nền và bóng đổi theo --hp. */
+  --hdr-on:          rgb(3 46 45 / 0.9);
+  --hdr-shadow:      rgb(1 40 39);
+  --hdr-accent-from: #6fd8d0;
+  --hdr-accent-to:   #fec629;
+  --hdr-gold-from:   #e0b44a;
+  --hdr-gold-to:     #c9971c;
+  --hdr-gold-ink:    #1d1300;
 }
 
 .dark {
-  /* BIDV Dark Mode */
-  --background:            oklch(0.13 0.01 145);    /* very dark green-black */
-  --foreground:            oklch(0.94 0.01 145);    /* near-white */
-  --card:                  oklch(0.18 0.015 145);
-  --card-foreground:       oklch(0.94 0.01 145);
-  --popover:               oklch(0.18 0.015 145);
-  --popover-foreground:    oklch(0.94 0.01 145);
+  --background:                   #080f0f;
+  --foreground:                   #edf5f5;
+  --card:                         #0f1a1a;
+  --card-foreground:              #edf5f5;
+  --popover:                      #0f1a1a;
+  --popover-foreground:           #edf5f5;
+  --primary:                      #37a7a5;
+  --primary-foreground:           #071212;
+  --secondary:                    #132322;
+  --secondary-foreground:         #c9d6d6;
+  --muted:                        #132322;
+  --muted-foreground:             #a2b4b4;
+  --accent:                       #e0b44a;
+  --accent-foreground:            #1d1300;
+  --destructive:                  #f07068;
+  --border:                       #1e3332;
+  --input:                        #1e3332;
+  --ring:                         #7cc7c6;
+  --chart-1:                      #37a7a5;
+  --chart-2:                      #e0b44a;
+  --chart-3:                      #7cc7c6;
+  --chart-4:                      #5bbab8;
+  --chart-5:                      #efd28a;
+  --sidebar:                      #0f1a1a;
+  --sidebar-foreground:           #edf5f5;
+  --sidebar-primary:              #37a7a5;
+  --sidebar-primary-foreground:   #071212;
+  --sidebar-accent:               #162b2a;
+  --sidebar-accent-foreground:    #edf5f5;
+  --sidebar-border:               #1e3332;
+  --sidebar-ring:                 #7cc7c6;
 
-  /* Primary = lighter BIDV Green for dark mode */
-  --primary:               oklch(0.58 0.14 145);
-  --primary-foreground:    oklch(0.1 0.02 145);
+  --ok-bg:                        #142928;
+  --ok-ink:                       #7dd6d5;
+  --warn-bg:                      #2a2212;
+  --warn-ink:                     #ecc06a;
+  --bad-bg:                       #2c1716;
+  --bad-ink:                      #f5a199;
+  --info-bg:                      #142133;
+  --info-ink:                     #9cc2f0;
 
-  --secondary:             oklch(0.22 0.025 145);
-  --secondary-foreground:  oklch(0.9 0.01 145);
+  /* Ô `hl` giữ như Sáng. Ô `au` Tối: bản chốt kết thúc ở #8a6406, chữ #2a1c00 trên đó chỉ 3,09:1,
+     nên điểm dừng cuối nâng lên #b98510 (giống Sáng) để vùng chữ đạt ngưỡng (bảng trong checkpoint). */
+  --tile-au:      radial-gradient(120% 140% at 100% 0%, #e9c463 0%, #c9971c 50%, #b98510 100%);
+  --tile-leaf:    linear-gradient(150deg, #102726 0%, #0c1e1d 100%);
+  --tile-leaf-ink: #edf5f5;
+  --tile-leaf-sub: #a2b4b4;
+  --tile-leaf-ring: rgb(55 167 165 / 0.18);
+  --tile-leaf-deco: rgb(55 167 165 / 0.1);
+  --tile-gold:    linear-gradient(150deg, #2a210c 0%, #1d170a 100%);
+  --tile-gold-ink: #edf5f5;
+  --tile-gold-sub: #c9b98f;
+  --tile-gold-ring: rgb(224 180 74 / 0.2);
+  --tile-gold-deco: rgb(224 180 74 / 0.14);
 
-  --muted:                 oklch(0.22 0.015 145);
-  --muted-foreground:      oklch(0.60 0.04 145);
-
-  /* Accent = BIDV Gold (brighter in dark) */
-  --accent:                oklch(0.75 0.14 82);
-  --accent-foreground:     oklch(0.12 0.03 82);
-
-  --destructive:           oklch(0.704 0.191 22.216);
-  --border:                oklch(1 0 0 / 10%);
-  --input:                 oklch(1 0 0 / 12%);
-  --ring:                  oklch(0.58 0.14 145);
-
-  /* Cùng hue với light theme, chỉ nâng độ sáng để tương phản trên nền tối. */
-  --chart-1:               oklch(0.58 0.14 145);   /* BIDV green */
-  --chart-2:               oklch(0.75 0.14 82);    /* BIDV gold */
-  --chart-3:               oklch(0.65 0.15 250);   /* sky-blue */
-  --chart-4:               oklch(0.68 0.18 30);    /* amber-đỏ */
-  --chart-5:               oklch(0.72 0.10 195);   /* teal */
-
-  /* Sidebar dark */
-  --sidebar:                      oklch(0.10 0.015 145);
-  --sidebar-foreground:           oklch(0.90 0.01 145);
-  --sidebar-primary:              oklch(0.58 0.14 145);
-  --sidebar-primary-foreground:   oklch(0.1 0.02 145);
-  --sidebar-accent:               oklch(0.20 0.025 145);
-  --sidebar-accent-foreground:    oklch(0.88 0.01 145);
-  --sidebar-border:               oklch(1 0 0 / 8%);
-  --sidebar-ring:                 oklch(0.58 0.14 145);
+  /* FE-UX-07b: nền thanh đầu đậm hơn; bóng thành viền tóc trắng (shell.css:124, :182). */
+  --hdr-on:          rgb(2 30 29 / 0.92);
+  --hdr-shadow:      rgb(255 255 255);
 }
 
 @layer base {
@@ -168,5 +216,231 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* ── FE-UX-01c: chuyển động nhẹ chỉ bằng CSS ──────────────────────────────────
+   Chuyển động dài hạn (nền trôi, đường chân trời, vòng số việc chờ) chỉ đổi transform, translate,
+   scale, opacity: không blur, không animate background-position hay box-shadow. */
+@keyframes drift {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(50px, 30px) scale(1.08); }
+  100% { transform: translate(-30px, 18px) scale(.96); }
+}
+/* Chỉ khai báo `from` và dùng `backwards`: không giữ transform sau khi chạy xong (không tạo khối chứa
+   cho phần tử `fixed` trong màn); khi animation bị tắt, phần tử tự ở trạng thái cuối. */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(12px); }
+}
+@keyframes horizon {
+  to { translate: -50% 0; }
+}
+@keyframes beacon {
+  0% { scale: 1; opacity: .55; }
+  70%, 100% { scale: 1.6; opacity: 0; }
+}
+
+/* Cho các PR màn sau (chưa áp vào màn nào): thẻ bấm được nhấc lên, mũi tên dịch theo cha `group`. */
+@utility lift {
+  transition: transform .35s var(--ease-wind), box-shadow .35s var(--ease-wind);
+  @media (hover: hover) {
+    &:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 18px 40px -24px color-mix(in oklab, var(--primary) 45%, transparent);
+    }
+  }
+}
+@utility nudge-x {
+  transition: transform .3s var(--ease-wind);
+  @media (hover: hover) {
+    :where(.group):hover & {
+      transform: translateX(4px);
+    }
+  }
+}
+
+[data-page-enter] {
+  animation: rise .5s var(--ease-wind) backwards;
+}
+
+/* Người dùng chọn giảm chuyển động ở hệ điều hành: tắt mọi animation, transition; quầng nền đứng yên
+   (vẫn hiện) và bỏ will-change để không giữ lớp compositor vô ích. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  [data-bgfx] > * {
+    will-change: auto !important;
+  }
+}
+
+/* ── FE-UX-02a: nền ô số liệu và thẻ theo sắc ─────────────────────────────────
+   Đặt màu chữ ngay tại gốc ô, đồng thời ghi đè cục bộ `--card-foreground`, `--foreground`,
+   `--muted-foreground` để phần tử con có sẵn (ghi chú "unverified", thanh tổng cung) đổi màu theo
+   mà không phải sửa chúng. */
+@utility tile-hl {
+  background-image: var(--tile-hl);
+  color: var(--tile-hl-ink);
+  --card-foreground: var(--tile-hl-ink);
+  --foreground: var(--tile-hl-ink);
+  --muted-foreground: var(--tile-hl-sub);
+  --muted: rgb(255 255 255 / 0.16);
+  --chart-1: var(--tile-hl-bar);
+  --primary: var(--tile-hl-ink);
+}
+@utility tile-au {
+  background-image: var(--tile-au);
+  color: var(--tile-au-ink);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
+  --card-foreground: var(--tile-au-ink);
+  --foreground: var(--tile-au-ink);
+  --muted-foreground: var(--tile-au-sub);
+  --muted: rgb(255 255 255 / 0.4);
+  --primary: var(--tile-au-ink);
+}
+@utility tile-leaf {
+  background-image: var(--tile-leaf);
+  color: var(--tile-leaf-ink);
+  box-shadow: inset 0 0 0 1px var(--tile-leaf-ring);
+  --card-foreground: var(--tile-leaf-ink);
+  --foreground: var(--tile-leaf-ink);
+  --muted-foreground: var(--tile-leaf-sub);
+  /* Sọc chéo mảnh ở góc dưới phải (tĩnh). */
+  &::before {
+    content: "";
+    position: absolute;
+    right: -20px;
+    bottom: -30px;
+    width: 220px;
+    height: 120px;
+    pointer-events: none;
+    z-index: -1;
+    background: repeating-linear-gradient(170deg, transparent 0 14px, var(--tile-leaf-deco) 14px 15px);
+  }
+}
+@utility tile-gold {
+  background-image: var(--tile-gold);
+  color: var(--tile-gold-ink);
+  box-shadow: inset 0 0 0 1px var(--tile-gold-ring);
+  --card-foreground: var(--tile-gold-ink);
+  --foreground: var(--tile-gold-ink);
+  --muted-foreground: var(--tile-gold-sub);
+  /* Vân tròn ở góc dưới phải (tĩnh). */
+  &::before {
+    content: "";
+    position: absolute;
+    right: -40px;
+    bottom: -60px;
+    width: 200px;
+    height: 200px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: -1;
+    background: repeating-radial-gradient(circle, var(--tile-gold-deco) 0 2px, transparent 2px 16px);
+  }
+}
+
+
+/* ── FE-UX-08: chuyển động hoàn thiện ─────────────────────────────────────────
+   Hiện dần khi cuộn (QĐ-1, `components/motion/reveal-on-scroll.tsx`): chỉ đích nằm dưới mép lúc hydrate
+   mới nhận `data-reveal-state`; kiểu vào chỉ đổi `opacity`, `translate` (không đụng `transform` của `lift`). */
+[data-reveal-state="pending"] {
+  opacity: 0;
+}
+[data-reveal-state="in"][data-reveal-kind="lift"] {
+  animation: reveal-lift .8s var(--ease-wind) var(--rd, 0s) both;
+}
+[data-reveal-state="in"][data-reveal-kind="gust"] {
+  animation: reveal-gust .8s var(--ease-wind) var(--rd, 0s) both;
+}
+[data-reveal-state="in"][data-reveal-kind="title"] {
+  animation: reveal-title .7s var(--ease-wind) var(--rd, 0s) both;
+}
+@keyframes reveal-lift {
+  from { opacity: 0; translate: 0 22px; }
+}
+@keyframes reveal-gust {
+  from { opacity: 0; translate: -24px 0; }
+}
+@keyframes reveal-title {
+  from { opacity: 0; translate: 0 16px; }
+}
+
+/* Số lăn (QĐ-3, `components/motion/rolling-value.tsx`): kiểu ô chữ số CHỈ khi có `data-roll`, lúc thường
+   chữ số là chữ thường. Chữ thật trong suốt, cột số vẽ bằng `::before` (hai vòng 0 đến 9, cột dịch tới
+   dòng `10 + chữ số`), lấy màu chữ của giá trị. Khai báo `content` lần hai có chữ thay thế rỗng để trình
+   đọc màn hình không đọc cột số; trình duyệt cũ bỏ dòng đó, vẫn có cột. */
+[data-rolling][data-roll] [data-digit] {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  height: 1lh;
+  vertical-align: bottom;
+  -webkit-text-fill-color: transparent;
+}
+[data-rolling][data-roll] [data-digit]::before {
+  content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";
+  content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9" / "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  white-space: pre;
+  -webkit-text-fill-color: currentColor;
+  translate: 0 0;
+}
+[data-rolling][data-roll="run"] [data-digit]::before {
+  translate: 0 calc(var(--d) * -1lh - 10lh);
+  transition: translate 1.1s var(--ease-wind) var(--od, 0ms);
+}
+
+/* Tiêu đề màn mờ dần, nâng lên, thu nhỏ khi cuộn (QĐ-4): `--hp` do `header.tsx` ghi lên đúng `h1` đầu tiên
+   của `main`. Không `filter: blur` (tốn vẽ lại khi cuộn); chỉ `h1`, nút cạnh tiêu đề vẫn rõ. Giảm chuyển
+   động vẫn giữ: đây là ánh xạ theo vị trí cuộn, không phải hoạt ảnh. */
+[data-title-fade] {
+  opacity: calc(1 - var(--hp, 0) * 1.15);
+  translate: 0 calc(var(--hp, 0) * -16px);
+  scale: calc(1 - var(--hp, 0) * .06);
+  transform-origin: left center;
+}
+
+/* Chuyển trang (QĐ-6, `ViewTransition` trong `ShellMain`): không chụp cả trang, thanh bên và nền sống
+   nguyên; nội dung cũ mờ đi nhanh, nội dung mới vào bằng `rise` như cũ; thanh đầu chụp riêng, nằm trên
+   ảnh nội dung cũ. Mỗi trang tự dựng khung nên `ViewTransition` có tên `page-content` để React ghép cặp
+   cũ, mới (theo quyết định của chủ dự án): nhóm và ảnh mới không chạy hoạt ảnh (không co giãn ảnh chụp),
+   ảnh cũ nằm trên ảnh mới, không hoà sáng `plus-lighter`. */
+:root {
+  view-transition-name: none;
+}
+::view-transition-group(.page-out),
+::view-transition-new(.page-out) {
+  animation: none;
+}
+::view-transition-old(.page-out) {
+  z-index: 1;
+  mix-blend-mode: normal;
+  animation: page-out .18s ease-in both;
+}
+::view-transition-group(shell-header) {
+  z-index: 2;
+  animation-duration: .18s;
+}
+::view-transition-old(shell-header),
+::view-transition-new(shell-header) {
+  animation-duration: .18s;
+}
+@keyframes page-out {
+  to { opacity: 0; translate: 0 -8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal-state] {
+    opacity: 1 !important;
+    translate: none !important;
+  }
+  /* Quy tắc `*` ở khối FE-UX-01c không phủ giả phần tử chuyển trang. */
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Dự án | Token hoá Nhà máy điện gió An Viên, bản thử nghiệm (PoC) |
-| Chốt tại | nhánh `fix/fix-05-tong-quan` @ `07b5255` (FIX-05, từ `dev` @ `4d2f9e3`), ngày 02/11/2026 |
+| Chốt tại | nhánh `feat/fe-ux-08-chuyen-dong` (FE-UX-08, từ `release/ui-v2` @ `373d7aa`), ngày 08/11/2026 |
 | Nơi đặt trong repo | `docs/USER_GUIDE.md`, cùng thư mục với runbook `docs/TESTNET_SEPOLIA.md` |
 | Người cập nhật | Người viết mã cập nhật trong commit tài liệu cuối của mỗi task, như `docs/tech-report.md` (xem mục 0) |
 | Nguồn | Đọc mã nguồn tại commit trên, tài liệu bàn giao, DS-01 bản 5, các spec đã chốt. Mọi khẳng định về màn hình có đường dẫn tệp để kiểm lại |
@@ -212,6 +212,8 @@ Nhóm "Nghiệp vụ ẩn" (FIX-01 QĐ-5) chỉ có ở menu Giao dịch viên, 
 
 Đáy menu của Giao dịch viên và Kiểm soát viên, ngay trên khối trạng thái mạng, có dòng "Lưu ký Fireblocks" kèm công tắc (IN-04, mục 3.0).
 
+Đáy menu của Nhà đầu tư, ngay trên ô Chain, có liên kết "Giới thiệu dự án" tới trang giới thiệu `/gioi-thieu` (FE-UX-07a, mục 3.7). Đây không phải mục menu: không có phím tắt, không sáng như mục đang mở.
+
 Chữ trong ngoặc là phím tắt hiển thị cạnh menu. Hiện chỉ là nhãn, bấm phím chưa chuyển màn (`components/layout/sidebar.tsx:278`).
 
 ### 2.2. Trạng thái từng màn
@@ -248,6 +250,7 @@ Cột "Chain": **M** = mock, **H** = hardhat-local, **S** = Sepolia (`evm`). Ste
 | `/assets` | Dự án điện gió | Giao dịch viên, Kiểm soát viên | Danh mục dự án | | Chỗ trống (số mẫu), ghi "(đang hiển thị dữ liệu mẫu)" sau tiêu đề (FIX-05) | 0 | | |
 | `/audit` | Sổ kiểm toán | Giao dịch viên, Kiểm soát viên | Kiểm toán | M H S | Dùng được: 100 dòng gần nhất, không lọc | 0 (đọc trong Server Component) | | |
 | `/reconciliation` | Đối soát doanh thu điện | Giao dịch viên, Kiểm soát viên | Đối soát | | Chỗ trống, ghi "(đang hiển thị dữ liệu mẫu)" sau tiêu đề (FIX-05) | 0 | | |
+| `/gioi-thieu` | Trang giới thiệu | Công khai, không cần vai | Giới thiệu dự án, chọn vai để vào thử | Không theo chain | Dùng được (FE-UX-07a): số liệu là hằng mẫu kèm "unverified", video và ảnh 3D là tạm | 0 | Không | Video và ảnh chính thức |
 
 ### 2.3. Tóm tắt theo nghiệp vụ
 
@@ -274,6 +277,7 @@ Quy ước chung cho Phần 3:
 - **Sổ kiểm toán:** hàm nào dùng `authorize()` (`lib/bank/authorize.ts`) đều ghi một dòng `AuditLog` mỗi lần gọi, kể cả khi chỉ đọc. Hàm dùng `assertCan()` không ghi.
 - **Ví hồ sơ trên mock:** màn đặt lệnh trên `mock` dùng ví mẫu của hồ sơ (NDT001), không cần ví trình duyệt (`ownMockWallet`). Trên chain khác dùng ví đang kết nối, ví đó phải được Giao dịch viên gắn cho hồ sơ ở `/wallet-binding` (FIX-01).
 - **"Ví chưa được định danh" (FIX-01 E1):** ví đang kết nối chưa gắn cho hồ sơ của phiên trên chain đang chọn thì các khối tài sản, lịch sử giao dịch, lệnh của tôi, chi tiết lệnh, khối đặt lệnh của `/trade` hiện thông báo dùng chung `WalletNotBoundNotice` (tiêu đề "Ví chưa được định danh", dòng phụ "Ví <rút gọn> chưa được ngân hàng định danh cho tài khoản này. Liên hệ ngân hàng hoặc kết nối ví khác."), không hiện số liệu, khoá nút gửi lệnh. Thông tin token và giá vẫn hiện. Không thêm action: thông báo dựa trên mã `WALLET_NOT_BOUND` của action có sẵn, hoặc `walletBound: false` của `getTradeContextAction`. Kết quả mỗi khối giữ kèm khoá `chain|ví` của lần gọi, kết quả về muộn của ví hoặc chain cũ bị bỏ (E6).
+- **Giao diện chung** (FE-UX-01a): mở trang lần đầu (trình duyệt chưa lưu lựa chọn) ra giao diện **Sáng**; nút mặt trăng, mặt trời ở thanh trên cùng đổi Sáng, Tối, lựa chọn lưu trong trình duyệt và còn sau khi tải lại. Màu theo bản chốt UI/UX: xanh ngọc làm màu chính (nút chính, liên kết, số nổi bật), vàng làm màu nhấn, nền Sáng xanh xám rất nhạt, nền Tối gần đen ánh xanh. Chữ dùng font **Roboto** (có đủ dấu tiếng Việt); địa chỉ ví, mã băm, mã yêu cầu, mã lệnh, mã quyền, mã OTP dùng **Roboto Condensed** (hẹp, dễ đọc chuỗi dài); số tiền, số lượng, phần trăm, ngày giờ dùng chữ số đều cột để thẳng hàng trong bảng. Thẻ và hộp thoại bo góc 22 px, nút bo tròn hoàn toàn, tiêu đề bảng chữ nhỏ trên nền nhạt. Khung (thanh bên, thanh đầu, ngăn kéo) theo FE-UX-01b, xem mục 3.0.
 - **Ô trống** (FIX-03): số lượng và mốc thời gian chưa có giá trị hiển thị gạch ngắn `–` (`formatAmount`, `formatDateTime` ở `lib/format.ts`). Ô viết cứng trong component có thể vẫn hiện gạch dài, chờ đợt làm mới giao diện (FIX-03 QĐ-7).
 - **Ghi chú "unverified"** (FIX-04): chữ chìm cỡ nhỏ đặt cạnh số liệu hoặc khối chưa có nguồn dữ liệu thật trong hệ thống (số mẫu trong mã, ví dụ `lib/mock-data.ts`, hồ sơ mẫu). Dừng chuột trên chữ để xem lý do. Thay nhãn "dữ liệu mẫu" cũ (`components/ui/unverified-note.tsx`).
 - **"(đang hiển thị dữ liệu mẫu)"** (FIX-05): chữ nhỏ, mờ ngay sau tiêu đề của màn mà TOÀN BỘ số liệu là mẫu (`/assets`, `/kyc`, `/reconciliation`; `components/ui/sample-data-note.tsx`). Khác "unverified" (gắn với từng số liệu hay khối riêng lẻ trong màn có cả số thật).
@@ -283,21 +287,39 @@ Quy ước chung cho Phần 3:
 - **Vault mock mới dựng** ở trạng thái `UNSET` (khoá toàn bộ, chưa có ví nhận). Người bán chỉ rút được sau khi Kiểm soát viên cấu hình khoá ở `/vault`; ví nhận do Người bán chọn ở lệnh rút (FIX-01).
 - Mỗi màn có khối **Lệch**: chỗ mã hoặc giao diện khác ý nghiệp vụ. Mã `L-xx` tra ở Phụ lục C. Nội dung Phần 3 dựng từ đọc mã nguồn tại `24f3b7c`, đối chiếu với kết quả chạy Sepolia của OP-05.
 
-### 3.0. Khung chung: công tắc Lưu ký Fireblocks, màn chặn vai (IN-04), ô chọn token, gợi ý trên menu (UIUX-02)
+### 3.0. Khung chung: thanh bên, thanh đầu, ngăn kéo (FE-UX-01b), công tắc Lưu ký Fireblocks, màn chặn vai (IN-04), ô chọn token, gợi ý trên menu (UIUX-02)
+
+**Thanh bên** (`components/layout/sidebar.tsx`, FE-UX-01b): thẻ nổi cách mép 12 px, bo góc lớn, rộng 270 px.
+
+- **Đầu:** logo BIDV (chữ xanh ngọc, bông mai vàng; giao diện Tối chữ trắng; dòng dưới "RWA Tokenize Platform"), bấm về trang đầu của menu. Dưới logo là ô **Vai trò** (chọn vai giả lập, trước nằm ở thanh trên cùng); mỗi lựa chọn ghi "{vai} ({mã})", ví dụ "Người bán (NB001)" (FIX-08).
+- **Menu:** mỗi mục có biểu tượng trong vòng tròn, nhãn, ô phím tắt; mục đang mở nền xanh ngọc chữ trắng. Luôn chỉ **một** mục sáng: mục có đường dẫn khớp dài nhất với màn đang xem (FIX-08, `components/layout/active-nav.ts`), ví dụ ở `/seller/withdraw` chỉ "Tạo lệnh rút" sáng, "Tổng quan" không sáng theo; màn không có trong menu (như `/tokens/WPT`) thì không mục nào sáng. Mục đang sáng được đánh dấu `aria-current="page"` cho trình đọc màn hình. Số việc chờ (Lập lệnh, Phê duyệt lệnh) là viên tròn bên phải nhãn: 0 nền xám, khác 0 nền vàng. Mục, nhãn, thứ tự, nhóm, điều kiện hiện "Nạp VNDB", "Định danh ví" không đổi; nhóm "Nghiệp vụ ẩn" vẫn gập được và tự mở khi đang ở màn trong nhóm.
+- **Đáy:** riêng Nhà đầu tư, dòng đầu là liên kết **Giới thiệu dự án** có mũi tên xanh mờ (dịch sang phải khi rê chuột), mở trang giới thiệu `/gioi-thieu` (FE-UX-07a, `components/layout/intro-link.tsx`, mục 3.7); thanh bên thu gọn chỉ còn mũi tên, tên hiện khi dừng chuột; ở ngăn kéo, bấm liên kết thì ngăn kéo đóng. Ba vai còn lại không có liên kết này. Tiếp theo là công tắc Lưu ký Fireblocks (vai có quyền), ô **Chain** (trước nằm ở thanh trên cùng; chain chưa dùng được ghi "{chain}: chưa dùng được" và không chọn được; lựa chọn "Private Chain" là chain nội bộ (Hardhat) cho demo đầy đủ, trước FE-UX-07b ghi "Hardhat Local", chỉ đổi chữ hiển thị, khoá `hardhat-local` và chain ID 31337 giữ nguyên), dòng `chain, vai trò VAI` chữ mã, và nút **Thu gọn thanh bên**.
+- **Thu gọn** (màn từ 1100 px): thanh bên còn 88 px, chỉ còn biểu tượng; số việc chờ thành viên nhỏ ở góc biểu tượng; ô Vai trò và Chain thành nút biểu tượng, bấm thì mở rộng lại để chọn. Lựa chọn thu gọn lưu trong trình duyệt (khoá `bidv-rail`), còn sau khi tải lại.
+
+**Thanh đầu** (`components/layout/header.tsx`, FE-UX-07b theo bản chốt): viên nang cao 44 px (dưới 1100 px 46 px), cùng mép với nội dung màn, dính cách đỉnh 10 px (8 px) khi cuộn. Hai trạng thái theo vị trí cuộn: **ở đầu trang** thanh trong suốt, chỉ có nút **Kết nối ví** màu vàng và nút Sáng Tối (dưới 1100 px thêm nút menu và logo nhỏ); **cuộn qua tiêu đề màn** thì thanh chuyển dần sang nền xanh tối, hiện tên màn chữ trắng có vạch màu phía trước (phần tử cuối của breadcrumb trang truyền vào; màn chi tiết là 8 ký tự đầu của mã hoặc ký hiệu token), đường sáng mép dưới hiện theo, logo nhỏ mờ đi. Bật giảm chuyển động thì thanh đổi trạng thái ngay, không chuyển dần. Nội dung màn nằm dưới mép màn hình (ô số liệu, thẻ) hiện dần khi cuộn tới, tiêu đề màn mờ dần khi thanh đầu hiện tên màn, đổi trang thì nội dung cũ mờ đi nhanh; bật giảm chuyển động ở hệ điều hành thì không có hiệu ứng hiện dần và chuyển trang (FE-UX-08). Nút ví: chưa kết nối ghi "Kết nối ví" (dưới 640 px chỉ còn biểu tượng), sai mạng ghi "Sai mạng" nền đỏ nhạt, đã kết nối hiện địa chỉ rút gọn; bấm mở hộp thoại của RainbowKit như trước (`components/layout/header-wallet-button.tsx`).
+
+**Màn hẹp dưới 1100 px (điện thoại, máy tính bảng dọc):** thanh bên ẩn; nút **Mở menu** (ba gạch) ở đầu thanh đầu mở thanh bên dạng ngăn kéo trượt từ trái, nền phía sau mờ đi và không bấm được. Đóng bằng nút X, chạm vùng mờ, phím Esc, bấm một mục menu hoặc khi chuyển trang. Khi đóng, ngăn kéo không nhận Tab; khi mở, Tab chỉ đi trong ngăn kéo.
+
+**Chuyển động** (FE-UX-01c, chỉ bằng CSS, không đổi dữ liệu hay thao tác): phía sau nội dung có ba quầng sáng xanh ngọc, vàng trôi rất chậm (giao diện Tối mờ hơn); mỗi lần vào màn, nội dung hiện dần và nhích lên trong nửa giây; mép dưới thanh đầu có đường sáng xanh vàng chạy ngang; số việc chờ khác 0 có vòng sáng vàng toả ra (số 0 đứng yên); rê chuột lên mục menu thì biểu tượng xoay nhẹ, lên nút Sáng Tối thì nút xoay, lên nút chính (nền xanh) thì nút nhấc lên và có vệt sáng quét ngang (nút đang khoá thì không). **Tắt chuyển động:** bật thiết lập giảm chuyển động của hệ điều hành (Windows: Cài đặt, Trợ năng, Hiệu ứng hình ảnh, tắt Hiệu ứng hoạt ảnh; macOS: Cài đặt hệ thống, Trợ năng, Màn hình, Giảm chuyển động; Android, iOS: mục Trợ năng tương ứng). Khi đó mọi hiệu ứng dừng, nội dung hiện ngay, quầng sáng đứng yên.
+
+**Thành phần màn dùng chung** (FE-UX-02a, `components/ui`, chỉ đổi trình bày): ô số liệu (`Kpi`) bo 22 px có nhãn, biểu tượng tròn, con số lớn; ô có bốn sắc theo ngữ nghĩa: xanh ngọc đậm (số chính của màn), vàng (tiền đã chia), xanh nhạt (số liên quan sản lượng hoặc nguồn cung chưa phân phối), vàng nhạt (dự phòng cho màn sau); ô thường nền thẻ. Nhãn trạng thái tô màu theo nhóm: xanh lá là xong (Hoàn tất, CONFIRMED), vàng là đang chạy (Đã đặt, Đang kiểm tra, Đang quyết toán), đỏ là dừng (Bị từ chối, Thất bại, FAILED), xanh dương là hết hạn (`components/trading/order-status-tone.ts`). Hộp thông báo (`Alert`) cùng bốn màu kèm biểu tượng; ghi chú chỉ đọc, ghi chú PoC dùng màu xanh dương. Danh sách đang tải, lỗi, rỗng hiện khung xám (lỗi khung đỏ) có biểu tượng tròn ở giữa (`EmptyState`). Ô nhập, ô chọn cao 44 px, bo 14 px, nền nhạt. Trang chặn vai (Nạp VNDB, Định danh ví) là thẻ đỏ nhạt có biểu tượng khiên. Chữ, nút, bộ lọc, điều kiện khoá không đổi.
+
+**Thu hồi token** (`/recall`, FE-UX-02b, chưa có mục riêng ở Phần 3): khi có đợt, bốn bước "Đã mở đợt", "Đến hạn", "Đã đóng băng", "Hoàn tất" nằm trong một thẻ, dạng chấm tròn nối đường: bước đã qua xanh có dấu tích, bước đang ở viền vàng (ở giai đoạn đã hoàn tất thì bước "Hoàn tất" viền vàng), bước chưa tới mờ. Thẻ "Tình trạng đợt thu hồi" có hàng nhãn đầu (giai đoạn đợt xanh dương, "Đã huỷ" đỏ, "Token trên chuỗi" vàng khi đang đóng băng), mười ô thông tin dạng ô nền nhạt (4 cột từ 1100 px, 2 cột từ 640 px), cảnh báo khoá chain và "Chưa thể đóng băng" là hộp vàng, tiến độ lô là hộp xanh dương; vùng nút có đường kẻ phía trên, mỗi nút có biểu tượng. Bảng hồ sơ có nhãn trạng thái tô màu: Chờ đốt vàng, Đã đốt xanh lá, Lỗi đỏ, Dự kiến và các trạng thái giữa xanh dương (`components/recall/case-tone.ts`). Lỗi thao tác trong hộp thoại hiện trong hộp đỏ, tiêu điểm đặt vào câu lỗi.
+
 
 Cấu hình, bật lần đầu, vận hành và đường lùi của Fireblocks: runbook `docs/RUNBOOK_FIREBLOCKS.md`.
 
 **Công tắc "Lưu ký Fireblocks"** (`components/layout/custody-toggle.tsx`), ở đáy menu, ngay trên khối trạng thái mạng, chỉ với Giao dịch viên và Kiểm soát viên (quyền `custody:toggle`).
 
 - **Nguồn:** `AppLayout` đọc `getCustodyStateForLayout()` (`lib/bank/custody.service.ts`): một lần đọc `SystemConfig` khoá `custody.fireblocks.enabled` theo khoá chính, cùng cấu hình Fireblocks và bảng chain từ biến môi trường. Không phải server action, không thêm action khi mở màn. Đọc lỗi thì hiện như đang tắt, dòng phụ "Chưa đọc được trạng thái".
-- **Hình:** chữ cùng kiểu mục menu; công tắc dạng viên thuốc, bật thì nền xanh lá, núm trắng bên phải; tắt thì nền xám, núm trắng bên trái; có hiệu ứng trượt.
+- **Hình:** biểu tượng chìa khoá, nhãn, công tắc dạng viên thuốc: bật thì nền xanh ngọc (màu chính), núm bên phải; tắt thì nền xám, núm bên trái; có hiệu ứng trượt (FE-UX-01b). Thanh bên thu gọn thì chỉ còn công tắc.
 - **Khi nào khoá:** chưa cấu hình Fireblocks và đang tắt: công tắc mờ, con trỏ cấm, gợi ý "Chưa cấu hình Fireblocks". Đang bật mà thiếu cấu hình: vẫn bấm được để TẮT, dòng phụ "Thiếu cấu hình; lần duyệt sẽ bị chặn".
 - **Dòng phụ khác:** chain đang chọn không có trong bảng: "Không áp dụng cho chain này"; bảng chain sai mà công tắc bật: "Bảng chain sai; lần duyệt sẽ bị chặn".
 - **Bấm:** `setFireblocksCustodyAction` > `setFireblocksCustody`: `authorize('custody:toggle')`; bật khi chưa cấu hình thì lỗi "Chưa cấu hình Fireblocks (khoá API, vault); không bật được."; ghi `SystemConfig` kèm lịch sử và AuditLog `custody:toggle` SUCCESS "Lưu ký Fireblocks: tắt sang bật". Thành công thì tải lại trang; lỗi thì hiện câu dưới công tắc.
 
-**Màn chặn vai** (`components/layout/channel-guard.tsx`): mở một màn không thuộc vai đang có hiệu lực thì hiện "Không có quyền vào kênh ...". Màn này không có thanh trên cùng nên không đổi vai được; IN-04 thêm nút "Về trang của vai hiện tại" trỏ trang mặc định của vai (`roleHomeHref`, `components/layout/role-home.ts`): Nhà đầu tư `/portfolio`, Người bán `/seller`, Giao dịch viên và Kiểm soát viên `/`.
+**Màn chặn vai** (`components/layout/channel-guard.tsx`): mở một màn không thuộc vai đang có hiệu lực thì hiện "Không có quyền vào kênh ...". Màn này không có khung (thanh bên, thanh đầu) nên không đổi vai được; câu hướng dẫn: "Bấm 'Về trang của vai hiện tại' rồi đổi vai ở đầu thanh bên" (FE-UX-01b); IN-04 thêm nút "Về trang của vai hiện tại" trỏ trang mặc định của vai (`roleHomeHref`, `components/layout/role-home.ts`): Nhà đầu tư `/portfolio`, Người bán `/seller`, Giao dịch viên và Kiểm soát viên `/`.
 
-**Ô chọn token** (`components/token/token-scope-select.tsx`, UIUX-02), một hàng riêng ngay dưới tiêu đề của 10 màn: `/draft`, `/approvals`, `/config`, `/vault`, `/distribution`, `/recall`, `/portfolio`, `/seller`, `/seller/withdraw`; riêng `/trade` nằm ở chỗ ô Token cũ trong thẻ "Đặt lệnh".
+**Ô chọn token** (`components/token/token-scope-select.tsx`, UIUX-02), một hàng riêng ngay dưới tiêu đề của 10 màn: `/draft`, `/approvals`, `/config`, `/vault`, `/distribution`, `/recall`, `/portfolio`, `/seller`, `/seller/withdraw`; riêng `/trade` nằm ở chỗ ô Token cũ trong thẻ "Đặt lệnh". Từ FE-UX-02b, ở `/draft`, `/config`, `/recall` (và `/distribution` từ FE-UX-03b, `/vault` từ FE-UX-03c) ô này nằm cùng hàng với tiêu đề (bên phải), dưới 640 px xuống hàng.
 
 - **Danh sách:** token thật của màn (mặc định WPT), rồi luôn có dòng TCC (Tokenized Carbon Credit) kèm thẻ chữ mờ "(chưa hỗ trợ)", không chọn được bằng chuột hay bàn phím. Danh sách token rỗng (`/trade` trên chain chưa có dự án): ô trống, gợi ý "Chưa có token".
 - **Gõ lọc:** bấm vào ô thì xổ đủ danh sách và chọn sẵn chữ; gõ mã token thì lọc, không phân biệt hoa thường: mã bắt đầu bằng chữ gõ lên đầu, rồi mã chứa chữ gõ, rồi tên dự án hoặc tên loại token chứa chữ gõ. Không dòng nào khớp: "Không có token khớp". Mũi tên lên, xuống đi qua các dòng chọn được; Enter chọn; Esc hoặc rời ô thì trả về token đang chọn.
@@ -313,10 +335,11 @@ Cấu hình, bật lần đầu, vận hành và đường lùi của Fireblocks
 
 - **Vai:** INVESTOR. Menu "Tổng quan", phím tắt E. Đây là màn mặc định của kênh nhà đầu tư.
 - **Chain:**
-  - Trên mọi chain đều cần ví trình duyệt (wagmi `useAccount`), kể cả mock: màn này không dùng ví hồ sơ (`components/investor/asset-summary.tsx:34`, `components/investor/transaction-history-box.tsx:109`).
+  - Trên mọi chain đều cần ví trình duyệt (wagmi `useAccount`), kể cả mock: màn này không dùng ví hồ sơ (`components/investor/asset-summary.tsx:29`, `components/investor/transaction-history-box.tsx:25`).
   - Không có thao tác nào cần ký.
   - Hộp "Trạng thái phát hành" đọc được khi chưa kết nối ví.
 - **Trạng thái:** Dùng được một phần. Số dư VNDB và tên dự án đã lên chuỗi đọc thật (FIX-04). Trạng thái vận hành, vùng, hai dự án chưa lên chuỗi và số nhà đầu tư nắm giữ là số mẫu (`MOCK_PROJECTS`, `MOCK_WIND_STATS` trong `lib/mock-data.ts`), kèm ghi chú "unverified". Không có marker @pending/@blocked.
+- **Bố cục (FE-UX-04a):** tiêu đề và ô chọn token cùng hàng. Từ 1100 px lưới 12 cột: hàng trên "Tài sản đã đầu tư" (7 cột, nền xanh) và "Trạng thái phát hành" (5 cột); hàng dưới "Giao dịch gần đây" (7 cột) và "Token dự án điện gió" (5 cột). Hẹp hơn thì một cột, cùng thứ tự đó. Câu "Chưa có thị trường thứ cấp..." là khối thông báo dưới danh sách thông số, không nằm trong danh sách.
 - **Một lời gọi cho hai hộp (FIX-04 F2):** hộp "Trạng thái phát hành" và "Token dự án điện gió" dùng chung `useTokenSummary` (`components/investor/use-token-summary.ts`): cùng chain thì chỉ một lời gọi `getTokenSummaryAction`. Lời gọi lỗi thì cả hai hộp hết tải, hộp trạng thái báo "Chưa đọc được thông tin token, thử tải lại trang."
 - **Nghiệp vụ:** Danh mục (vị thế đầu tư).
 - **Action khi mở:**
@@ -359,11 +382,11 @@ Cấu hình, bật lần đầu, vận hành và đường lùi của Fireblocks
 
 **Lệch** (tra mã ở Phụ lục C)
 
-- **L-03.** Trên chain mock, màn này đòi ví trình duyệt, trong khi /trade, /orders và /tokens/[symbol] dùng ví hồ sơ và ghi "Không cần kết nối ví trình duyệt". `app/(investor)/portfolio/page.tsx:14` không truyền `mockWallet` xuống; `components/investor/asset-summary.tsx:86` và `components/investor/transaction-history-box.tsx:155` chặn khi chưa có ví wagmi. Hệ quả: cùng một người dùng mock thấy vị thế trên /tokens/WPT nhưng thấy "Chưa kết nối ví" ở /portfolio.
-- **L-30.** Huy hiệu ghi "đã KYC" nhưng thực chất đọc danh sách được phép on-chain, không đọc hồ sơ định danh (`components/investor/asset-summary.tsx:132-134`).
-- **L-31.** Cột "Nghiệp vụ" và "Trạng thái" hiện mã tiếng Anh thô (`components/investor/transaction-history-box.tsx:197` và `:209`).
-- **L-32.** Câu trạng thái rỗng "sau khi ngân hàng phát hành WPT về ví này" (`:175`) bỏ sót trường hợp ví có giao dịch mua hoặc bán.
-- **L-33.** Liên kết ghi "Ví của tôi" trong khi menu gọi là "Kết nối ví" (`components/investor/asset-summary.tsx:93`).
+- **L-03.** Trên chain mock, màn này đòi ví trình duyệt, trong khi /trade, /orders và /tokens/[symbol] dùng ví hồ sơ và ghi "Không cần kết nối ví trình duyệt". `app/(investor)/portfolio/page.tsx:14` không truyền `mockWallet` xuống; `components/investor/asset-summary.tsx:91` và `components/investor/transaction-history-box.tsx:77` chặn khi chưa có ví wagmi. Hệ quả: cùng một người dùng mock thấy vị thế trên /tokens/WPT nhưng thấy "Chưa kết nối ví" ở /portfolio.
+- **L-30.** Huy hiệu ghi "đã KYC" nhưng thực chất đọc danh sách được phép on-chain, không đọc hồ sơ định danh (`components/investor/asset-holdings.tsx:59`).
+- **L-31.** Cột "Nghiệp vụ" và "Trạng thái" hiện mã tiếng Anh thô (`components/investor/transaction-table.tsx:39` và `:51`).
+- **L-32.** Câu trạng thái rỗng "sau khi ngân hàng phát hành WPT về ví này" (`components/investor/transaction-history-box.tsx:94`) bỏ sót trường hợp ví có giao dịch mua hoặc bán.
+- **L-33.** Liên kết ghi "Ví của tôi" trong khi menu gọi là "Kết nối ví" (`components/investor/asset-summary.tsx:97`).
 
 
 #### 3.1.2. `/trade` Giao dịch token
@@ -375,6 +398,7 @@ Cấu hình, bật lần đầu, vận hành và đường lùi của Fireblocks
   - **Sepolia:** ví phải liên kết trong hồ sơ, nếu không điều kiện "Định danh" trượt với câu "Ví không thuộc hồ sơ nhà đầu tư đang đăng nhập".
   - **Cờ tất toán trên evm:** `@blocked SC-04` (`lib/ledger/evm.adapter.ts:1164-1166`), nên trạng thái tất toán dựa vào bảng `Project`.
 - **Trạng thái:** Dùng được. Riêng ô "Token" chưa có tác dụng, và cờ tất toán trên evm chờ SC-04.
+- **Bố cục (FE-UX-04b):** tiêu đề, dòng chế độ mô phỏng (khối thông báo, chỉ trên mock). Từ 1100 px lưới 12 cột: thẻ "Đặt lệnh" 7 cột bên trái; cột phải 5 cột gồm "Tóm tắt lệnh" (nền xanh) rồi "Thông tin token". Thẻ "Lệnh vừa gửi" rộng hết dưới lưới. Hẹp hơn thì một cột theo thứ tự đó. Trong thẻ Đặt lệnh, Số lượng và Giá cùng hàng từ 640 px; "Tổng giá trị dự kiến" là ô vàng; năm điều kiện mỗi điều kiện một ô. Phần trình bày của Tóm tắt lệnh, Thông tin token, Lệnh vừa gửi, câu chữ ký, Chưa kết nối ví nằm ở `components/trading/trade-panels.tsx`.
 - **Nghiệp vụ:** Mua bán token (mua WPT từ ví SPV của người bán; bán lại cho ví SPV chỉ khi bật cờ `ENABLE_INVESTOR_SELL`, mặc định tắt, FIX-02).
 - **Action khi mở:**
   - 1 action: `getTradeContextAction`.
@@ -431,9 +455,9 @@ Cấu hình, bật lần đầu, vận hành và đường lùi của Fireblocks
 
 **Lệch** (tra mã ở Phụ lục C)
 
-- **L-04.** Ô "Token" không có `onChange` (`components/pages/investor-trade.tsx:289`). Server luôn lấy `projects[0]` (`lib/bank/trade.service.ts:145`), và `placeOrder` không nhận trường token. Chọn token khác không có tác dụng.
+- **L-04.** Ô "Token" không có `onChange` (`components/pages/investor-trade.tsx:312`, `TokenScopeSelect` không truyền hàm đổi token). Server luôn lấy `projects[0]` (`lib/bank/trade.service.ts:145`), và `placeOrder` không nhận trường token. Chọn token khác không có tác dụng.
 - **L-05.** "Trạng thái giao dịch" được tính là `settling !== true` (`lib/bank/trade.service.ts:146`). Giá trị này bỏ qua `Project.status`, và trên evm `settling` luôn null, nên huy hiệu hiện "Đang mở" kể cả khi dự án CLOSED. Trong khi đó điều kiện 4 lại trượt ("đang ở giai đoạn tất toán hoặc đã đóng", `:380-386`).
-- **L-06.** Điều kiện "Tài khoản" chỉ kiểm quyền (`lib/bank/trade.service.ts:310-315`), không kiểm `AccountStatus` (ACTIVE/LOCKED). Hạn mức `dailyTransactionLimitVnd` hiện trên màn tài khoản nhưng không được kiểm ở đâu khi đặt lệnh (chỉ được đọc ở `components/pages/account-info.tsx:114`).
+- **L-06.** Điều kiện "Tài khoản" chỉ kiểm quyền (`lib/bank/trade.service.ts:310-315`), không kiểm `AccountStatus` (ACTIVE/LOCKED). Hạn mức `dailyTransactionLimitVnd` hiện trên màn tài khoản nhưng không được kiểm ở đâu khi đặt lệnh (chỉ được đọc ở `components/pages/account-info.tsx:225`).
 - **L-34.** Định danh, AML và hạng rủi ro lấy từ hồ sơ mẫu viết cứng (`lib/bank/account-profile.service.ts:55-114`), không lấy từ DB.
 - **L-01.** Vòng hỏi lại 3 giây gọi `listOrders`, hàm này dùng `authorize` (`lib/bank/purchase.service.ts:1710`), nên mỗi lần hỏi ghi một dòng `AuditLog` `order:read`. Điều này ngược với lý do ghi ở `lib/bank/trade.service.ts:35-37` (không ghi sổ kiểm toán cho lần đọc lặp lại).
 - **L-35.** "Phí giao dịch" chỉ để hiển thị; không có phép trừ phí nào trong `placeOrder`.
@@ -446,6 +470,7 @@ Cấu hình, bật lần đầu, vận hành và đường lùi của Fireblocks
 - **Vai:** INVESTOR. Menu "Quản lý lệnh", phím tắt Q. Service kiểm thêm `order:read`. INVESTOR không có `order:read:all`, nên bắt buộc phải lọc theo ví.
 - **Chain:** mock dùng ví hồ sơ. hardhat-local và Sepolia dùng ví wagmi đang kết nối, và chỉ thấy lệnh của ví đó. Không có thao tác ký.
 - **Trạng thái:** Dùng được.
+- **Bố cục (FE-UX-04c):** tiêu đề; dòng chế độ mô phỏng là khối thông báo (chỉ trên mock); thẻ "Bộ lọc" năm ô (5 cột từ 1100 px, 2 cột từ 640 px, một cột hẹp hơn), ô Mã lệnh có biểu tượng tìm; thẻ bảng lệnh, nhãn trạng thái có sắc theo trạng thái (Hoàn tất xanh, đang xử lý vàng, Bị từ chối, Thất bại đỏ, Hết hạn xanh dương), liên kết "Chi tiết" có mũi tên. Đang tải, rỗng, chưa kết nối ví là khối trống có biểu tượng; lỗi là khối thông báo đỏ.
 - **Nghiệp vụ:** Mua bán token (tra cứu lệnh).
 - **Action khi mở:**
   - 1 action: `listOrdersAction`.
@@ -477,7 +502,7 @@ Cấu hình, bật lần đầu, vận hành và đường lùi của Fireblocks
 
 **Lệch** (tra mã ở Phụ lục C)
 
-- **L-38.** Gõ dở một mã lệnh (chưa đủ UUID) làm server trả "Dữ liệu không hợp lệ.", và câu này thay chỗ bảng (`components/pages/investor-orders.tsx:118` và `:148-149`). Không có thông báo nằm ngay cạnh ô nhập. Chọn "Từ ngày" sau "Đến ngày" cũng bị như vậy.
+- **L-38.** Gõ dở một mã lệnh (chưa đủ UUID) làm server trả "Dữ liệu không hợp lệ.", và câu này thay chỗ bảng (`components/pages/investor-orders.tsx:134` và `:164-165`). Không có thông báo nằm ngay cạnh ô nhập. Chọn "Từ ngày" sau "Đến ngày" cũng bị như vậy.
 - **L-01.** Mỗi ký tự gõ là một lời gọi server và một dòng `AuditLog`.
 - **L-39.** Mỗi lần chỉ tải tối đa 200 lệnh (`components/trading/gates.ts:130`), không có phân trang. Sắp xếp chỉ áp dụng trên 200 dòng đó.
 
@@ -489,6 +514,7 @@ Không có mục menu, mở từ nút "Chi tiết" hoặc "Xem chi tiết".
 - **Vai:** INVESTOR. Breadcrumb: Nhà đầu tư > Quản lý lệnh > 8 ký tự đầu của mã.
 - **Chain:** như /orders. Lệnh của ví khác trả về "Không tìm thấy lệnh ... trong phạm vi được xem."
 - **Trạng thái:** Dùng được. Nhật ký kiểm toán có giới hạn, xem phần Lệch.
+- **Bố cục (FE-UX-04c):** nội dung lệnh không đổi; chưa kết nối ví, đang tải là khối trống có biểu tượng, lỗi (gồm "Không tìm thấy lệnh") là khối thông báo đỏ.
 - **Nghiệp vụ:** Mua bán token.
 - **Action khi mở:**
   - 1 action: `getOrderDetailAction` > `trade.service.getOrderDetail` > `listOrders` (authorize `order:read`, ghi 1 dòng `AuditLog`) rồi `store.listAudit({limit:500})`.
@@ -516,7 +542,7 @@ Không có mục menu, mở từ nút "Chi tiết" hoặc "Xem chi tiết".
 
 - **L-40.** Nhật ký chỉ quét 500 dòng `AuditLog` mới nhất (`lib/bank/trade.service.ts:424-425`, có ghi chú `ponytail`). Mọi lần đọc qua `authorize` (/portfolio ghi 3 dòng mỗi lần mở, /orders ghi 1 dòng mỗi ký tự, /trade ghi 1 dòng mỗi 3 giây) đều chiếm chỗ trong 500 dòng này. Vì vậy lệnh không cũ lắm vẫn có thể hiện "Chưa có dòng nhật ký nào".
 - **L-41.** Các lần đặt lệnh bị từ chối trước khi tạo bản ghi không có mã lệnh trong `detail` (`lib/bank/purchase.service.ts:238-245`), nên không xuất hiện ở đây.
-- **L-42.** Nhật ký hiện mã thô `action`, `actorRole` và `outcome` (ví dụ `order:auto-execute`, `INVESTOR`, `SUCCESS`) (`components/trading/order-detail-content.tsx:67-69`).
+- **L-42.** Nhật ký hiện mã thô `action`, `actorRole` và `outcome` (ví dụ `order:auto-execute`, `INVESTOR`, `SUCCESS`) (`components/trading/order-detail-content.tsx:96-98`).
 - **L-43.** Bước quyết toán tự động ghi `actorRole` là INVESTOR, dù tx do ví ngân hàng ký.
 - **L-44.** "Mã giao dịch" không có liên kết sang trình khám phá khối và không ghi "mô phỏng" như màn /trade.
 
@@ -528,6 +554,7 @@ Không có mục menu, mở từ hộp "Token dự án điện gió" ở `/portf
 - **Vai:** INVESTOR. Breadcrumb: Nhà đầu tư > Tổng quan > ký hiệu token. Ký hiệu không có trong `MOCK_PROJECTS` thì ra trang 404 (`app/(investor)/tokens/[symbol]/page.tsx:22-25`).
 - **Chain:** mock dùng ví hồ sơ. hardhat-local và Sepolia dùng ví wagmi. Không có thao tác ký.
 - **Trạng thái:** Dùng được một phần. Chỉ dự án WPT (`onChain: true`) có số liệu thật; WPT-PQY và WPT-NTH là dữ liệu mẫu hoàn toàn.
+- **Thứ tự thẻ (FE-UX-04a):** "Vị thế của bạn" (nền xanh), "Thông tin dự án", "Thông tin token", rồi "Tình hình vận hành". Từ 1100 px ba thẻ đầu chung một hàng (mỗi thẻ 4 trên 12 cột), "Tình hình vận hành" trải hết hàng dưới; hẹp hơn thì một cột, cùng thứ tự. Trước FE-UX-04a "Vị thế của bạn" đứng cuối.
 - **Nghiệp vụ:** Danh mục (thông tin dự án và vị thế).
 - **Action khi mở:**
   - 1 action (`getPortfolioAction`, ghi 1 dòng `AuditLog`) khi dự án đã lên chuỗi và có ví; ngược lại 0 action.
@@ -538,25 +565,25 @@ Không có mục menu, mở từ hộp "Token dự án điện gió" ở `/portf
 |---|---|---|---|
 | Tên dự án, ký hiệu, nhãn on-chain / "chưa triển khai trên chuỗi" | Tiêu đề | `MOCK_PROJECTS` | Chỉ hiển thị |
 | Vùng, địa điểm, trạng thái (unverified) | | `MOCK_PROJECTS` (số mẫu) | Chỉ hiển thị |
+| **Vị thế của bạn** | | `getPortfolioAction` | |
+| Đang giữ | WPT ví đang giữ | On-chain `balanceOf` | Chỉ hiển thị |
+| Giá trị theo giá phát hành | Số dư nhân giá áp dụng cho lệnh | Tính toán từ `readEffectiveIssuePrice` (FE-07) | Chỉ hiển thị |
+| Kết nối ví ở góc trên phải... / Chưa có token trên chuỗi... | Trạng thái chặn | | Chỉ hiển thị |
 | **Thông tin dự án** (unverified) | Mã dự án, Công suất đặt, Số tổ máy, Giá bán điện (PPA), Vận hành từ, Đơn vị vận hành | `MOCK_PROJECTS` | Chỉ hiển thị |
-| **Tình hình vận hành** (unverified) | Sản lượng luỹ kế, Hệ số công suất, Sản lượng theo kỳ | `MOCK_PROJECTS`, `MOCK_GENERATION_SERIES`; ghi rõ sẽ do EnergyOracle cấp | Chỉ hiển thị |
 | **Thông tin token** (nhãn on-chain nếu đã lên chuỗi, "unverified" nếu chưa) | | | |
 | Ký hiệu | | `MOCK_PROJECTS.tokenSymbol` | Chỉ hiển thị |
 | Tuổi thọ còn lại / Lợi tức mục tiêu / Phí giao dịch | Điều khoản | SystemConfig `wpt.remaining_lifetime_years`, `wpt.annual_yield_percent`, `wpt.trading_fee_percent` | Chỉ hiển thị, giống nhau cho mọi dự án |
 | Tên token / Tổng cung (dự án đã lên chuỗi) | | On-chain `tokenInfo().name` / `.totalSupply` | Chỉ hiển thị |
 | Giá phát hành (dự án đã lên chuỗi) | Giá áp dụng cho lệnh | `getTokenSummary` > `readEffectiveIssuePrice` (FE-07) | Chỉ hiển thị |
 | WPT dự kiến phát hành (dự án chưa lên chuỗi, hoặc chưa tải xong) | | `MOCK_PROJECTS.wptIssued` | Chỉ hiển thị |
-| **Vị thế của bạn** | | `getPortfolioAction` | |
-| Đang giữ | WPT ví đang giữ | On-chain `balanceOf` | Chỉ hiển thị |
-| Giá trị theo giá phát hành | Số dư nhân giá áp dụng cho lệnh | Tính toán từ `readEffectiveIssuePrice` (FE-07) | Chỉ hiển thị |
-| Kết nối ví ở góc trên phải... / Chưa có token trên chuỗi... | Trạng thái chặn | | Chỉ hiển thị |
+| **Tình hình vận hành** (unverified) | Sản lượng luỹ kế, Hệ số công suất (hai ô số liệu), Sản lượng theo kỳ (biểu đồ cột minh hoạ và danh sách sáu kỳ cùng số) | `MOCK_PROJECTS`, `MOCK_GENERATION_SERIES`; ghi rõ sẽ do EnergyOracle cấp | Chỉ hiển thị |
 
 
 **Lệch** (tra mã ở Phụ lục C)
 
-- **L-45.** Thẻ "Thông tin token" mang nhãn on-chain (`components/pages/investor-token-detail.tsx:165`), nhưng Tuổi thọ, Lợi tức, Phí (`:172-178`) đọc từ SystemConfig, không đọc từ chuỗi. (Giá phát hành đã đọc theo giá áp dụng cho lệnh từ FE-07.)
+- **L-45.** Thẻ "Thông tin token" mang nhãn on-chain (`components/pages/investor-token-detail.tsx:198`), nhưng Tuổi thọ, Lợi tức, Phí (`:206-212`) đọc từ SystemConfig, không đọc từ chuỗi. (Giá phát hành đã đọc theo giá áp dụng cho lệnh từ FE-07.)
 - **L-46.** Trang tra dự án trong `MOCK_PROJECTS` viết cứng (`app/(investor)/tokens/[symbol]/page.tsx:22`), không tra bảng `Project` mà /trade dùng. Hai màn có thể hiện tên dự án khác nhau.
-- **L-47.** Khi dự án đã lên chuỗi nhưng `getPortfolioAction` lỗi hoặc chưa trả về, thẻ thông tin token hiện dòng mẫu "WPT dự kiến phát hành" (`:180-196`) mà không báo là đang tải hay đã lỗi.
+- **L-47.** Khi dự án đã lên chuỗi nhưng `getPortfolioAction` lỗi hoặc chưa trả về, thẻ thông tin token hiện dòng mẫu "WPT dự kiến phát hành" (`:214-233`) mà không báo là đang tải hay đã lỗi.
 - **L-03.** Ở chế độ mock, màn này hiện vị thế bằng ví hồ sơ, còn /portfolio đòi ví trình duyệt (xem mục /portfolio).
 
 
@@ -574,6 +601,7 @@ Không có mục menu, mở từ hộp "Token dự án điện gió" ở `/portf
   - "Tạo lệnh rút": `checkPaymentWithdrawTargetAction` (kiểm ví nhận, không ghi sổ), đạt thì mở hộp mã một lần.
   - "Xác nhận": `createPaymentWithdrawAction` (A1) rồi ngay `beginPaymentSendAction` (A8); chain khác mock: ví gửi giao dịch rồi `submitPaymentWithdrawTxAction` (A2); từ chối ký (4001) thì `cancelPaymentWithdrawAction` với `walletRejected`.
   - Dòng "Chờ gửi": "Gửi từ ví" (A8), "Huỷ" (A3). Dòng "Chờ ký trong ví": chỉ "Huỷ".
+- **Bố cục (FE-UX-04d):** tiêu đề; từ 1100 px lưới 12 cột: thẻ "Thông tin lệnh rút" 7 cột, thẻ "Hệ thống tính" 5 cột cao bằng nhau; hẹp hơn thì xếp dọc, "Hệ thống tính" dưới nút "Tạo lệnh rút". Thẻ "Lệnh rút của tôi" rộng hết bên dưới. Ba thẻ có biểu tượng tiêu đề. Ô Số tiền rút có chữ "VNDB" bên phải trong khung ô; ô Mạng có biểu tượng liên kết, ô Ví gửi có biểu tượng khoá bên trái (trang trí, không đổi nhãn); "Đã định danh" là nhãn xanh lá. Câu vượt số dư và lỗi ví nhận màu đỏ; kết quả là khối thông báo xanh lá (thành công) hoặc đỏ (lỗi). "Hệ thống tính": hai dòng Số dư VNDB, Số rút có kẻ ngăn, câu phí gas có biểu tượng ngọn lửa (chỉ chain thật), "Số dư sau rút" là ô vàng đậm dính đáy thẻ (không nổi khi rê chuột). Nhãn trạng thái của dòng lệnh có sắc: Chờ gửi, Chờ ký trong ví, Đã gửi chờ xác nhận vàng; Hoàn tất xanh lá; Thất bại đỏ; Đã huỷ, Hết hạn xanh dương; mã giao dịch có liên kết màu chủ đạo. Chưa kết nối ví, đang đọc số dư, chưa có lệnh là khối trống có biểu tượng; lỗi tải là khối thông báo đỏ; lỗi trong hộp mã một lần là khối thông báo đỏ. Một dòng bảng nằm ở `components/withdraw/withdraw-request-row.tsx`, hàm định dạng ở `components/withdraw/format.ts` (tách để kiểm bằng dữ liệu giả, không đổi logic).
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
@@ -584,7 +612,7 @@ Không có mục menu, mở từ hộp "Token dự án điện gió" ở `/portf
 | Mục đích, Ghi chú | Bắt buộc tối đa 200 ký tự; tuỳ chọn tối đa 500 | `PaymentWithdrawRequest.purpose`, `note` | |
 | Hộp "Xác nhận mã một lần" | 6 chữ số; dòng "Ví nhận: <ví> (đã whitelist)" | Chỉ kiểm dạng; mã không lưu, không vào log, sổ kiểm toán hay câu lỗi | |
 | Dòng kết quả | "Đã rút X VNDB tới ví ..."; "Đã gửi, chờ xác nhận trên chuỗi; mở lại màn sau ít phút."; câu lỗi | Kết quả action | |
-| **Khối Hệ thống tính** | Số dư VNDB, Số rút, Số dư sau rút; "Phí gas do ví của bạn trả bằng ETH của mạng." (ẩn trên mock) | `paymentBalanceOf` lúc mở màn | Ảnh chụp lúc mở; máy chủ đọc lại khi tạo và khi gửi |
+| **Khối Hệ thống tính** | Số dư VNDB, Số rút; "Phí gas do ví của bạn trả bằng ETH của mạng." (ẩn trên mock); ô "Số dư sau rút" (VNDB) ở đáy thẻ | `paymentBalanceOf` lúc mở màn | Ảnh chụp lúc mở; máy chủ đọc lại khi tạo và khi gửi |
 | **Bảng Lệnh rút của tôi** | Mã, Thời điểm, Số tiền, Ví nhận, Trạng thái, Mã giao dịch (`completedTxHash` hoặc `submittedTxHash`, link explorer trên evm), Lý do, Thao tác | Bảng `PaymentWithdrawRequest` lọc theo chain và ví gửi | |
 
 **Luồng** (`lib/bank/payment-withdraw.service.ts`):
@@ -610,6 +638,7 @@ Không có mục menu, mở từ hộp "Token dự án điện gió" ở `/portf
   - Trên EVM, "Trạng thái giao dịch" luôn là "Đang mở bán": `isSettlementMode` mang marker `@blocked SC-04` (`evm.adapter.ts:1164`), service bắt lỗi và coi như false (`seller.service.ts:39-46`).
 - **Nghiệp vụ:** Tổng quan Người bán (chỉ đọc).
 - **Action khi mở:** 1 action `getSellerOverviewAction({chain})` > `getSellerOverview`. Ghi 1 dòng AuditLog `seller:read`. Đổi chain thì gọi lại. Không có action khi tương tác; hai nút chỉ là liên kết.
+- **Bố cục (FE-UX-05a):** tiêu đề bên trái, hai nút lối tắt bên phải cùng hàng; ô chọn token hàng riêng. "Token khớp lệnh trong ngày" là bốn ô số liệu cùng một hàng từ 1100 px (hai cột từ 640 px): Số lượng mua ô xanh đậm, Tổng giá trị mua ô vàng, hai ô bán ô thường. Các thẻ có biểu tượng tiêu đề; nguồn cung và thông tin token là danh sách kẻ ngăn, số đậm canh phải; Trạng thái token là nhãn xanh dương, Trạng thái giao dịch nhãn xanh lá khi đang mở bán, vàng khi tạm dừng. Trong hai thẻ ví mỗi số là một ô nền nhạt; "VNDB còn rút được", "Hạn mức còn rút được" là ô vàng. Cảnh báo đối soát là khối thông báo đỏ; đang đọc là khối trống có biểu tượng quay; lỗi là khối thông báo đỏ. Số rỗng hiện gạch ngang ngắn (U+2013). Phần có số liệu nằm ở `components/seller/seller-overview-body.tsx`, `nf` và `describePolicy` ở `components/seller/format.ts`, hook `useSellerOverview` ở `components/seller/use-seller-overview.ts` (tách để kiểm bằng dữ liệu giả và để `/seller/withdraw` không kéo theo cả trang Tổng quan; không đổi logic).
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
@@ -650,16 +679,16 @@ Không có mục menu, mở từ hộp "Token dự án điện gió" ở `/portf
 | VNDB ví chia lợi nhuận | Quỹ chia lợi nhuận | Chuỗi: `profitPoolBalance()` = `VNDToken.balanceOf(ProfitDistributor)` (`evm.adapter.ts:1067`) | |
 | Phần khoá | Trùng "VNDB đã khoá" | `lockedAmount()` | |
 | Hạn mức còn rút được | Trùng "VNDB còn rút được" | `withdrawable()` | Xem phần Lệch |
-| Dòng chú thích luật khoá | Câu mô tả theo `lockMode` | `describePolicy()` (`seller-overview.tsx:31-40`) đọc `lockMode`, `fixedLockAmount`, `percentRateBps`, `netProceeds`, `percentLocked` của vault | Xem phần Lệch |
+| Dòng chú thích luật khoá | Câu mô tả theo `lockMode` | `describePolicy()` (`components/seller/format.ts:14-24`) đọc `lockMode`, `fixedLockAmount`, `percentRateBps`, `netProceeds`, `percentLocked` của vault | Xem phần Lệch |
 
 
 **Lệch** (tra mã ở Phụ lục C)
 
-- **L-08.** Chú thích chế độ PERCENT (`seller-overview.tsx:36-39`) in cả "thu ròng" lẫn "phần khoá kỳ gần nhất" nhưng không nói số nào đang áp dụng. Theo hợp đồng (`packages/contracts-evm/contracts/SpvPaymentVault.sol:106-113`):
+- **L-08.** Chú thích chế độ PERCENT (`components/seller/format.ts:20-23`) in cả "thu ròng" lẫn "phần khoá kỳ gần nhất" nhưng không nói số nào đang áp dụng. Theo hợp đồng (`packages/contracts-evm/contracts/SpvPaymentVault.sol:106-113`):
    - Chưa chốt kỳ nào (`lastPeriodRef == 0`): khoá = `netProceeds` nhân tỷ lệ. Lúc này `percentLocked` hiện ra là 0, dễ hiểu nhầm.
    - Đã chốt kỳ: khoá = `percentLocked`, tức tỷ lệ nhân `distributedPrev` (lợi nhuận đã chia kỳ trước, `SpvPaymentVault.sol:159`), không còn tính trên thu ròng.
    - `SellerWithdrawPolicy` không mang `lastPeriodRef` và tỷ lệ chờ (`pendingPercentRateBps`) (`seller.service.ts:62-69`), nên màn không giải thích được đúng.
-- **L-09.** "Hạn mức còn rút được" (`seller-overview.tsx:273`) dùng chữ "hạn mức" của mô hình FE-21 đã bị gỡ (BE-13 QĐ-H, `seller.service.ts:58-61`). Giá trị thật là `withdrawable()` của vault, giống hệt ô "VNDB còn rút được".
+- **L-09.** "Hạn mức còn rút được" (`components/seller/seller-overview-body.tsx:250`) dùng chữ "hạn mức" của mô hình FE-21 đã bị gỡ (BE-13 QĐ-H, `seller.service.ts:58-61`). Giá trị thật là `withdrawable()` của vault, giống hệt ô "VNDB còn rút được".
 - **L-50.** Bảng Tồn kho lặp một dòng cho mỗi `Project`, nhưng mọi dòng đọc chung một `tokenInfo()` và `balanceOf` của chain. Có nhiều dự án trên một chain thì các dòng ra cùng số.
 - **L-51.** Định nghĩa "Chưa phân phối" ghi "ví thanh toán của Người bán", thực chất là số dư WPT của vault SPV.
 - **L-52.** `payoutWallet` và `withdrawalsPaused` có trong dữ liệu trả về nhưng màn này không hiển thị.
@@ -672,6 +701,7 @@ Không có mục menu, mở từ hộp "Token dự án điện gió" ở `/portf
 - **Trạng thái:** Dùng được. Ghi chú kỹ thuật `ponytail` (`seller.service.ts:35`): lọc và phân trang làm trong bộ nhớ, trên tối đa 500 lệnh và 500 lệnh rút mới nhất.
 - **Nghiệp vụ:** Tổng quan Người bán (sổ giao dịch).
 - **Action khi mở:** 1 action `listSellerTransactionsAction` > `listSellerTransactions`. Mỗi lần đổi bộ lọc hoặc đổi trang gọi thêm 1 lần. Ô tìm kiếm gọi theo từng phím gõ, không có debounce. Mỗi lần gọi ghi 1 dòng AuditLog `seller:read`.
+- **Bố cục (FE-UX-05a):** tiêu đề; một thẻ gồm bộ lọc năm ô (5 cột từ 1100 px, 2 cột từ 640 px), ô tìm có biểu tượng kính lúp; bảng 9 cột cuộn ngang trên màn hẹp; nhãn trạng thái có sắc (lệnh mua bán theo sắc chung của trạng thái lệnh; lệnh rút: Hoàn tất xanh lá, Thất bại đỏ, còn lại vàng); dòng phân trang chữ trái, hai nút phải. Đang tải, không có giao dịch là khối trống có biểu tượng; lỗi là khối thông báo đỏ. Nhãn và sắc trạng thái lệnh rút (`WITHDRAW_STATUS_LABELS`, `WITHDRAW_STATUS_TONES`) nằm ở `components/seller/labels.ts` (nhãn dùng chung với `/seller/withdraw`).
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
@@ -684,18 +714,18 @@ Không có mục menu, mở từ hộp "Token dự án điện gió" ở `/portf
 | Loại | Mua / Bán / Rút | `PurchaseOrder.side` hoặc hằng WITHDRAW | |
 | Số token | WPT; để trống với lệnh rút | `PurchaseOrder.wptAmount` | |
 | Số VNDB | | `PurchaseOrder.vndAmount` / `WithdrawRequest.amount` | |
-| Bước hiện tại | Lệnh: "1. Đặt lệnh" đến "4. Đã giao token". Lệnh rút: **mục đích** | `STEP_LABELS[status]` hoặc `WithdrawRequest.purpose` (`seller-transactions.tsx:195`) | Xem phần Lệch |
-| Trạng thái | Nhãn badge | Lệnh: PLACED...EXPIRED. Lệnh rút: SENDING "Đang gửi", SENT "Đã gửi, chờ biên nhận", COMPLETED, FAILED, NEEDS_REVIEW "Cần Kiểm soát viên xem" | |
+| Bước hiện tại | Lệnh: "1. Đặt lệnh" đến "4. Đã giao token". Lệnh rút: **mục đích** | `STEP_LABELS[status]` hoặc `WithdrawRequest.purpose` (`seller-transactions.tsx:192`) | Xem phần Lệch |
+| Trạng thái | Nhãn badge có sắc (FE-UX-05a) | Lệnh: PLACED...EXPIRED. Lệnh rút: SENDING "Đang gửi", SENT "Đã gửi, chờ biên nhận", COMPLETED, FAILED, NEEDS_REVIEW "Cần Kiểm soát viên xem" | |
 | Tạo lúc / Cập nhật | Giờ máy người dùng (vi-VN) | `createdAt` / `updatedAt` | |
-| Dòng phân trang | "{tổng} giao dịch", dấu chấm giữa, "trang x/y"; cỡ trang 20 | `total` tính sau khi lọc trong bộ nhớ | |
+| Dòng phân trang | "{tổng} giao dịch, trang x/y" (FE-UX-05a đổi dấu chấm giữa thành dấu phẩy); cỡ trang 20 | `total` tính sau khi lọc trong bộ nhớ | |
 | Trang trước / Trang sau | | `page` gửi lên server | |
 
 
 **Lệch** (tra mã ở Phụ lục C)
 
-- **L-53.** Cột "Bước hiện tại" hiện mục đích rút cho lệnh rút (`seller-transactions.tsx:175,195`), không phải một bước.
-- **L-54.** `STEP_LABELS` mô tả luồng mua ("4. Đã giao token", `seller-transactions.tsx:36-44`) nhưng áp cả cho lệnh Bán.
-- **L-55.** Placeholder chỉ nói "Mã lệnh hoặc ví nhà đầu tư" (`seller-transactions.tsx:133`), trong khi server còn tìm theo ví nhận và txHash của lệnh rút.
+- **L-53.** Cột "Bước hiện tại" hiện mục đích rút cho lệnh rút (`seller-transactions.tsx:172,192`), không phải một bước.
+- **L-54.** `STEP_LABELS` mô tả luồng mua ("4. Đã giao token", `seller-transactions.tsx:41-49`) nhưng áp cả cho lệnh Bán.
+- **L-55.** Placeholder chỉ nói "Mã lệnh hoặc ví nhà đầu tư" (`seller-transactions.tsx:132`), trong khi server còn tìm theo ví nhận và txHash của lệnh rút.
 - **L-56.** Sổ vượt 500 dòng thì `total` và phân trang thiếu dòng cũ (`seller.service.ts:35-36`).
 - **L-57.** Lệnh rút có `txHash` nhưng bảng này không hiện cột mã giao dịch.
 
@@ -714,6 +744,7 @@ Không có mục menu, mở từ hộp "Token dự án điện gió" ở `/portf
   - `reconcileAndListMyWithdrawRequestsAction` (`app/actions/withdraw.ts:360-363`): đối soát rồi đọc danh sách trong một lượt. Ghi AuditLog `vault:read` và `vault:withdraw`.
 - **Action khi bấm Tạo lệnh rút:** 1 action `checkPayoutWalletAction` (kiểm ví nhận trước khi mở hộp mã một lần, `assertCan`, không ghi sổ).
 - **Action khi bấm Xác nhận:** 1 action `createWithdrawRequestAction` (hoặc `continueWithdrawRequestAction` khi gửi rút cho lệnh đã đặt ví nhận), sau đó tự gọi lại 2 action khi mở. Nút "Huỷ" trên dòng lệnh gọi `cancelWithdrawRequestAction`.
+- **Bố cục (FE-UX-05c):** tiêu đề; ô chọn token hàng riêng. Từ 1100 px lưới 12 cột: thẻ "Thông tin lệnh rút" 7 cột, thẻ "Hệ thống tính" 5 cột; hẹp hơn thì xếp dọc, "Hệ thống tính" dưới nút "Tạo lệnh rút". Thẻ "Yêu cầu rút của tôi" rộng hết bên dưới. Ba thẻ có biểu tượng tiêu đề. Ô Mạng có biểu tượng liên kết, ô Ví nhận có biểu tượng ví bên trái (trang trí, không đổi nhãn). Câu vượt phần được rút và lỗi ví nhận màu đỏ; câu chặn là khối thông báo vàng; kết quả là khối thông báo xanh lá (thành công) hoặc đỏ (lỗi), cùng hàng với nút "Tạo lệnh rút". "Hệ thống tính": bốn dòng kẻ ngăn, nhãn trái số phải, "Số tiền nhận được" đậm; hai câu ghi chú có biểu tượng đầu dòng. Nhãn trạng thái của dòng lệnh có sắc theo bảng chung với `/seller/transactions` (Hoàn tất xanh lá, Thất bại đỏ, còn lại vàng); mã giao dịch có liên kết màu chủ đạo. Đang đọc số dư, chưa có yêu cầu rút là khối trống có biểu tượng; lỗi tải là khối thông báo đỏ; lỗi trong hộp mã một lần là khối thông báo đỏ. Một dòng bảng nằm ở `components/seller/seller-withdraw-row.tsx` (tách để kiểm bằng dữ liệu giả, không đổi logic).
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
@@ -737,7 +768,7 @@ Không có mục menu, mở từ hộp "Token dự án điện gió" ở `/portf
 | "Phí ngân hàng ngoài chuỗi: chưa áp dụng (POC)." | | Hằng số | |
 | **Bảng Yêu cầu rút của tôi** (50 lệnh, chỉ của người đang thao tác) | | `listMyWithdrawRequests`: `WithdrawRequest` lọc theo `chain` và `createdBy` = actor | |
 | Mã / Số tiền / Ví nhận / Mục đích | | `id` (8 ký tự), `amount`, `payoutWallet`, `purpose` | |
-| Trạng thái | Badge; rê chuột thấy `reason`. Nhãn mới (FIX-01): "Đang đặt ví nhận" (PAYOUT_SENDING, PAYOUT_SENT), "Đã đặt ví nhận, chờ gửi rút" (PAYOUT_SET), "Cần xem xét (đặt ví nhận)" (PAYOUT_REVIEW) | `WithdrawRequest.status`, `reason` | |
+| Trạng thái | Badge có sắc (FE-UX-05c); rê chuột thấy `reason`. Nhãn mới (FIX-01): "Đang đặt ví nhận" (PAYOUT_SENDING, PAYOUT_SENT), "Đã đặt ví nhận, chờ gửi rút" (PAYOUT_SET), "Cần xem xét (đặt ví nhận)" (PAYOUT_REVIEW) | `WithdrawRequest.status`, `reason` | |
 | Nút "Gửi lệnh rút", "Huỷ" | Chỉ trên dòng PAYOUT_SET | `continueWithdrawRequest` (mã một lần, đọc lại vault ngay lúc gửi: đúng ví, không tạm dừng, không vượt phần được rút; không đạt thì FAILED, nhả khoá); `cancelWithdrawRequest` (FAILED "Đã huỷ", nhả khoá) | Chỉ người tạo lệnh |
 | Giao dịch | txHash rút gọn. Có link explorer chỉ trên evm (Etherscan Sepolia) | `WithdrawRequest.txHash`, `explorerTxUrl` | |
 | Thời điểm | | `createdAt` | |
@@ -775,10 +806,10 @@ Không có mục menu, mở từ hộp "Token dự án điện gió" ở `/portf
 
 **Lệch** (tra mã ở Phụ lục C)
 
-- **L-58.** Lệnh về SENT (đã gửi, chờ biên nhận) vẫn hiện bằng giọng lỗi màu đỏ (`seller-withdraw.tsx:114`).
+- **L-58.** Lệnh về SENT (đã gửi, chờ biên nhận) vẫn hiện bằng giọng lỗi màu đỏ (`seller-withdraw.tsx:144-149`).
 - **L-18.** Đối soát kiểm quyền bằng `anyOf(['vault:read','vault:withdraw'])` nhưng `authorize` ghi sổ với tên `vault:read` (`withdraw.service.ts:409`). Vì vậy AuditLog có dòng SELLER + `vault:read` + ALLOWED, dù SELLER không có quyền `vault:read` trong bảng quyền.
 - **L-59.** Đối soát chỉ quét 20 lệnh SENDING/SENT (`withdraw.service.ts:412`). Bảng "Yêu cầu rút của tôi" giới hạn 50 dòng.
-- **L-60.** Màn tính "Số tiền nhận được" trên chuỗi chưa trim (`seller-withdraw.tsx:76`), còn server trim. Số có khoảng trắng thì màn hiện dấu gạch ngang dài và tắt nút, dù server sẽ nhận.
+- **L-60.** Màn tính "Số tiền nhận được" trên chuỗi chưa trim (`seller-withdraw.tsx:98`), còn server trim. Số có khoảng trắng thì màn hiện dấu gạch ngang dài và tắt nút, dù server sẽ nhận.
 - **L-61.** Số dư và "Phần được rút" trên màn chỉ là ảnh chụp lúc mở màn. Giới hạn thật được đọc lại trên chuỗi khi gửi lệnh (bước 6), nên màn có thể chấp nhận một số mà server từ chối.
 
 
@@ -792,6 +823,7 @@ Không có mục menu, mở từ hộp "Token dự án điện gió" ở `/portf
   - stellar: "Chưa hỗ trợ ví cho mạng này".
   - hardhat-local, evm: dùng ví trình duyệt qua RainbowKit/wagmi.
 - **Trạng thái:** Dùng được trên hardhat-local và evm. Stellar là Chỗ trống (ví trình duyệt chỉ hỗ trợ họ EVM).
+- **Bố cục (FE-UX-04c):** ví đã kết nối: từ 1100 px lưới 12 cột, thẻ "Ví đã kết nối" nền xanh 7 cột (địa chỉ rút gọn cỡ lớn, nút sao chép, xem trên explorer, dòng cuối nút Ngắt kết nối) và ô vàng "Số dư ETH" 5 cột; hẹp hơn thì hai khối xếp dọc. Sai mạng, lệch mạng là khối cảnh báo đỏ; ghi chú phạm vi cuối màn là khối thông báo không có `role`. Ba ý của "Chưa kết nối ví" là danh sách chấm tròn.
 - **Nghiệp vụ:** Liên kết ví (kết nối ví trình duyệt, không lưu vào hồ sơ).
 - **Action khi mở:** 0 server action. Số dư đọc `eth_getBalance` qua wagmi từ trình duyệt (`lib/hooks/use-native-balance.ts`).
 
@@ -813,9 +845,9 @@ Không có mục menu, mở từ hộp "Token dự án điện gió" ở `/portf
 **Lệch** (tra mã ở Phụ lục C)
 
 - **L-62.** Breadcrumb là "Nhà đầu tư > Ví của tôi" (`app/(wallet)/wallet/page.tsx:16`), nhưng Người bán cũng vào được trang này. Tiêu đề "Ví của tôi" khác nhãn menu "Kết nối ví".
-- **L-63.** Mọi câu chữ đều nói về nhà đầu tư, ví dụ "Ví ở trang này chỉ dùng cho thao tác của nhà đầu tư" (`wallet-connect.tsx:248`). Với SELLER, không màn Người bán nào dùng ví trình duyệt: lệnh rút ký phía máy chủ.
+- **L-63.** Mọi câu chữ đều nói về nhà đầu tư, ví dụ "Ví ở trang này chỉ dùng cho thao tác của nhà đầu tư" (`wallet-connect.tsx:254`). Với SELLER, không màn Người bán nào dùng ví trình duyệt: lệnh rút ký phía máy chủ.
 - **L-64.** Kết nối ví ở đây không ghi gì vào hồ sơ. Ví do Giao dịch viên định danh và gắn cho hồ sơ ở `/wallet-binding` (FIX-01).
-- **L-65.** "Số WPT đang giữ xem ở trang Tổng quan" (`wallet-status-card.tsx:113`): với SELLER, trang Tổng quan hiện số của vault, không phải số của ví đang kết nối.
+- **L-65.** "Số WPT đang giữ xem ở trang Tổng quan" (`wallet-status-card.tsx:95`): với SELLER, trang Tổng quan hiện số của vault, không phải số của ví đang kết nối.
 
 
 #### 3.3.2. `/account` Thông tin tài khoản
@@ -830,24 +862,25 @@ Không có mục menu, mở từ hộp "Token dự án điện gió" ở `/portf
 - **Action khi mở:**
   - Vai nhân viên: 0 server action. `getOwnAccountProfile()` được gọi thẳng trong Server Component, không ghi AuditLog.
   - Vai khách hàng: thêm 1 action `getAccountWalletAction({chain, wallet?})`, trả `{ wallet, bound }`, không ghi AuditLog (`assertCan`). Gọi lại khi ví kết nối hoặc chain đổi; kết quả giữ kèm khoá `chain|ví`, kết quả về muộn của ví hoặc chain cũ bị bỏ (E6).
+- **Bố cục (FE-UX-05b):** tiêu đề và nhãn "Chỉ đọc" một hàng. Từ 1100 px lưới 12 cột, đầu màn là ô xanh đậm 4 cột (vòng tròn vàng có chữ viết tắt của tên, rồi Họ và tên hoặc Tên pháp nhân cỡ lớn kèm "unverified", Mã người dùng với khách hàng, Vai trò); khách hàng có thêm thẻ "Thông tin cá nhân/pháp nhân" 8 cột, "Thông tin tài khoản" 4 cột dạng dòng kẻ ngăn, "Hồ sơ định danh và rủi ro" 8 cột; cán bộ có thẻ "Thông tin cán bộ" 8 cột. Họ và tên, Mã người dùng, Vai trò dời từ các thẻ lên ô xanh, không bớt trường. Trong thẻ mỗi trường là một ô nền nhạt (2 cột từ 640 px, 3 cột từ 1180 px); "Ví thanh toán" hết hàng (cá nhân) hoặc rộng 2 cột (tổ chức); "Hạn mức giao dịch mỗi ngày" là ô vàng rộng 2 cột. Nhãn có sắc: trạng thái tài khoản (Đang hoạt động xanh lá, Đã khoá đỏ), trạng thái định danh ở thẻ đầu (Đã xác minh xanh lá, Đang xác minh vàng, Không đạt đỏ), xếp hạng rủi ro (Thấp xám, Trung bình vàng, Cao đỏ), ví (Đã định danh xanh lá, Ví chưa được định danh đỏ). Dưới 1100 px một cột, ô xanh trên cùng. Phần dựng ô ví nằm ở `components/account/payment-wallet-content.tsx`, chữ viết tắt ở `components/account/initials.ts` (tách để kiểm bằng dữ liệu giả, không đổi logic).
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
 | Thông tin tài khoản + badge "Chỉ đọc" | | Tĩnh | Khối hồ sơ không có nút hay ô nhập nào |
+| **Ô xanh đầu màn** (unverified) | Chữ viết tắt; Họ và tên / Tên pháp nhân; Mã người dùng (khách hàng); Vai trò | `fullName` (chữ viết tắt suy từ tên: tổ chức hai từ cuối, cá nhân từ đầu và từ cuối), `actorId`, `role` | FE-UX-05b dời lên từ các thẻ |
 | **Khách hàng: Thông tin cá nhân / Thông tin pháp nhân** (unverified; riêng Ví thanh toán lấy từ ví kết nối và trạng thái định danh) | | | |
-| Họ và tên / Tên pháp nhân | | Hồ sơ mẫu `fullName` (NDT001, NB001) | |
 | Người liên hệ | Chỉ với tổ chức | `contactPerson` | |
 | Số điện thoại / Thư điện tử | | `phone` / `email` | |
 | Trạng thái định danh | Đã xác minh / Đang xác minh / Không đạt | `identityStatus` | Hiện hai lần trên màn |
 | Ví thanh toán | Địa chỉ ví kèm nhãn "Đã định danh" hoặc "Ví chưa được định danh"; chưa kết nối ví thì "Chưa kết nối ví." và liên kết "Kết nối ví" | `getAccountWallet`: mock trả ví mẫu và `bound=true`; chain khác `resolveWalletOwner` (bảng `WalletBinding`, ví mẫu chỉ trên hardhat-local) so với hồ sơ của phiên | Cả cá nhân và tổ chức cùng một nhãn |
 | **Khách hàng: Thông tin tài khoản** (unverified) | | | |
-| Mã người dùng / Vai trò / Trạng thái | | `actorId`, `role`, `status` (Đang hoạt động / Đã khoá) | |
+| Trạng thái | | `status` (Đang hoạt động / Đã khoá) | Mã người dùng, Vai trò ở ô xanh |
 | Ngày tạo / Hoạt động gần nhất | | `createdAt` / `lastActiveAt`, chuỗi cố định | |
 | **Khách hàng: Hồ sơ định danh và rủi ro** (unverified) | | | |
 | Loại khách hàng | Cá nhân / Tổ chức | `customerType` | |
 | Xếp hạng rủi ro / Phòng chống rửa tiền | | `riskRating` / `amlStatus` | Màn Giao dịch token đọc hai trường này khi kiểm tra trước lệnh |
 | Hạn mức giao dịch mỗi ngày | VNDB | `dailyTransactionLimitVnd` | Xem phần Lệch |
-| **Nhân viên: Thông tin cán bộ** (unverified) | Mã cán bộ, Họ và tên, Vai trò, Trạng thái, SĐT, Email, Hoạt động gần nhất | Hồ sơ mẫu GDV001, KSV001 | |
+| **Nhân viên: Thông tin cán bộ** (unverified) | Mã cán bộ, Trạng thái, SĐT, Email, Hoạt động gần nhất (Họ và tên, Vai trò ở ô xanh) | Hồ sơ mẫu GDV001, KSV001 | |
 
 
 **Lệch** (tra mã ở Phụ lục C)
@@ -865,6 +898,7 @@ FIX-01 đã sửa L-10 (form ghi ví trong trang "Chỉ đọc"), L-66, L-67, L-
 - **Trạng thái:** Một phần. Bốn số liệu đọc thật, sản lượng và token TCC là số mẫu kèm "unverified" (chưa có nguồn thật).
 - **Nghiệp vụ:** Tổng quan danh mục điện gió.
 - **Action khi mở:** 1 action `getOpsOverviewAction(chain)` > `getOpsOverview` (`lib/bank/overview.service.ts`): kiểm `assertCan('ops:read')`, KHÔNG ghi sổ kiểm toán; đọc song song bốn nguồn, nguồn nào lỗi thì ô đó "Chưa đọc được", các ô khác vẫn hiện. Gọi lại khi đổi chain. Nhà đầu tư, Người bán gọi thẳng action thì bị từ chối.
+- **Bố cục** (FE-UX-02a): từ 1100 px lưới 12 cột: ô "Tổng cung token" xanh ngọc đậm chiếm 4 cột bên trái và hai hàng (con số lớn, thanh WPT, dòng TCC); bên phải hàng trên là "Dự án đang triển khai", "Nhà đầu tư đã định danh" (ô thường), hàng dưới là "Sản lượng luỹ kế" (xanh nhạt) và "Lợi tức đã chia" (vàng). Thẻ biểu đồ trải hết chiều ngang, hai biểu đồ cạnh nhau, mỗi biểu đồ có tiêu đề kèm biểu tượng. Dưới 1100 px hai cột (từ 640 px), dưới 640 px một cột. Lỗi đọc số liệu hiện hộp đỏ dưới tiêu đề.
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
@@ -881,8 +915,8 @@ FIX-01 đã sửa L-10 (form ghi ví trong trang "Chỉ đọc"), L-66, L-67, L-
 
 **Lệch** (tra mã ở Phụ lục C)
 
-- **L-69.** Tiêu đề và breadcrumb ghi "Tổng quan" (`dashboard.tsx:88`, `app/(ops)/page.tsx:6`), mục menu ghi "Bảng điều khiển". UIUX-02 QĐ-10 chủ ý giữ hai tên; thiết kế lại màn thuộc đợt chuẩn hoá dữ liệu sau FIX-04.
-- **L-26.** Nút "Phát hành WPT" dẫn tới `/mint` (`dashboard.tsx:91-97`). Từ FE-22, phát hành chính thức là `/draft` kèm Kiểm soát viên duyệt. Kiểm soát viên cũng thấy nút này.
+- **L-69.** Tiêu đề và breadcrumb ghi "Tổng quan" (`dashboard.tsx:91`, `app/(ops)/page.tsx:6`), mục menu ghi "Bảng điều khiển". UIUX-02 QĐ-10 chủ ý giữ hai tên; thiết kế lại màn thuộc đợt chuẩn hoá dữ liệu sau FIX-04.
+- **L-26.** Nút "Phát hành WPT" dẫn tới `/mint` (`dashboard.tsx:92-95`). Từ FE-22, phát hành chính thức là `/draft` kèm Kiểm soát viên duyệt. Kiểm soát viên cũng thấy nút này.
 
 
 #### 3.4.2. `/draft` Lập lệnh
@@ -900,6 +934,7 @@ FIX-01 đã sửa L-10 (form ghi ví trong trang "Chỉ đọc"), L-66, L-67, L-
 - **Action khi tương tác:**
   - Mỗi lần nội dung đổi: `previewTokenRequestAction`
   - Bấm gửi: `createTokenRequestAction`
+- **Bố cục** (FE-UX-02b): tiêu đề và ô chọn token cùng hàng; hai ô số liệu "Yêu cầu tạo token đang chờ", "Yêu cầu huỷ token đang chờ" (chưa đọc được thì "–"); hai thẻ biểu mẫu cạnh nhau từ 1100 px, mỗi thẻ có biểu tượng tiêu đề; khối "Thông tin token" và "Kiểm tra trước khi lập" là ô nền nhạt; khối "Thông tin token" một cột 10 dòng, nhãn trái giá trị phải, giá trị dài (hợp đồng, ví) xuống dòng thay vì bị cắt (FE-UX-06b, cùng ở `/approvals/[id]`); ô Số lượng khi tự điền tổng cung có nền đậm hơn; cảnh báo huỷ toàn bộ nguồn cung là hộp đỏ; thẻ "Yêu cầu đã lập" có nhãn trạng thái tô màu (Chờ duyệt vàng, Đang xử lý xanh dương, Hoàn tất xanh lá, Từ chối và Thất bại đỏ; cũng áp ở `/approvals`, `/approvals/[id]`), bảng đang tải hiện khung có vòng quay.
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
@@ -935,7 +970,7 @@ FIX-01 đã sửa L-10 (form ghi ví trong trang "Chỉ đọc"), L-66, L-67, L-
 **Lệch** (tra mã ở Phụ lục C)
 
 - **L-11.** **Ngày hiệu lực chỉ được lưu, không ràng buộc.** Lúc duyệt hệ thống thực hiện ngay, không so ngày (`S:350`, không có chỗ dùng nào khác).
-- **L-71.** **Vault không hiện trên màn.** Khi chưa có ví SPV, ô ví đích bắt nhập tay, nhưng màn không hiện địa chỉ vault mà R6 bắt buộc. Người dùng chỉ thấy địa chỉ vault trong câu lỗi của khối kiểm tra (`draft.tsx:395-413`).
+- **L-71.** **Vault không hiện trên màn.** Khi chưa có ví SPV, ô ví đích bắt nhập tay, nhưng màn không hiện địa chỉ vault mà R6 bắt buộc. Người dùng chỉ thấy địa chỉ vault trong câu lỗi của khối kiểm tra (`draft.tsx:419-438`).
 - **L-72.** **Nhãn "Mã hoặc ký hiệu token" gây hiểu nhầm.** Hệ thống chỉ tra theo `tokenSymbol` (`lib/bank/schemas.ts` `tokenInfoQuerySchema`).
 - **L-73.** **"Mã người bán" là hằng NB001**, không đọc từ dữ liệu dự án (`S:729-732`).
 - **L-01.** **Mỗi lần tải danh sách ghi một dòng AuditLog ALLOWED.** `listTokenRequests` dùng `authorize`, trái với chú thích ở `S:707-709` ("phép đọc dùng assertCan, không ghi sổ") (`S:659`).
@@ -952,6 +987,7 @@ FIX-01 đã sửa L-10 (form ghi ví trong trang "Chỉ đọc"), L-66, L-67, L-
 - **Action khi mở:**
   - `getApprovalStatsAction(chain)`: trả cả ba số liệu và lịch sử phê duyệt (UIUX-01 QĐ-5), không thêm action
   - `listTokenRequestsAction({chain, type, status, limit:200})` cho mỗi hàng chờ; gọi lại khi đổi bộ lọc trạng thái
+- **Bố cục** (FE-UX-03a): tiêu đề và ô chọn token cùng hàng; ba ô số liệu "Đang chờ duyệt", "Đã duyệt hôm nay", "Đã từ chối hôm nay" cạnh nhau từ 1100 px (chưa đọc được thì "–"); thẻ "Hàng chờ tạo token", "Hàng chờ huỷ token", "Lịch sử phê duyệt" có biểu tượng tiêu đề; hàng bộ lọc: ô tìm co giãn, ô trạng thái rộng khoảng 220 px; bảng đang tải hiện khung có vòng quay, rỗng hiện khung "Không có yêu cầu nào khớp."; nhãn trạng thái tô màu như `/draft`.
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
@@ -982,6 +1018,7 @@ FIX-01 đã sửa L-10 (form ghi ví trong trang "Chỉ đọc"), L-66, L-67, L-
 - **Nghiệp vụ:** Phát hành và huỷ token (duyệt, từ chối, đối soát yêu cầu đang thực hiện).
 - **Action khi mở:** `getTokenRequestDetailAction({requestId, chain})`. Một action (đo lại ở HF-05, vai Kiểm soát viên; vai Giao dịch viên gặp màn chặn quyền, 0 action).
 - **Action khi tương tác:** `approveTokenRequestAction`, `rejectTokenRequestAction`, `reconcileTokenRequestAction` (HF-05, chỉ khi bấm "Đối soát"). Sau mỗi thao tác thì đọc lại toàn bộ.
+- **Bố cục** (FE-UX-03a): liên kết "Về danh sách" có mũi tên ở đầu, rồi tiêu đề và mã đầy đủ. Thẻ "Hành động": nhãn trạng thái góc trên phải; từ 1100 px cột trái gồm lý do khoá (hộp vàng có biểu tượng khoá), ô "Lý do từ chối", cảnh báo duyệt (hộp vàng); cột phải ba nút cao xếp dọc ("Chấp nhận" xanh, "Từ chối" đỏ, "Đối soát" viền); dưới 1100 px xếp dọc, nút trải ngang. Kết quả thao tác là hộp xanh lá, vàng hoặc đỏ. "Thông tin token" và "Nội dung yêu cầu" cạnh nhau, cao bằng nhau; ô thiếu dữ liệu in "–". "Nhật ký" dạng dòng thời gian (chấm tròn, đường nối), người thao tác sau dấu phẩy. Khối hành động nằm ở `components/maker-checker/approval-actions.tsx` (tách để kiểm bằng dữ liệu giả, không đổi logic).
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
@@ -1046,6 +1083,7 @@ Yêu cầu EXECUTING **không có** mã giao dịch ký bằng khoá máy chủ 
 - **Nghiệp vụ:** Giao dịch và can thiệp lệnh kẹt.
 - **Action khi mở:** `listOpsOrdersAction({chain, q, investorWallet, side, status, fromDate, toDate, page, pageSize:12})` (`lib/bank/ops-transactions.service.ts:81`).
 - **Action khi tương tác:** `executeOrderAction({chain, orderId})`.
+- **Bố cục** (FE-UX-02a): ghi chú chỉ xem (Kiểm soát viên) là hộp xanh dương; ba ô số liệu: Tổng cung (xanh ngọc đậm), Chưa phân phối (xanh nhạt), Đang lưu hành (ô thường), đơn vị WPT đặt nhỏ sau con số; một thẻ chứa bộ lọc, thông báo sau can thiệp, bảng (nhãn trạng thái tô màu theo nhóm; ô Hành động trống in "–") và phân trang.
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
@@ -1062,7 +1100,7 @@ Yêu cầu EXECUTING **không có** mã giao dịch ký bằng khoá máy chủ 
 
 **Lệch** (tra mã ở Phụ lục C)
 
-- **L-14.** **Thiếu nút cho lệnh EXECUTING mất mã tx.** Máy chủ đã hỗ trợ phục hồi trường hợp này qua `recoverExecutingWithoutTx`: tra `OrderSettled` trên chuỗi rồi chốt, hoặc đưa về CHECKING (`purchase.service.ts:1122,1442`). Giao diện lại chặn và chỉ hiện "Cần đối soát tay" (`ops-transactions.tsx:113,248-260`; `ops-transactions.service.ts:129-130`).
+- **L-14.** **Thiếu nút cho lệnh EXECUTING mất mã tx.** Máy chủ đã hỗ trợ phục hồi trường hợp này qua `recoverExecutingWithoutTx`: tra `OrderSettled` trên chuỗi rồi chốt, hoặc đưa về CHECKING (`purchase.service.ts:1122,1442`). Giao diện lại chặn và chỉ hiện "Cần đối soát tay" (`ops-transactions.tsx:116,263-279`; `ops-transactions.service.ts:129-130`).
 - **L-14.** **Lệnh kẹt ở PLACED không can thiệp được** (`INTERVENTION_ORDER_STATUSES` = CHECKING, EXECUTING).
 - **L-75.** **Nguồn cung chỉ tính cho dự án đầu tiên của chain** (`ops-transactions.service.ts:117`).
 
@@ -1074,6 +1112,7 @@ Yêu cầu EXECUTING **không có** mã giao dịch ký bằng khoá máy chủ 
 - **Trạng thái:** **Dùng được**. Chỉ xem, không có nút can thiệp.
 - **Nghiệp vụ:** Giao dịch.
 - **Action khi mở:** `getOpsOrderDetailAction({chain, orderId})`: kiểm `ops:read`, rồi gọi `getOrderDetail` (`lib/bank/trade.service.ts:434`).
+- **Bố cục** (FE-UX-02a, dùng chung với `/orders/[id]` và kết quả đặt lệnh ở `/trade`): từ 1100 px "Thông tin lệnh" (5 cột) và "Tiến trình quyết toán" (7 cột) cạnh nhau, "Nhật ký kiểm toán của lệnh" trải hết chiều ngang dạng dòng thời gian. Năm bước là chấm tròn nối đường: xong dấu tích xanh, đang xử lý vàng, dừng đỏ, chưa tới xám. Quy tắc, kết cục, bốn bút toán nằm trong khung nền nhạt.
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
@@ -1102,6 +1141,7 @@ Yêu cầu EXECUTING **không có** mã giao dịch ký bằng khoá máy chủ 
 - **Nghiệp vụ:** Nạp tiền PoC.
 - **Action khi mở:** `demoPaymentContextAction({chain})` (kiểm 2 lớp, không ghi sổ).
 - **Action khi tương tác:** `mintDemoPaymentAction`.
+- **Bố cục** (FE-UX-02a): hộp ghi chú xanh dương; thẻ "Nạp vào ví" rộng hai phần ba từ 1100 px; câu "Tối đa một lần: … VNDB." giữ trong dòng gợi ý; kết quả nạp là hộp xanh lá hoặc đỏ; câu thành công nối bằng dấu phẩy (trước là dấu chấm giữa); ví trống in "–"; trạng thái lịch sử tô màu (CONFIRMED xanh lá, FAILED đỏ, còn lại vàng).
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
@@ -1130,22 +1170,24 @@ Yêu cầu EXECUTING **không có** mã giao dịch ký bằng khoá máy chủ 
 - **Nghiệp vụ:** KYC/whitelist và dữ liệu thử phát hành.
 - **Action khi mở và khi đổi ví:** `listTransactionsAction({chain, limit:20})`; khi ví hợp lệ thì thêm `readBalanceAction`.
 - **Action khi tương tác:** `onboardInvestorAction`, `mintAction` (gọi `mintToInvestorDirect`).
+- **Bố cục (FE-UX-06b):** tiêu đề; dưới là hộp thông báo xanh dương trỏ tới "Lập lệnh". Từ 1100 px lưới 12 cột: thẻ "Nhà đầu tư" 8 cột bên trái, thẻ "Trạng thái on-chain" 4 cột bên phải; hẹp hơn thì một cột, Trạng thái on-chain dưới Nhà đầu tư. Thẻ "Lịch sử giao dịch" rộng hết dưới lưới. Ba thẻ có biểu tượng tiêu đề. Kết quả thao tác là hộp thông báo dưới hàng nút: xanh lá khi thành công, đỏ khi lỗi; chuỗi dài (ví 42 ký tự) tự xuống dòng. Thẻ Trạng thái on-chain là ba dòng kẻ ngăn. Lịch sử rỗng là khối trống có biểu tượng. Bảng lịch sử nằm ở `components/mint/txn-history-table.tsx` (tách để kiểm bằng dữ liệu giả; không đổi logic).
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
 | Hộp chú thích trỏ tới "Lập lệnh" | Phát hành chính thức nằm ở /draft | | |
+| Kết quả thao tác | Câu KYC "KYC {mã} đã duyệt, whitelist={…}, tx {…}… ({trạng thái})"; câu phát hành "Đã phát hành {n} WPT, số dư mới {…}, tx {…}… ({trạng thái})" (FE-UX-06b: dấu phẩy thay chấm giữa); câu lỗi của máy chủ | kết quả action | Câu gợi ý dưới ô số lượng: "WPT có 0 chữ số thập phân: nhập số nguyên." |
 | Ví nhà đầu tư | Địa chỉ 0x + 40 ký tự hex | | |
 | Số lượng WPT | Số nguyên, mặc định 100 | | |
-| Nút "1 KYC + Whitelist" (trên màn có dấu chấm giữa sau số 1) | KYC mock tự duyệt, rồi whitelist on-chain | `onboardInvestor`: KYC provider; `ledger.whitelist`; `Txn` (`operation=whitelist`); AuditLog `investor:whitelist` | Mở điều kiện nắm giữ WPT và nạp VNDB |
-| Nút "2 Phát hành dữ liệu thử" (cùng dấu chấm giữa) | Mint thẳng vào ví nhà đầu tư | `mintToInvestorDirect`: chặn nếu ví chưa whitelist; `ledger.mint`; `Txn` PENDING rồi cập nhật trạng thái; AuditLog `token:mint` | Không qua lập duyệt |
-| Trạng thái on-chain: Số dư WPT, Whitelist ("đã KYC" / "chưa KYC"), Đóng băng ("đang băng" / "bình thường") | | `ledger.balanceOf`, `isWhitelisted`, `isFrozen` | |
-| Lịch sử giao dịch (chain): Thời điểm, Nghiệp vụ, Ví nhận, Số lượng, Trạng thái (CONFIRMED / FAILED / PENDING), Vai trò | 20 giao dịch mới nhất của mọi loại | bảng `Txn` | |
+| Nút "1. KYC + Whitelist" (trước FE-UX-06b có dấu chấm giữa sau số 1) | KYC mock tự duyệt, rồi whitelist on-chain | `onboardInvestor`: KYC provider; `ledger.whitelist`; `Txn` (`operation=whitelist`); AuditLog `investor:whitelist` | Mở điều kiện nắm giữ WPT và nạp VNDB |
+| Nút "2. Phát hành dữ liệu thử" (như trên) | Mint thẳng vào ví nhà đầu tư | `mintToInvestorDirect`: chặn nếu ví chưa whitelist; `ledger.mint`; `Txn` PENDING rồi cập nhật trạng thái; AuditLog `token:mint` | Không qua lập duyệt |
+| Trạng thái on-chain: Số dư WPT, Whitelist ("đã KYC" nhãn xanh lá / "chưa KYC" nhãn vàng), Đóng băng ("đang băng" nhãn đỏ / "bình thường" nhãn viền) | | `ledger.balanceOf`, `isWhitelisted`, `isFrozen` | |
+| Lịch sử giao dịch (chain): Thời điểm, Nghiệp vụ, Ví nhận, Số lượng, Trạng thái (CONFIRMED xanh lá / FAILED đỏ / PENDING vàng), Vai trò | 20 giao dịch mới nhất của mọi loại; ô trống là gạch ngang ngắn (U+2013) | bảng `Txn` | |
 
 
 **Lệch** (tra mã ở Phụ lục C)
 
 - **L-01.** Mỗi lần tải và mỗi lần gõ ví đều ghi AuditLog ALLOWED, vì `readBalance` và `listTransactions` dùng `authorize` (`mint.service.ts:266,286`).
-- **L-78.** Cột Thời điểm chỉ hiện giờ, không có ngày (`components/pages/mint.tsx:321`).
+- **L-78.** Cột Thời điểm chỉ hiện giờ, không có ngày (`components/mint/txn-history-table.tsx:29`).
 - **L-79.** Trang `/kyc` là chỗ trống. Từ FIX-01, đường chính để định danh ví cho khách hàng là `/wallet-binding` (định danh và gắn hồ sơ một lần); nút "KYC + Whitelist" ở đây chỉ whitelist, không gắn ví cho hồ sơ nào, nên ví đó vẫn "Ví chưa được định danh" ở màn khách hàng.
 
 #### 3.4.9. `/wallet-binding` Định danh ví
@@ -1158,6 +1200,7 @@ Yêu cầu EXECUTING **không có** mã giao dịch ký bằng khoá máy chủ 
 - **Nghiệp vụ:** định danh ví trên chuỗi và gắn ví cho hồ sơ Nhà đầu tư hoặc Người bán trong MỘT thao tác.
 - **Action khi mở:** 1 action `listWalletBindingsAction({chain})` (`assertCan`, chỉ đọc database, không chạm chuỗi): 200 ví gắn gần nhất của chain, mới gắn trước, kèm danh sách hồ sơ khách hàng cho ô chọn. Đổi chain thì gọi lại.
 - **Action khi bấm:** `bindProfileWalletAction({chain, actorId, wallet})`, xong thì tải lại danh sách.
+- **Bố cục** (FE-UX-02a): hai thẻ có biểu tượng tiêu đề; kết quả là hộp xanh lá hoặc đỏ; danh sách đang tải, lỗi, rỗng hiện khung có biểu tượng.
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
@@ -1182,6 +1225,8 @@ Yêu cầu EXECUTING **không có** mã giao dịch ký bằng khoá máy chủ 
 ### 3.5. Giao dịch viên và Kiểm soát viên: vault và chia lợi nhuận
 
 #### 3.5.1. `/vault` Vault thanh toán SPV
+
+**Bố cục** (FE-UX-03c): tiêu đề và ô chọn token cùng hàng. Bốn trường đầu của "Trạng thái hiện tại" là bốn ô số liệu cùng một hàng từ 1100 px (hai cột từ 640 px): "Số dư VNDB" ô xanh đậm lớn, "Số VNDB đang khoá", "Số dư WPT" ô thường, "VNDB có thể rút" ô vàng. Ngay dưới là thẻ "Trạng thái hiện tại" gồm các ô nền nhạt theo đúng thứ tự còn lại (Chế độ khoá, Tỷ lệ áp hoặc Mức khoá cố định theo chế độ, Lợi nhuận chia quý trước, Ngày cấu hình có hiệu lực, Địa chỉ vault đủ ký tự, Trạng thái rút là nhãn xanh lá "Đang hoạt động" hoặc vàng "Đang tạm dừng"); câu tỷ lệ chờ áp là hộp xanh dương cuối thẻ. Thẻ "Cấu hình khoá": câu chỉ xem và câu đang bận là hộp xanh dương; hai chế độ là nút chuyển (vẫn là nút chọn gốc, bấm chuột hoặc phím mũi tên, có vòng tiêu điểm khi dùng bàn phím, mờ khi chỉ xem); ô tỷ lệ có hậu tố "%", ô số cố định có hậu tố "VNDB"; kết quả lưu là hộp xanh lá (kèm danh sách bước) hoặc đỏ. Các thẻ "Lịch sử cấu hình", "Lệnh rút cần xem xét" (nút "Đối soát lệnh rút" có biểu tượng làm mới, mỗi lệnh là một ô nền nhạt, ô mã giao dịch và lý do mỗi loại một hàng), "Lịch sử chốt kỳ" có biểu tượng tiêu đề; rỗng, đang đọc là khung có biểu tượng; lỗi là hộp đỏ. Một dòng lệnh rút nằm ở `components/vault/withdraw-review-item.tsx` (tách để kiểm bằng dữ liệu giả, không đổi logic).
 
 **Vai:** Giao dịch viên (TELLER) và Kiểm soát viên (CONTROLLER). Menu cho cả hai vai là "Vault thanh toán SPV" (phím tắt K), trong `components/layout/nav-config.ts:249-255` và `:316-322`. Cổng vào trang là `assertCan('vault:read')` ở `app/(ops)/vault/page.tsx:7`.
 
@@ -1322,6 +1367,8 @@ Nguồn: overview > `ledger.vaultPeriodCloses(10)`, sự kiện `PeriodClosed`. 
 #### 3.5.2. `/distribution` Chia lợi nhuận
 
 Menu Kiểm soát viên: "Chia lợi nhuận". Menu Giao dịch viên: "Chia lợi nhuận (chỉ xem)".
+
+**Bố cục** (FE-UX-03b): tiêu đề và ô chọn token cùng hàng; kết quả thao tác là hộp xanh lá (chia xong) hoặc đỏ (mọi kết cục khác và lỗi). Nhóm "Quỹ chia" là bốn ô số liệu: "Số dư quỹ" ô xanh đậm lớn, "Chưa phân bổ" ô vàng, "Tổng dự trữ các kỳ", "Ngưỡng tối thiểu" ô thường; từ 1100 px Kiểm soát viên thấy thẻ "Duyệt chia" bên phải (lý do chưa duyệt được mỗi dòng một biểu tượng cảnh báo, nút ở đáy thẻ), Giao dịch viên không có thẻ này nên bốn ô trải hết chiều ngang. Thẻ "Dự kiến (tham khảo)" nền nhạt, bảng người nhận cuộn dọc tối đa 280 px, đầu bảng dính; danh sách bị cắt là hộp vàng. Thẻ "Kỳ hoạt động" gồm các ô nền nhạt, nhãn trạng thái kỳ, trạng thái duyệt, chốt kỳ vault tô màu, ghi chú là hộp xanh dương. Bảng "Danh sách kỳ chia", "Hồ sơ trả từng ví" (khung nền nhạt trong thẻ lịch sử) và "Lịch chạy" (thẻ riêng ngay dưới) có nhãn trạng thái tô màu: chờ, đang mở, đang chia, đang chạy vàng; đã gửi, đã mở, đã đóng xanh dương; hoàn tất, đã duyệt, đã trả, đã chốt, SUCCESS xanh lá; hết hạn, lỗi, CONFLICT, FAILED đỏ (`components/distribution/status-tone.ts`). Chain không có vault: thẻ thông báo trải ngang, thẻ "Duyệt chia" (Kiểm soát viên) vẫn hiện bên dưới với nút khoá. Thẻ "Kỳ hoạt động" nằm ở `components/distribution/active-period-card.tsx` (tách để kiểm bằng dữ liệu giả, không đổi logic).
 
 **Vai:**
 - Menu theo vai: TELLER thấy "Chia lợi nhuận (chỉ xem)" (`nav-config.ts:242-248`), CONTROLLER thấy "Chia lợi nhuận" (`:309-315`), cùng phím tắt C.
@@ -1528,6 +1575,8 @@ Menu Giao dịch viên và Kiểm soát viên: "Giá và phát hành" (H), đặ
 - **Action khi mở:** đúng 1 action, `getPriceConfigOverviewAction({chain})` > `getPriceConfigOverview` (`lib/bank/config.service.ts:481`). Kiểm quyền bằng `assertCan`, nên mở màn **không** ghi sổ kiểm toán. Bốn khối có kết quả riêng; lời đọc chuỗi chạy song song. Đo lại ở FE-07: 1 action cho cả hai vai.
 - **Action khi tương tác:** `setIssuePriceAction` khi xác nhận đổi giá; xong thì tải lại bằng chính action mở màn.
 
+**Bố cục** (FE-UX-02b): tiêu đề và ô chọn token cùng hàng; từ 1100 px hai cột: trái là thẻ "Giá phát hành" (ô vàng "Giá áp dụng cho lệnh mới" đầu thẻ) và thẻ "Đổi giá", phải là thẻ "Tình trạng phát hành" (ô xanh đậm "Tổng cung trên chuỗi" đầu thẻ); thẻ "Lịch sử đổi giá" trải hết chiều ngang. Mỗi tiêu đề thẻ có biểu tượng; cảnh báo lệch giá, vượt trần là hộp vàng; kết quả đổi giá là hộp xanh lá, vàng hoặc đỏ.
+
 **Khối "Giá phát hành"** (`getIssuePrice`, `lib/bank/config.service.ts:118`)
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu |
@@ -1576,9 +1625,10 @@ Menu Giao dịch viên và Kiểm soát viên: "Giá và phát hành" (H), đặ
 
 **Thông tin chung**
 - **Vai:** Giao dịch viên và Kiểm soát viên. Không có trong menu.
-- **Trạng thái:** **Chỗ trống**, ghi "Phase 4", không có mã task (`components/pages/kyc.tsx:7-11`). Sau tiêu đề có ghi chú "(đang hiển thị dữ liệu mẫu)" (FIX-05).
+- **Trạng thái:** **Chỗ trống**, ghi "Phase 4", không có mã task (`components/pages/kyc.tsx:18`). Sau tiêu đề có ghi chú "(đang hiển thị dữ liệu mẫu)" (FIX-05).
 - **Nghiệp vụ:** KYC/whitelist.
 - **Action:** không có.
+- **Bố cục (FE-UX-06a):** tiêu đề và ghi chú dữ liệu mẫu bên trái, nút "Làm mới" (khoá) và chú thích "Chưa hỗ trợ trong PoC" bên phải. Bốn ô số liệu một hàng từ 1100 px (hai cột từ 640 px): Tổng nhà đầu tư ô xanh đậm, Chờ duyệt KYC ô vàng, hai ô còn lại ô thường. Một thẻ gồm ô tìm có biểu tượng kính lúp, hai nhóm nút lọc dạng viên nang (nút đang chọn màu chủ đạo), bảng chỉ có hàng tiêu đề, khối trống có biểu tượng, dòng "Hiển thị…" và hai nút phân trang khoá. Nút lọc dùng chung ở `components/ops/filter-button.tsx`.
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
@@ -1586,7 +1636,7 @@ Menu Giao dịch viên và Kiểm soát viên: "Giá và phát hành" (H), đặ
 | Tìm theo tên, CCCD hoặc địa chỉ ví... | Ô tìm kiếm | chỉ trạng thái máy khách | Không lọc gì |
 | Cấp KYC (Tất cả, Level 1, Level 2, VIP); Trạng thái (Tất cả, Hoạt động, Chờ duyệt, Đóng băng) | Nút lọc | trạng thái máy khách | Không lọc gì |
 | Cột: Nhà đầu tư, CCCD, Cấp KYC, Khẩu vị RR, Địa chỉ ví, WPT nắm giữ, Trạng thái, Đăng ký | Tiêu đề bảng rỗng | | Câu hướng dẫn trỏ sang /mint |
-| Làm mới; Trang trước / Trang sau | | không có xử lý; 2 nút phân trang bị khoá | |
+| Làm mới; Trang trước / Trang sau | | không có xử lý; cả ba nút khoá; nút Làm mới có chú thích "Chưa hỗ trợ trong PoC" (FE-UX-06a) | |
 
 
 #### 3.6.2. `/assets` Dự án điện gió
@@ -1596,10 +1646,11 @@ Menu Giao dịch viên và Kiểm soát viên: "Giá và phát hành" (H), đặ
 - **Trạng thái:** **Chỗ trống**, dữ liệu mẫu `MOCK_PROJECTS`. Sau tiêu đề có ghi chú "(đang hiển thị dữ liệu mẫu)" (FIX-05).
 - **Nghiệp vụ:** Danh mục dự án.
 - **Action:** không có.
+- **Bố cục (FE-UX-06a):** tiêu đề và ghi chú dữ liệu mẫu bên trái; bên phải nút "Làm mới", nút "Thêm dự án" (cả hai khoá, menu không mở) và chú thích "Chưa hỗ trợ trong PoC". Bốn ô số liệu có biểu tượng, một hàng từ 1100 px (hai cột từ 640 px): WPT đã phát hành ô xanh đậm, Sản lượng luỹ kế ô xanh lá, hai ô còn lại ô thường; đơn vị MW, MWh chữ nhỏ sau số. Một thẻ gồm hai nhóm nút lọc dạng viên nang và "{n} kết quả", bảng 8 cột (cuộn ngang trên màn hẹp), khối trống có biểu tượng khi lọc không ra dự án, dòng "Hiển thị…". Gợi ý vùng trong menu và dòng hệ số công suất dùng dấu phẩy, dấu hai chấm thay chấm giữa và gạch dài.
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
-| Làm mới; Thêm dự án (3 loại vùng) | | không có xử lý | |
+| Làm mới; Thêm dự án (3 loại vùng) | | không có xử lý; hai nút khoá, chú thích "Chưa hỗ trợ trong PoC" (FE-UX-06a) | |
 | Dự án điện gió, Tổng công suất đặt, WPT đã phát hành, Sản lượng luỹ kế | Thẻ số liệu | mock | |
 | Vùng (Tất cả; Trên bờ Cao nguyên; Trên bờ Ven biển; Gần bờ); Trạng thái (Đang phát điện, Chạy thử nghiệm thu, Bảo trì) | Nút lọc | lọc trên mock | |
 | Cột: Mã & Tên dự án, Vùng, Công suất, WPT phát hành, Sản lượng luỹ kế, Trạng thái, Vận hành từ, TX Hash | | mock; TX Hash dựng liên kết explorer theo chain đang chọn | Mã tx là giả |
@@ -1611,21 +1662,22 @@ Menu Giao dịch viên và Kiểm soát viên: "Giá và phát hành" (H), đặ
 - **Vai:** Giao dịch viên và Kiểm soát viên (`ops:read` cộng `audit:read`). Không có trong menu.
 - **Trạng thái:** **Dùng được**. Chỉ đọc, 100 dòng mới nhất, không lọc, không phân trang.
 - **Nghiệp vụ:** Kiểm toán.
-- **Action khi mở:** gọi thẳng `listAuditLog(100)` từ Server Component (`app/(ops)/audit/page.tsx:19`, `lib/bank/audit.service.ts`).
+- **Action khi mở:** gọi thẳng `listAuditLog(100)` từ Server Component (`app/(ops)/audit/page.tsx:15`, `lib/bank/audit.service.ts`).
+- **Bố cục (FE-UX-06b):** tiêu đề; một thẻ "Bản ghi gần nhất" có biểu tượng tiêu đề: bảng 6 cột (cuộn ngang trên màn hẹp), rỗng là khối trống có biểu tượng, lỗi đọc sổ là hộp thông báo đỏ. Bảng nằm ở `components/audit/audit-table.tsx` (tách để kiểm bằng dữ liệu giả; không đổi logic).
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
 | Thời điểm | | `AuditLog.createdAt` | |
 | Vai trò | | `actorRole` | |
 | Hành động | ví dụ `order:draft`, `order:approve`, `token:mint`, `token:burn`, `demo:mint-payment`, `order:intervene`, `investor:whitelist` | `action` | |
-| Đối tượng | Luôn cắt còn 10 ký tự rồi thêm dấu "…" | `target` | |
-| Kết quả (badge) | ALLOWED, SUCCESS: màu thường; DENIED, FAILURE: màu đỏ | `outcome` | |
-| Chi tiết | | `detail` | |
+| Đối tượng | Luôn cắt còn 10 ký tự rồi thêm dấu "…"; trống là "–" (U+2013) | `target` | |
+| Kết quả (badge) | ALLOWED, SUCCESS: nhãn xanh lá; DENIED, FAILURE: nhãn đỏ (FE-UX-06b) | `outcome` | |
+| Chi tiết | Cắt một dòng; rê chuột thấy đủ câu (FE-UX-06b); trống là "–" | `detail` | |
 
 
 **Lệch** (tra mã ở Phụ lục C)
 
-- **L-26.** Câu khi trống còn ghi "Thử phát hành token ở trang /mint" (`audit/page.tsx:40`), đã lỗi thời từ FE-22.
+- **L-26.** Câu khi trống còn ghi "Thử phát hành token ở trang /mint" (`audit/page.tsx:40`, khối trống), đã lỗi thời từ FE-22.
 - **L-90.** Không hiện cột chain.
 - **L-01.** Sổ bị lấp bởi các dòng ALLOWED của phép đọc (xem /draft, /mint), nên 100 dòng mới nhất dễ không còn thao tác thật.
 
@@ -1637,10 +1689,11 @@ Menu Giao dịch viên và Kiểm soát viên: "Giá và phát hành" (H), đặ
 - **Trạng thái:** **Chỗ trống**, ghi "Phase 3", không có mã task. Sau tiêu đề có ghi chú "(đang hiển thị dữ liệu mẫu)" (FIX-05).
 - **Nghiệp vụ:** Đối soát.
 - **Action:** không có.
+- **Bố cục (FE-UX-06a):** tiêu đề và ghi chú dữ liệu mẫu bên trái, nút "Làm mới dữ liệu" (khoá) và chú thích "Chưa hỗ trợ trong PoC" bên phải. Ba thẻ nguồn một hàng từ 640 px, biểu tượng trong vòng tròn. Ba ô số liệu một hàng từ 640 px: Kỳ đã đối soát khớp ô xanh đậm, Sản lượng đã đối soát ô thường (đơn vị MWh chữ nhỏ), Kỳ lệch chờ xử lý ô vàng khi có kỳ lệch, không thì ô thường. Một thẻ gồm nhóm nút lọc Dự án dạng viên nang, bảng chỉ có hàng tiêu đề, khối trống có biểu tượng, dòng "Hiển thị…".
 
 | Tên trên màn | Ý nghĩa | Nguồn dữ liệu | Dùng ở đâu / để làm gì |
 |---|---|---|---|
-| Làm mới dữ liệu | | không có xử lý | |
+| Làm mới dữ liệu | | không có xử lý; nút khoá, chú thích "Chưa hỗ trợ trong PoC" (FE-UX-06a) | |
 | SCADA nhà máy / Hoá đơn EVN / On-chain | Thẻ mô tả 3 nguồn số liệu | hằng | |
 | Kỳ đã đối soát khớp (6) / Sản lượng đã đối soát / Kỳ lệch chờ xử lý (0) | Thẻ số liệu | `MOCK_WIND_STATS` | |
 | Dự án (Tất cả và các dự án mẫu) | Nút lọc | mock | Không lọc gì |
@@ -1649,10 +1702,49 @@ Menu Giao dịch viên và Kiểm soát viên: "Giá và phát hành" (H), đặ
 
 **Lệch** (tra mã ở Phụ lục C)
 
-- **L-27.** Thẻ "Kỳ đã đối soát khớp" báo 6 kỳ trong khi bảng báo 0 kỳ (`components/pages/reconciliation.tsx:39,70-88`).
+- **L-27.** Thẻ "Kỳ đã đối soát khớp" báo 6 kỳ trong khi bảng báo 0 kỳ (`components/pages/reconciliation.tsx:45,81-104`).
 
 
 ---
+
+### 3.7. Trang giới thiệu `/gioi-thieu` (FE-UX-07a)
+
+Trang công khai giới thiệu dự án theo bản chốt UI/UX (`docs/prototypes/20261101_ui_ux_ban_chot/index.html`). Ai cũng mở được, không cần chọn vai, không có thanh bên và không có màn chặn vai (nhóm route `app/(public)`, ngoại lệ duy nhất của quy tắc "mọi trang nằm trong một khu vực có cổng"). Mở trang không gọi server action nào: số liệu đọc lúc dựng ở máy chủ từ hằng. Mã: `components/landing/`.
+
+**Lối vào:** liên kết "Giới thiệu dự án" ở đáy thanh bên Nhà đầu tư (mục 3.0). Ba vai còn lại mở bằng đường dẫn.
+
+**Bố cục** (từ trên xuống): thanh trên; màn đầu nền xanh ngọc đậm có cảnh tua-bin, tiêu đề "Nền tảng Token hoá dự án điện gió, đầu tư bền vững, lợi tức dài hạn", câu dẫn, khung video, hai nút; sáu ô số liệu chồng lên đáy màn đầu; "Gió hoá dòng tiền trong năm chặng" (Gió, Điện, Doanh thu, Quỹ chia, Lợi tức); "Ba dự án điện gió"; "Một nền tảng, bốn vai"; "Minh bạch và kiểm soát như ngân hàng"; khối kết "Sẵn sàng xem thử hệ thống?"; chân trang. Màn từ 1100 px sáu ô số liệu một hàng; hẹp hơn 760 px mọi lưới một cột (ô số liệu hai cột), năm chặng xếp dọc ảnh bên trái chữ bên phải.
+
+| Trường | Hiển thị | Nguồn |
+|---|---|---|
+| Dự án điện gió | Số dự án; phụ "Gần bờ và ven biển"; kèm "unverified" | Số phần tử `MOCK_PROJECTS` (`lib/mock-data.ts`) |
+| Công suất đặt | MW, một chữ số thập phân; phụ "{tổng tua-bin} tua-bin"; kèm "unverified" | `MOCK_WIND_STATS.totalCapacityMw`; tổng `turbines` của `MOCK_PROJECTS` |
+| Sản lượng luỹ kế | MWh; phụ "Nguồn EnergyOracle"; kèm "unverified" | `MOCK_WIND_STATS.cumulativeGenerationMwh` |
+| WPT đã phát hành | Số token; phụ "Token quyền hưởng"; kèm "unverified" | `MOCK_WIND_STATS.wptIssued` |
+| Lợi tức đã chia | Tỷ, một chữ số thập phân; phụ "VND, {số kỳ} kỳ"; kèm "unverified". Hiện 5,8 tỷ, 6 kỳ, khớp `/assets` (bản chốt vẽ tay 86,4 tỷ) | `MOCK_WIND_STATS.profitDistributedVndBn`, `distributionPeriods` |
+| Lợi tức mục tiêu | %/năm; phụ "Theo điều khoản phát hành"; kèm "unverified" (dừng chuột: "Hằng mặc định, chưa đọc cấu hình đang hiệu lực") | `WPT_ANNUAL_YIELD_PERCENT` (`lib/config/issue-terms.ts`), không đọc `SystemConfig` |
+| Thẻ dự án (3 thẻ) | Nhãn góc "ON-CHAIN, {mã token}" hoặc "DỮ LIỆU MẪU, {mã token}"; tên; vùng và trạng thái; Công suất đặt, Tua-bin, Hệ số công suất. Hai dự án chưa lên chuỗi kèm "unverified". Thẻ không bấm được | `MOCK_PROJECTS`, `REGION_LABELS`, `PROJECT_STATUS_LABELS` |
+
+**Nút vào hệ thống:** mỗi nút là một form gọi `setChannel` (`app/actions/session.ts`): đặt cookie khu vực và vai rồi chuyển tới trang đầu của khu vực.
+
+| Nút | Vào khu vực | Trang đích |
+|---|---|---|
+| "Vào hệ thống" (thanh trên), "Vào Bảng điều khiển" (khối kết), "Vào khu vận hành" (thẻ Giao dịch viên) | Giao dịch viên | `/` |
+| "Tôi là nhà đầu tư" (màn đầu), "Vào khu nhà đầu tư" (thẻ Nhà đầu tư, khối kết) | Nhà đầu tư | `/portfolio` |
+| "Vào khu người bán" (thẻ Người bán) | Người bán | `/seller` |
+| "Vào khu kiểm soát" (thẻ Kiểm soát viên) | Kiểm soát viên | `/` |
+
+"Khám phá dự án" chỉ cuộn tới khối "Ba dự án điện gió". Bấm chỗ nào trong thẻ vai cũng như bấm nút của thẻ.
+
+**Thanh trên:** viên nang nổi, cùng mép khung nội dung (rộng tối đa 1200 px, cách mép màn 24 px mỗi bên). Trái là logo BIDV (bấm về đầu trang); giữa (từ 760 px) bốn liên kết "Dự án", "Cách hoạt động", "Dành cho bạn", "Minh bạch" cuộn tới khối tương ứng; phải là nút Sáng Tối và nút "Vào hệ thống" (dưới 760 px chỉ còn biểu tượng). Cuộn xuống quá 160 px thì thanh trượt lên và ẩn; cuộn lên từ 6 px trở lên (tính từ điểm đổi chiều cuộn gần nhất, nên cuộn chậm vẫn có tác dụng) thì hiện lại; dưới 160 px luôn hiện. Tab vào thanh đang ẩn thì thanh hiện.
+
+**Nút về đầu trang:** nút tròn 40 px có mũi tên lên, góc trên bên phải ngay dưới thanh trên. Chỉ hiện khi đã cuộn quá 80% chiều cao cửa sổ; lúc ẩn không bấm được và không nhận Tab. Lúc nghỉ mờ, nhìn xuyên thấy chữ bên dưới; rê chuột hoặc Tab vào thì rõ. Màn từ 1304 px nút nằm trong lề phải, không che nội dung; màn hẹp hơn nút đè lên mép nội dung. Bấm thì trang cuộn mượt ngược lên đầu trong khoảng nửa giây tới một giây, cuộn tay hoặc bấm chuột giữa chừng thì dừng (FE-UX-08; giảm chuyển động thì nhảy ngay), và tiêu điểm về logo.
+
+**Video:** video tạm, mã ở một hằng duy nhất `LANDING_VIDEO_ID` (`components/landing/landing-data.ts`), sẽ thay bằng video chính thức. Bình thường video tự phát, tắt tiếng, lặp lại, nhúng qua `youtube-nocookie.com`; chú thích dưới khung "Video tạm để thử giao diện, sẽ thay bằng video chính thức. Đang tắt tiếng, bấm biểu tượng loa để nghe.". Khi bật giảm chuyển động: khung là ảnh nền có nút phát, trang không tải gì từ YouTube cho tới khi bấm nút. Liên kết "Không xem được? Mở trên YouTube" mở tab mới.
+
+**Chuyển động** (chỉ bằng CSS): cánh tua-bin quay, đường gió chạy, quầng sáng sau khung video, vòng sóng quanh nút phát, chấm chạy dọc đường ray năm chặng, gợi ý cuộn ở đáy màn đầu, cảnh trời trôi chậm khi cuộn (trình duyệt hỗ trợ). Bật giảm chuyển động thì dừng hết. Hiệu ứng số lăn, hiện dần khi cuộn làm ở FE-UX-08.
+
+**Ảnh 3D** ở các chặng, thẻ vai, thẻ minh bạch là ảnh tạm (Microsoft Fluent UI Emoji, MIT, `public/landing/3d/LICENSE.txt`), sẽ thay bằng bộ ảnh chính thức.
 
 ## Phụ lục A. Trạng thái và nhãn
 
@@ -1832,49 +1924,49 @@ Gom vào một đợt dọn giao diện (đề xuất mã FE-28) trừ khi ghi k
 
 | Mã | Màn | Nội dung |
 |---|---|---|
-| L-30 | `/portfolio` | Huy hiệu ghi "đã KYC" nhưng thực chất đọc danh sách được phép on-chain, không đọc hồ sơ định danh (`components/investor/asset-summary.tsx:132-134`). |
-| L-31 | `/portfolio` | Cột "Nghiệp vụ" và "Trạng thái" hiện mã tiếng Anh thô (`components/investor/transaction-history-box.tsx:197` và `:209`). |
-| L-32 | `/portfolio` | Câu trạng thái rỗng "sau khi ngân hàng phát hành WPT về ví này" (`:175`) bỏ sót trường hợp ví có giao dịch mua hoặc bán. |
-| L-33 | `/portfolio` | Liên kết ghi "Ví của tôi" trong khi menu gọi là "Kết nối ví" (`components/investor/asset-summary.tsx:93`). |
+| L-30 | `/portfolio` | Huy hiệu ghi "đã KYC" nhưng thực chất đọc danh sách được phép on-chain, không đọc hồ sơ định danh (`components/investor/asset-holdings.tsx:59`). |
+| L-31 | `/portfolio` | Cột "Nghiệp vụ" và "Trạng thái" hiện mã tiếng Anh thô (`components/investor/transaction-table.tsx:39` và `:51`). |
+| L-32 | `/portfolio` | Câu trạng thái rỗng "sau khi ngân hàng phát hành WPT về ví này" (`components/investor/transaction-history-box.tsx:94`) bỏ sót trường hợp ví có giao dịch mua hoặc bán. |
+| L-33 | `/portfolio` | Liên kết ghi "Ví của tôi" trong khi menu gọi là "Kết nối ví" (`components/investor/asset-summary.tsx:97`). |
 | L-34 | `/trade` | Định danh, AML và hạng rủi ro lấy từ hồ sơ mẫu viết cứng (`lib/bank/account-profile.service.ts:55-114`), không lấy từ DB. |
 | L-35 | `/trade` | "Phí giao dịch" chỉ để hiển thị; không có phép trừ phí nào trong `placeOrder`. |
 | L-36 | `/trade` | Chiều bán dùng cùng đơn giá `quotePurchase` với chiều mua. |
 | L-37 | `/trade` | Trần khi bán chỉ xét số WPT đang giữ; thanh khoản VNDB của vault chỉ lộ ra ở điều kiện "Rủi ro". |
-| L-38 | `/orders` | Gõ dở một mã lệnh (chưa đủ UUID) làm server trả "Dữ liệu không hợp lệ.", và câu này thay chỗ bảng (`components/pages/investor-orders.tsx:118` và `:148-149`). |
+| L-38 | `/orders` | Gõ dở một mã lệnh (chưa đủ UUID) làm server trả "Dữ liệu không hợp lệ.", và câu này thay chỗ bảng (`components/pages/investor-orders.tsx:134` và `:164-165`). |
 | L-39 | `/orders` | Mỗi lần chỉ tải tối đa 200 lệnh (`components/trading/gates.ts:130`), không có phân trang. |
 | L-40 | `/orders/[id]` | Nhật ký chỉ quét 500 dòng `AuditLog` mới nhất (`lib/bank/trade.service.ts:424-425`, có ghi chú `ponytail`). |
 | L-41 | `/orders/[id]` | Các lần đặt lệnh bị từ chối trước khi tạo bản ghi không có mã lệnh trong `detail` (`lib/bank/purchase.service.ts:238-245`), nên không xuất hiện ở đây. |
-| L-42 | `/orders/[id]` | Nhật ký hiện mã thô `action`, `actorRole` và `outcome` (ví dụ `order:auto-execute`, `INVESTOR`, `SUCCESS`) (`components/trading/order-detail-content.tsx:67-69`). |
+| L-42 | `/orders/[id]` | Nhật ký hiện mã thô `action`, `actorRole` và `outcome` (ví dụ `order:auto-execute`, `INVESTOR`, `SUCCESS`) (`components/trading/order-detail-content.tsx:96-98`). |
 | L-43 | `/orders/[id]` | Bước quyết toán tự động ghi `actorRole` là INVESTOR, dù tx do ví ngân hàng ký. |
 | L-44 | `/orders/[id]` | "Mã giao dịch" không có liên kết sang trình khám phá khối và không ghi "mô phỏng" như màn /trade. |
-| L-45 | `/tokens/[symbol]` | Thẻ "Thông tin token" mang nhãn on-chain (`components/pages/investor-token-detail.tsx:165`), nhưng Tuổi thọ, Lợi tức, Phí (`:172-178`) đọc từ SystemConfig, không đọc từ chuỗi. |
+| L-45 | `/tokens/[symbol]` | Thẻ "Thông tin token" mang nhãn on-chain (`components/pages/investor-token-detail.tsx:198`), nhưng Tuổi thọ, Lợi tức, Phí (`:206-212`) đọc từ SystemConfig, không đọc từ chuỗi. |
 | L-46 | `/tokens/[symbol]` | Trang tra dự án trong `MOCK_PROJECTS` viết cứng (`app/(investor)/tokens/[symbol]/page.tsx:22`), không tra bảng `Project` mà /trade dùng. |
-| L-47 | `/tokens/[symbol]` | Khi dự án đã lên chuỗi nhưng `getPortfolioAction` lỗi hoặc chưa trả về, thẻ thông tin token hiện dòng mẫu "WPT dự kiến phát hành" (`:180-196`) mà không báo là đang tải hay đã lỗi. |
+| L-47 | `/tokens/[symbol]` | Khi dự án đã lên chuỗi nhưng `getPortfolioAction` lỗi hoặc chưa trả về, thẻ thông tin token hiện dòng mẫu "WPT dự kiến phát hành" (`:214-233`) mà không báo là đang tải hay đã lỗi. |
 | L-50 | `/seller` | Bảng Tồn kho lặp một dòng cho mỗi `Project`, nhưng mọi dòng đọc chung một `tokenInfo()` và `balanceOf` của chain. |
 | L-51 | `/seller` | Định nghĩa "Chưa phân phối" ghi "ví thanh toán của Người bán", thực chất là số dư WPT của vault SPV. |
 | L-52 | `/seller` | `payoutWallet` và `withdrawalsPaused` có trong dữ liệu trả về nhưng màn này không hiển thị. |
-| L-53 | `/seller/transactions` | Cột "Bước hiện tại" hiện mục đích rút cho lệnh rút (`seller-transactions.tsx:175,195`), không phải một bước. |
-| L-54 | `/seller/transactions` | `STEP_LABELS` mô tả luồng mua ("4. Đã giao token") nhưng áp cả cho lệnh Bán (`seller-transactions.tsx:36-44`). |
-| L-55 | `/seller/transactions` | Placeholder chỉ nói "Mã lệnh hoặc ví nhà đầu tư" (`seller-transactions.tsx:133`), trong khi server còn tìm theo ví nhận và txHash của lệnh rút. |
+| L-53 | `/seller/transactions` | Cột "Bước hiện tại" hiện mục đích rút cho lệnh rút (`seller-transactions.tsx:172,192`), không phải một bước. |
+| L-54 | `/seller/transactions` | `STEP_LABELS` mô tả luồng mua ("4. Đã giao token") nhưng áp cả cho lệnh Bán (`seller-transactions.tsx:41-49`). |
+| L-55 | `/seller/transactions` | Placeholder chỉ nói "Mã lệnh hoặc ví nhà đầu tư" (`seller-transactions.tsx:132`), trong khi server còn tìm theo ví nhận và txHash của lệnh rút. |
 | L-56 | `/seller/transactions` | Sổ vượt 500 dòng thì `total` và phân trang thiếu dòng cũ (`seller.service.ts:35-36`). |
 | L-57 | `/seller/transactions` | Lệnh rút có `txHash` nhưng bảng này không hiện cột mã giao dịch. |
-| L-58 | `/seller/withdraw` | Lệnh về SENT (đã gửi, chờ biên nhận) vẫn hiện bằng giọng lỗi màu đỏ (`seller-withdraw.tsx:114`). |
+| L-58 | `/seller/withdraw` | Lệnh về SENT (đã gửi, chờ biên nhận) vẫn hiện bằng giọng lỗi màu đỏ (`seller-withdraw.tsx:144-149`). |
 | L-59 | `/seller/withdraw` | Đối soát chỉ quét 20 lệnh SENDING/SENT (`withdraw.service.ts:412`). |
-| L-60 | `/seller/withdraw` | Màn tính "Số tiền nhận được" trên chuỗi chưa trim (`seller-withdraw.tsx:76`), còn server trim. |
+| L-60 | `/seller/withdraw` | Màn tính "Số tiền nhận được" trên chuỗi chưa trim (`seller-withdraw.tsx:98`), còn server trim. |
 | L-61 | `/seller/withdraw` | Số dư và "Phần được rút" là ảnh chụp lúc mở màn; giới hạn thật đọc lại trên chuỗi khi gửi, nên màn có thể nhận số mà máy chủ từ chối. |
 | L-62 | `/wallet` | Breadcrumb là "Nhà đầu tư > Ví của tôi" (`app/(wallet)/wallet/page.tsx:16`), nhưng Người bán cũng vào được trang này. |
-| L-63 | `/wallet` | Mọi câu chữ đều nói về nhà đầu tư, ví dụ "Ví ở trang này chỉ dùng cho thao tác của nhà đầu tư" (`wallet-connect.tsx:248`). |
+| L-63 | `/wallet` | Mọi câu chữ đều nói về nhà đầu tư, ví dụ "Ví ở trang này chỉ dùng cho thao tác của nhà đầu tư" (`wallet-connect.tsx:254`). |
 | L-64 | `/wallet` | Kết nối ví ở `/wallet` không ghi vào hồ sơ; ví do Giao dịch viên gắn ở `/wallet-binding`. |
-| L-65 | `/wallet` | Câu "Số WPT đang giữ xem ở trang Tổng quan" sai với Người bán: Tổng quan của Người bán hiện số của vault (`wallet-status-card.tsx:113`). |
+| L-65 | `/wallet` | Câu "Số WPT đang giữ xem ở trang Tổng quan" sai với Người bán: Tổng quan của Người bán hiện số của vault (`wallet-status-card.tsx:95`). |
 | L-69 | `/` | Tiêu đề, breadcrumb "Tổng quan" khác mục menu "Bảng điều khiển" (UIUX-02 QĐ-10 chủ ý giữ; thiết kế lại sau FIX-04). |
-| L-71 | `/draft` | Vault không hiện trên màn: khi chưa có ví SPV, người lập phải nhập tay ví đích, địa chỉ vault mà R6 bắt buộc chỉ lộ ra trong câu lỗi (`draft.tsx:395-413`). |
+| L-71 | `/draft` | Vault không hiện trên màn: khi chưa có ví SPV, người lập phải nhập tay ví đích, địa chỉ vault mà R6 bắt buộc chỉ lộ ra trong câu lỗi (`draft.tsx:419-438`). |
 | L-72 | `/draft` | Nhãn "Mã hoặc ký hiệu token" gây hiểu nhầm: hệ thống chỉ tra theo `tokenSymbol`. |
 | L-73 | `/draft` | "Mã người bán" là hằng NB001, không đọc từ dữ liệu dự án (`S:729-732`). |
 | L-74 | `/approvals` | Thẻ số liệu chỉ đếm theo chain đang chọn. |
 | L-75 | `/transactions` | Nguồn cung chỉ tính cho dự án đầu tiên của chain (`ops-transactions.service.ts:117`). |
 | L-76 | `/transactions/[id]` | Không có nút can thiệp ở màn chi tiết; can thiệp chỉ làm được ở danh sách. |
 | L-77 | `/demo-payment` | Lịch sử nạp có thể thiếu: lần nạp cũ hơn 200 giao dịch không hiện (`lib/bank/demo-payment.service.ts:178-180`). |
-| L-78 | `/mint` | Cột Thời điểm chỉ hiện giờ, không có ngày (`components/pages/mint.tsx:321`). |
+| L-78 | `/mint` | Cột Thời điểm chỉ hiện giờ, không có ngày (`components/mint/txn-history-table.tsx:29`). |
 | L-79 | `/mint` | Đây là nơi duy nhất làm KYC/whitelist; trang `/kyc` là chỗ trống. |
 | L-80 | `/vault` | Tên quyền đúng là `vault:configure`, không có `vault:config`; tài liệu nào ghi `vault:config` là ghi sai (`permissions.ts:212`). |
 | L-81 | `/vault` | Giao dịch viên thấy toàn bộ form cấu hình nhưng bị khoá, nút lưu ẩn (`vault-status.tsx:119`, `:175`). |
@@ -1906,3 +1998,12 @@ Gom vào một đợt dọn giao diện (đề xuất mã FE-28) trừ khi ghi k
 | 02/11/2026 | `8a69922` | Dev (Claude) | FIX-03: chuỗi hiển thị do `lib/` dựng (câu lỗi, câu từ chối, dòng sổ kiểm toán mới) không còn gạch dài, chấm giữa, mũi tên; câu giá và chia lợi nhuận có số dấu chấm hàng nghìn, đơn vị VNDB; ô trống hiện gạch ngắn; số mẫu "Lợi tức đã chia" ở `/` là 5,8 tỷ. Không đổi hành vi. Sửa Phần 3 quy ước chung |
 | 02/11/2026 | `9a05b09` | Dev (Claude) | FIX-04: `/portfolio` hiện số dư VNDB (đọc `paymentBalanceOf` cùng lô) và tên dự án thật từ bảng dự án; hai hộp dùng chung một lời gọi `getTokenSummaryAction`; `/seller` hiện lệnh bán trong ngày; số liệu chưa có nguồn thật ở `/portfolio`, `/tokens/[symbol]`, `/account` kèm ghi chú "unverified" thay nhãn "dữ liệu mẫu". Bỏ L-07, L-29. Sửa Phần 2; Phần 3 quy ước chung, mục 3.1.1, 3.1.5, 3.2.1, 3.3.2; Phụ lục C |
 | 02/11/2026 | `07b5255` | Dev (Claude) | FIX-05: màn Tổng quan (`/`) dùng số thật theo chain qua một action chỉ đọc `getOpsOverviewAction` (dự án đã phát hành, tổng cung, nhà đầu tư đã định danh, lợi tức đã chia, biểu đồ lợi tức theo kỳ); sản lượng và TCC là mẫu kèm "unverified"; bỏ ô nhà đầu tư whitelisted, phân bổ WPT theo dự án, thẻ dự án mẫu. `/assets`, `/kyc`, `/reconciliation` ghi "(đang hiển thị dữ liệu mẫu)" sau tiêu đề. Bỏ L-70. Sửa Phần 2; Phần 3 quy ước chung, mục 3.4.1, 3.6.1, 3.6.2, 3.6.4; Phụ lục C |
+| 03/11/2026 | `f5937b0` | Dev (Claude) | FE-UX-01a: nền giao diện theo bản chốt UI/UX: token màu Sáng, Tối (xanh ngọc, vàng), font Roboto và Roboto Condensed (sửa lỗi hiện font có chân), mặc định Sáng; thay `font-mono` ở 160 dòng (mã kỹ thuật dùng Roboto Condensed, số dùng chữ số đều cột); bo góc thẻ, hộp thoại, nút, menu thả xuống, tiêu đề bảng. Không đổi bố cục, câu chữ hay dữ liệu của màn. Sửa Phần 3 quy ước chung |
+| 03/11/2026 | `77651b0` | Dev (Claude) | FE-UX-01b: khung giao diện theo bản chốt: thanh bên thẻ nổi 270 px, thu gọn 88 px nhớ trong trình duyệt, logo mới, ô Vai trò ở đầu và ô Chain ở đáy thanh bên; thanh đầu chỉ còn tên màn, nút Kết nối ví vàng, nút Sáng Tối (bỏ dòng breadcrumb); dưới 1100 px thanh bên là ngăn kéo mở bằng nút menu; công tắc Lưu ký theo màu chính. Màu thương hiệu mới ở `lib/brand.ts`. Không đổi menu, quyền, dữ liệu. Sửa Phần 3 quy ước chung, mục 3.0 |
+| 04/11/2026 | `79ac7d2` | Dev (Claude) | FE-UX-01c: chuyển động nhẹ chỉ bằng CSS: nền trôi ba quầng sáng, nội dung hiện dần khi vào màn, đường sáng mép dưới thanh đầu, vòng sáng số việc chờ khác 0, hiệu ứng rê chuột ở biểu tượng menu, nút Sáng Tối, nút chính; tắt hết khi hệ điều hành bật giảm chuyển động. Không đổi dữ liệu, thao tác. Sửa Phần 3 mục 3.0 |
+| 04/11/2026 | nhánh `feat/fe-ux-02a-van-hanh` | Dev (Claude) | FE-UX-02a: thành phần màn dùng chung (ô số liệu bốn sắc, nhãn trạng thái tô màu theo nhóm, hộp thông báo, khung rỗng, đang tải, lỗi, ô nhập, thẻ chặn) và vẽ lại 5 màn Vận hành `/`, `/transactions`, `/transactions/[id]` (dùng chung `/orders/[id]`), `/demo-payment`, `/wallet-binding`. Không đổi chữ (trừ dấu chấm giữa, gạch dài ở hai chỗ), dữ liệu, thao tác. Sửa Phần 3 mục 3.0, 3.4.1, 3.4.5, 3.4.6, 3.4.7, 3.4.9, số dòng ở L-14, L-26, L-42, L-69 |
+| 04/11/2026 | nhánh `feat/fe-ux-02b-van-hanh` | Dev (Claude) | FE-UX-02b: vẽ lại `/draft`, `/config`, `/recall` bằng thành phần dùng chung của FE-UX-02a (ô số liệu, hộp thông báo, khung rỗng, nhãn trạng thái tô màu, bước thu hồi dạng chấm tròn); nhãn trạng thái yêu cầu token tô màu cả ở `/approvals`. Không đổi chữ (trừ gạch dài ở câu gợi ví thanh toán và ô trống), dữ liệu, thao tác. Sửa Phần 3 mục 3.0 (ô chọn token, đoạn Thu hồi token), 3.4.2, 3.5.3, số dòng ở L-71 |
+| 04/11/2026 | nhánh `feat/fe-ux-03a-kiem-soat` | Dev (Claude) | FE-UX-03a: vẽ lại `/approvals`, `/approvals/[id]` bằng thành phần dùng chung (ô số liệu, hộp thông báo, khung rỗng và đang tải, nhật ký dạng dòng thời gian); tách khối hành động sang `approval-actions.tsx`; xoá `maker-checker/stat-card.tsx`. Không đổi chữ (trừ gạch dài ở gợi ý lý do từ chối và ô thiếu, dấu chấm giữa ở nhật ký), dữ liệu, thao tác, điều kiện khoá. Sửa Phần 3 mục 3.4.3, 3.4.4 |
+| 06/11/2026 | nhánh `feat/fe-ux-07a-gioi-thieu` | Dev (Claude) | FE-UX-07a: trang giới thiệu công khai `/gioi-thieu` (mục 3.7 mới): không cần vai, không thanh bên, mở trang không gọi action; số liệu là hằng mẫu kèm "unverified"; nút vào bốn khu vực qua `setChannel`; thanh trên ẩn khi cuộn xuống, hiện khi cuộn lên; nút về đầu trang; video tạm không tải khi giảm chuyển động. Liên kết "Giới thiệu dự án" ở đáy thanh bên Nhà đầu tư. Sửa Phần 2 mục 2.1, 2.2; Phần 3 mục 3.0, 3.7 (mới) |
+| 07/11/2026 | nhánh `feat/fe-ux-07b-thanh-dau` | Dev (Claude) | FE-UX-07b: thanh đầu theo bản chốt: trong suốt ở đầu trang, cuộn qua tiêu đề thì nền xanh tối, tên màn chữ trắng, đường sáng mép dưới hiện dần; cao 44 px, cùng mép nội dung; nút ví và nút Sáng Tối 30 px; logo nhỏ dưới 1100 px. Nhãn chain `hardhat-local` hiển thị "Private Chain" (chỉ đổi chữ). Sửa Phần 3 mục 3.0 |
+| 08/11/2026 | nhánh `feat/fe-ux-08-chuyen-dong` | Dev (Claude) | FE-UX-08: nội dung dưới mép màn hiện dần khi cuộn; sáu ô số liệu trang giới thiệu có số lăn; tiêu đề màn mờ dần khi cuộn; chuyển trang mờ nội dung cũ; nút về đầu trang cuộn mượt ngược lên, cuộn tay để dừng; gợi ý cuộn của trang giới thiệu dời lên trên hàng ô số liệu. Tôn trọng cài đặt giảm chuyển động. Sửa Phần 2 mục 2.2 (dòng `/gioi-thieu`); Phần 3 mục 3.0, 3.7 |
