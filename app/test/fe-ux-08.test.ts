@@ -81,6 +81,8 @@ describe('FE-UX-08 nhóm 1: mã nguồn', () => {
     expect(rolling).toContain('transitionend');
     expect(rolling).toMatch(new RegExp(`propertyName\\s*[!=]==\\s*${q}translate${q}`));
     expect(rolling).toMatch(new RegExp(`pseudoElement\\s*[!=]==\\s*${q}::before${q}`));
+    // Sự kiện kết thúc ngắn hơn thời lượng cột (Chromium trên CI bắn `elapsedTime` 0) không được tính.
+    expect(rolling).toMatch(/event\.elapsedTime\s*\*\s*1000\s*<\s*ROLL_MS/);
     for (const [name, source] of [
       ['reveal-on-scroll', reveal],
       ['rolling-value', rolling],

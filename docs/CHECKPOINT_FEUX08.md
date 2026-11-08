@@ -17,7 +17,7 @@
 |---|---|---|---|
 | 1 | Hiện dần đúng QĐ-1 (chỉ ẩn đích dưới mép, một observer mỗi vùng, kiểu vào chạy thật, `done`, Tab, giảm chuyển động) | ✅ | mục 1.2 ca 4, 2.1, 3.3, 1.4 (M1) |
 | 2 | `/gioi-thieu` đúng QĐ-2 (`data-reveal` đúng khối, không trên `section` có `id`; hàng ô có kiểu vào CSS trước hydrate) | ✅ | mục 1.3 nhóm 4, 2.2 |
-| 3 | Số lăn đúng QĐ-3 (sáu giá trị, `textContent` đúng mọi khung, cột tới dòng `10 + chữ số`, hai `content` 20 dòng, gỡ `data-roll` sau chữ số cuối, `shouldRoll`) | ✅ | mục 1.2 ca 3, 1.3 nhóm 1, 3, 1.4 (M3, M4a, M4b, M5) |
+| 3 | Số lăn đúng QĐ-3 (sáu giá trị, `textContent` đúng mọi khung, cột tới dòng `10 + chữ số`, hai `content` 20 dòng, gỡ `data-roll` sau chữ số cuối, `shouldRoll`) | ✅ | mục 1.2 ca 3, 1.3 nhóm 1, 3, 1.4 (M3, M4a, M4b, M5), 1.7 |
 | 4 | Tiêu đề màn đúng QĐ-4 (một `h1` `data-title-fade`, mờ hết ở `--hp` 1, không `blur`, nút không mờ) | ✅ | mục 1.2 ca 5, 5 (ảnh `/vault`), 4 DEV-11 |
 | 5 | Về đầu trang đúng QĐ-5 (tối thiểu 10 vị trí giảm dần, trong trần, dừng khi cuộn hoặc `pointerdown`, giảm chuyển động tức thì, tiêu điểm logo) | ✅ | mục 1.2 ca 2, 1.4 (M2a, M2b), 5 (đoạn quay) |
 | 6 | Chuyển trang đúng QĐ-6 (cờ một dòng, nội dung cũ 0,18 s, không chụp cả trang, thanh đầu chụp riêng, `rise` một lần, giảm chuyển động; `cf:build` và OpenNext đúng) | ✅ | mục 1.2 ca 6, 1.5, 4 DEV-1, 1.4 (M7) |
@@ -30,7 +30,8 @@
 | 13 | Kiểm thử mục 5 kèm log (e2e mock đầy đủ xanh, `cf:build`, kiểm tay OpenNext); lệnh bước 7 đúng | ✅ | mục 1.1, 1.5, 6; rủi ro thời gian 07a ca 2 ở 0.2 |
 | 14 | Không mã dư thừa (gồm nhánh `behavior: 'smooth'` cũ); không gói npm mới | ✅ | mục 2.3, 1.3 nhóm 1 |
 
-**Kết luận:** 14 ✅, 0 🔶, 0 ❌. Đo trên bản build cuối `0992e68` so mốc `373d7aa`: action khớp 28/28; `hydration`,
+**Kết luận:** 14 ✅, 0 🔶, 0 ❌. CI của PR: job C hai lượt đầu đỏ ở chính ca 3 (Chromium trên CI bắn `transitionend`
+`elapsedTime` 0 làm gỡ `data-roll` sớm); đã sửa tận gốc ở `rolling-value.tsx`, có bước hồi quy (mục 1.7, DEV-13). Đo trên bản build cuối `0992e68` so mốc `373d7aa`: action khớp 28/28; `hydration`,
 `consoleErrors`, `pageErrors` 0 ở cả 28 đường dẫn, mốc lẫn sau. JS gzip trang có khung +1.184 đến +1.234 B (trần 2.048 B),
 `/gioi-thieu` +1.802 B (trần 2.560 B), số tệp script mọi trang không đổi (mục 3.2). CSS dùng chung gzip +512 B, CSS riêng
 `/gioi-thieu` +86 B (trần chung 1.536 B), mục 3.3. Bộ kiểm lần 3 xanh (181 e2e, 1.849 unit); hai lần đầu đỏ ở ca có sẵn
@@ -74,7 +75,7 @@ $ TEST_DATABASE_URL=postgresql://bidv:bidv@127.0.0.1:5432/bidv_rwa bash scripts/
 EXIT=0
 ```
 
-Không chạy `evm` (mức B thu hẹp theo mục 5). Log đầy đủ (dòng khoá ký Hardhat #0 trong env máy chủ cục bộ đã che) gửi kèm, không commit.
+Không chạy `evm` (mức B thu hẹp theo mục 5). Lượt này trên `0992e68`, trước bản sửa ở mục 1.7. Log đầy đủ (dòng khoá ký Hardhat #0 trong env máy chủ cục bộ đã che) gửi kèm, không commit.
 
 **Ba lượt bộ đầy đủ và ca `fe-ux-07a` ca 2.** Playwright cấu hình `trace: 'retain-on-failure'`, nên mọi ca ghi trace.
 
@@ -104,7 +105,7 @@ Cả 7 ca đạt trong lượt 3 ở 1.1 và trong lượt e2e đầy đủ tắ
 |---|---|---|
 | 1 | Gợi ý cuộn ở 1440, 1100, 760, 759, 390 px: đáy gợi ý trên đỉnh hàng ô số liệu, đỉnh gợi ý dưới đáy hàng nút màn đầu, không chồng | Đạt |
 | 2 | Về đầu trang 1440 x 900: `scrollY` về 0 trong 1.300 ms, tối thiểu 10 giá trị trung gian không tăng, 450 đến 1.100 ms, tiêu điểm logo; huỷ bằng bánh xe và bằng `mouse.down` giữa trang; giảm chuyển động về 0 sau hai khung, không giá trị trung gian | Đạt |
-| 3 | Số lăn, không chờ `networkidle`, bộ ghi mỗi khung: `textContent` sáu ô luôn đúng chuỗi cuối (tính từ `lib/mock-data`); cột ở 0 khi `run`, có vị trí giữa cho mọi chữ số, dừng đúng `-(10 + d) * line-height`; gỡ `data-roll` không sớm hơn `run + 70 * (n - 1) + 1.050` ms; cao ô lệch tối đa 1 px. Ba khung nhìn (DEV-3): 1440 x 1300 (ô trong khung lúc hydrate), 1440 x 900 và 390 x 844 (ô dưới mép, cuộn tới). Giảm chuyển động: không mẫu nào có `data-roll` | Đạt |
+| 3 | Số lăn, không chờ `networkidle`, bộ ghi mỗi khung: `textContent` sáu ô luôn đúng chuỗi cuối (tính từ `lib/mock-data`); cột ở 0 khi `run`, có vị trí giữa cho mọi chữ số, dừng đúng `-(10 + d) * line-height`; gỡ `data-roll` không sớm hơn `run + 70 * (n - 1) + 1.050` ms; cao ô lệch tối đa 1 px. Ba khung nhìn (DEV-3): 1440 x 1300 (ô trong khung lúc hydrate), 1440 x 900 và 390 x 844 (ô dưới mép, cuộn tới). Giảm chuyển động: không mẫu nào có `data-roll`. Hồi quy (1.7): bơm `transitionend` `elapsedTime` 0 30 ms sau `run` của mỗi ô, `data-roll` vẫn chỉ gỡ khi cột dừng thật | Đạt |
 | 4 | Hiện dần `/gioi-thieu` 1440 x 900 và `/portfolio` (Nhà đầu tư) 390 x 844: mọi lần `pending` có `top >= innerHeight`; cuộn tới đáy hết `pending`, `in`; có mẫu `opacity` giữa 0,05 và 0,95 cùng `translate` khác 0; Tab vào đích đang chờ thì `done` ngay; không phần tử có `id` nào nhận trạng thái; giảm chuyển động không lần ghi nào | Đạt |
 | 5 | `/vault` (Giao dịch viên) 1440 x 900: đúng một `[data-title-fade]` là `main h1`; cuộn 500 px thì `opacity` 0, `--hp` 1, `filter` `none`; cuộn về 0 thì `opacity` 1; đổi sang `/draft` thì `h1` mới nhận thuộc tính | Đạt |
 | 6 | Chuyển trang: bọc `startViewTransition` đếm lần gọi; `/` sang `/draft` sang `/transactions` mỗi lần tối thiểu một lần gọi, `::view-transition-old(` có thời lượng tối đa 200 ms, không hoạt ảnh trên `root`; từ `/vault` đã cuộn có `::view-transition-group(shell-header)`; bước rê chuột giữ bong bóng gợi ý menu 3,5 s rồi đổi trang vẫn không bị bỏ (DEV-2); giảm chuyển động không hoạt ảnh nào thời lượng lớn hơn 0 | Đạt |
@@ -172,8 +173,32 @@ bản `next start` không có lỗi này (mục 3.4, ca 7). Đưa lên 0.2.
 ```text
 $ node scripts/check-checkpoint.mjs docs/CHECKPOINT_FEUX08.md docs/fe-ux-08-chuyen-dong/requirements.md
 ĐẠT     docs/CHECKPOINT_FEUX08.md
-  mục 0: 38/60 dòng, bảng đối chiếu 14 dòng / 14 điều kiện, 14 ✅ 0 🔶 0 ❌, cả tệp 367/800 dòng
+  mục 0: 39/60 dòng, bảng đối chiếu 14 dòng / 14 điều kiện, 14 ✅ 0 🔶 0 ❌, cả tệp 396/800 dòng
 ```
+
+### 1.7 CI của PR: job C đỏ ở ca 3 và bản sửa
+
+Job "C - phan nang (KHONG chan hop nhat)" chạy `run-local-all.sh build e2e` trên GitHub. Hai lượt đầu (`dea9c66`, `0b79e1b`) đỏ ở đúng
+một ca: `fe-ux-08` ca 3, "1440x900 ô 1 không gỡ sớm" (`data-roll` gỡ 40 ms sau `run`, kỳ vọng tối thiểu 1.050 ms). Mọi ca khác
+đạt, gồm `fe-ux-07a` ca 2. Trên máy không tái hiện được (8 lượt thường, 8 lượt bật trace, 5 lượt CPU chậm 6 lần). Lượt 2 có nhật
+ký theo ô (commit `0b79e1b`, chỉ sửa test):
+
+```text
+[1161,"reveal","pending","in"] [1162,"roll",null,"ready"] [1251,"roll","ready","run"]
+[1277,"transitionrun","translate::before","0"] [1305,"transitionend","translate::before","0"]
+[1305,"roll","run",null] [1335,"transitioncancel","translate::before","0"]
+```
+
+Chromium trên CI bắn thêm một `transitionend` (`translate`, `::before`, `elapsedTime` 0) ngay sau khi cột chạy, trong khi chuyển tiếp
+1,1 s thật vẫn chạy (bị huỷ sau khi `data-roll` đã gỡ). `RollingValue` tính nó là cột đã dừng. Sửa: `onEnd` bỏ qua sự kiện có
+`elapsedTime * 1000 < ROLL_MS - 100` (DEV-13). Bằng chứng:
+
+- Bước hồi quy mới của ca 3 (bơm đúng sự kiện đó 30 ms sau `run`) ĐỎ trên bản build cũ với đúng triệu chứng CI:
+  `1440x1300 sự kiện kết thúc giả ô 1 (nhật ký [[556,0,"roll",null,"ready"],[903,0,"roll","ready","run"],[934,0,"transitionend","translate::before","0"],[934,0,"roll","run",null]]) không gỡ sớm`.
+- Trên bản build có sửa: `fe-ux-08-chuyen-dong.spec.ts` 7/7 đạt; ca 3 lặp 4 lần đạt; unit `fe-ux-08.test.ts` 23 đạt (nhóm 1 thêm
+  một dòng khoá bộ lọc `elapsedTime`); `tsc`, `eslint` sạch.
+- Bộ đầy đủ ở 1.1 chạy trước bản sửa; bản sửa chỉ đổi `rolling-value.tsx` (một điều kiện, một hằng), ca 3 và một dòng unit. JS
+  `/gioi-thieu` tăng thêm vài chục byte so mục 3.2, chưa đo lại; còn xa trần (+1.802 trên 2.560 B).
 
 ---
 
@@ -330,6 +355,10 @@ Cùng script đo, mốc và sau: `status` 200, số action khớp 28/28 (ví d�
     lớn hơn 0 thì `range` ngắn đi tối đa khoảng 18 px. Chấp nhận, không sửa `header-progress.ts`.
 12. **DEV-12 lớp phủ chuyển trang chặn bấm chuột trong 0,18 s** (hành vi của View Transitions), như spec đã chấp nhận. Lưu ý thêm:
     build với `NEXT_DIST_DIR` khác `.next` làm Next tự sửa `app/tsconfig.json`; script đo và gây lỗi trả lại tệp đó, nhánh không chứa thay đổi nào ở `tsconfig.json`.
+
+13. **DEV-13 lọc `transitionend` theo thời lượng.** Spec lọc theo `propertyName` và `pseudoElement`; thêm điều kiện
+    `elapsedTime` không ngắn hơn thời lượng cột quá 100 ms, vì Chromium trên CI bắn sự kiện kết thúc `elapsedTime` 0 khi cột vừa
+    chạy (mục 1.7). Lưới an toàn `1.100 + 70 * (n - 1) + 300` ms giữ nguyên.
 
 ## 5. Ảnh, đoạn quay (gửi kèm, không commit)
 

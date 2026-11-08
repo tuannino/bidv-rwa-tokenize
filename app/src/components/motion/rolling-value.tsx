@@ -9,6 +9,8 @@ const ROLL_MS = 1100;
 const STAGGER_MS = 70;
 /** Lưới an toàn sau cột chậm nhất, phòng thiếu `transitionend`. */
 const GRACE_MS = 300;
+/** `transitionend` có thời gian chạy ngắn hơn `ROLL_MS` quá mức này thì không phải lúc cột dừng. */
+const END_TOLERANCE_MS = 100;
 
 /**
  * FE-UX-08 QĐ-3: số lăn kiểu đồng hồ đo của ô số liệu trang giới thiệu (bản chốt `ui.js:269-280`).
@@ -46,6 +48,9 @@ export function RollingValue({ text }: { text: string }) {
     };
     const onEnd = (event: TransitionEvent) => {
       if (event.propertyName !== 'translate' || event.pseudoElement !== '::before') return;
+      // Chromium trên CI có lúc bắn thêm một `transitionend` `elapsedTime` 0 ngay sau khi cột bắt đầu chạy,
+      // trong khi chuyển tiếp 1,1 s thật vẫn đang chạy (nhật ký e2e ca 3); chỉ tính sự kiện kết thúc đủ thời lượng.
+      if (event.elapsedTime * 1000 < ROLL_MS - END_TOLERANCE_MS) return;
       if (!digits.includes(event.target as HTMLElement)) return;
       ended.add(event.target as Element);
       if (ended.size === digits.length) finish();

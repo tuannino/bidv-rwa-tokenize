@@ -393,6 +393,30 @@ test.describe('FE-UX-08 chuyển động', () => {
       await context.close();
     }
 
+    // Hồi quy CI: Chromium trên CI bắn thêm `transitionend` `elapsedTime` 0 ngay sau khi cột chạy (nhật ký lượt
+    // CI đầu của PR). Bơm đúng sự kiện đó 30 ms sau `run` của mỗi ô: `data-roll` vẫn chỉ gỡ khi cột dừng thật.
+    const early = await browser.newContext({ baseURL, viewport: { width: 1440, height: 1300 } });
+    await blockVideo(early);
+    await early.addInitScript(rollRecorder, 5000);
+    await early.addInitScript(() => {
+      new MutationObserver((records) => {
+        for (const record of records) {
+          const root = record.target as HTMLElement;
+          if (root.dataset.roll !== 'run') continue;
+          setTimeout(() => {
+            for (const digit of root.querySelectorAll('[data-digit]')) {
+              digit.dispatchEvent(new TransitionEvent('transitionend', { bubbles: true, propertyName: 'translate', pseudoElement: '::before', elapsedTime: 0 }));
+            }
+          }, 30);
+        }
+      }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-roll'] });
+    });
+    const earlyPage = await early.newPage();
+    await earlyPage.goto('/gioi-thieu', { waitUntil: 'commit' });
+    await earlyPage.waitForTimeout(5300);
+    checkRoll((await earlyPage.evaluate(() => (window as unknown as { __roll: RollLog }).__roll)) as RollLog, '1440x1300 sự kiện kết thúc giả');
+    await early.close();
+
     const reduced = await browser.newContext({ baseURL, viewport: { width: 1440, height: 1300 }, reducedMotion: 'reduce' });
     await blockVideo(reduced);
     await reduced.addInitScript(rollRecorder, 3000);
