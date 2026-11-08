@@ -206,14 +206,23 @@ test.describe('FE-UX-08 chuyển động', () => {
   /**
    * Bộ ghi số lăn (gắn bằng `addInitScript`): mỗi khung lấy chữ, `data-roll`, hình học và vị trí cột của sáu ô;
    * `MutationObserver` ghi mốc hydrate (lần đầu thấy `data-roll`, không có thì `load` cộng một khung), lúc gắn
-   * `run` và lúc gỡ `data-roll` của từng ô.
+   * `run` và lúc gỡ `data-roll` của từng ô. `events` giữ cả lịch sử theo ô (`data-roll`, `data-reveal-state`,
+   * sự kiện chuyển tiếp của chữ số) để thông báo lỗi chỉ ra đúng trình tự khi ca đỏ.
    */
   const rollRecorder = (windowMs: number) => {
     type Kpi = { roll: string; h: number; off: number; d: { y: number; lh: number; digit: number }[] };
     const w = window as unknown as {
-      __roll: { samples: { t: number; texts: string[]; run: number; any: number; kpis: Kpi[] }[]; hydrate: { t: number; opacity: number[] } | null; runAt: number[]; offAt: number[] };
+      __roll: {
+        samples: { t: number; texts: string[]; run: number; any: number; kpis: Kpi[] }[];
+        hydrate: { t: number; opacity: number[] } | null;
+        runAt: number[];
+        offAt: number[];
+        events: RollEvent[];
+      };
     };
-    w.__roll = { samples: [], hydrate: null, runAt: [], offAt: [] };
+    w.__roll = { samples: [], hydrate: null, runAt: [], offAt: [], events: [] };
+    const note = (k: number, what: string, from: string | null, to: string | null) =>
+      w.__roll.events.push([Math.round(performance.now()), k, what, from, to]);
     const roots = () => [...document.querySelectorAll<HTMLElement>('[data-kpi] [data-rolling]')];
     const markHydrate = () => {
       if (w.__roll.hydrate) return;
@@ -229,13 +238,31 @@ test.describe('FE-UX-08 chuyển động', () => {
     new MutationObserver((records) => {
       for (const record of records) {
         const el = record.target as HTMLElement;
+        if (record.attributeName === 'data-reveal-state') {
+          const kpi = [...document.querySelectorAll('[data-kpi]')].indexOf(el);
+          if (kpi >= 0) note(kpi, 'reveal', record.oldValue, el.getAttribute('data-reveal-state'));
+          continue;
+        }
         const index = roots().indexOf(el);
         if (index < 0) continue;
+        note(index, 'roll', record.oldValue, el.getAttribute('data-roll'));
         if (el.dataset.roll) markHydrate();
         if (el.dataset.roll === 'run') w.__roll.runAt[index] = performance.now();
         if (!el.dataset.roll && record.oldValue) w.__roll.offAt[index] = performance.now();
       }
-    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-roll'], attributeOldValue: true });
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-roll', 'data-reveal-state'], attributeOldValue: true });
+    for (const type of ['transitionrun', 'transitionend', 'transitioncancel']) {
+      document.addEventListener(
+        type,
+        (event) => {
+          const target = event.target as HTMLElement;
+          if (!target.hasAttribute?.('data-digit')) return;
+          const e = event as TransitionEvent;
+          note(roots().indexOf(target.closest('[data-rolling]') as HTMLElement), type, `${e.propertyName}${e.pseudoElement}`, String(e.elapsedTime));
+        },
+        true,
+      );
+    }
     window.addEventListener('load', () => requestAnimationFrame(markHydrate));
     const start = performance.now();
     const tick = () => {
@@ -265,11 +292,14 @@ test.describe('FE-UX-08 chuyển động', () => {
     };
     requestAnimationFrame(tick);
   };
+  /** `[ms, ô, loại, trước, sau]`: loại `roll`, `reveal` (thuộc tính) hoặc tên sự kiện chuyển tiếp. */
+  type RollEvent = [number, number, string, string | null, string | null];
   type RollLog = {
     samples: { t: number; texts: string[]; run: number; any: number; kpis: { roll: string; h: number; off: number; d: { y: number; lh: number; digit: number }[] }[] }[];
     hydrate: { t: number; opacity: number[] } | null;
     runAt: number[];
     offAt: number[];
+    events: RollEvent[];
   };
 
   /** Kỳ vọng chung của ca 3 cho một lượt ghi. */
@@ -292,7 +322,7 @@ test.describe('FE-UX-08 chuyển động', () => {
       const runAt = log.runAt[k];
       if (runAt === undefined) return;
       rolled++;
-      const name = `${label} ô ${k + 1}`;
+      const name = `${label} ô ${k + 1} (nhật ký ${JSON.stringify(log.events.filter((event) => event[1] === k))})`;
       const offAt = log.offAt[k];
       expect(offAt, `${name} gỡ data-roll`).toBeDefined();
       const digits = [...text].filter((char) => char >= '0' && char <= '9').length;
