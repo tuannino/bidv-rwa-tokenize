@@ -599,8 +599,8 @@ test.describe('FE-UX-08 chuyển động', () => {
 
   /** Bọc `document.startViewTransition` để đếm lần gọi và ghi các hoạt ảnh lúc chuyển trang sẵn sàng. */
   const vtRecorder = () => {
-    const w = window as unknown as { __vt: { calls: number; anims: { pe: string; dur: number }[][] } };
-    w.__vt = { calls: 0, anims: [] };
+    const w = window as unknown as { __vt: { calls: number; anims: { pe: string; dur: number }[][]; errors: string[] } };
+    w.__vt = { calls: 0, anims: [], errors: [] };
     const original = document.startViewTransition?.bind(document);
     if (!original) return;
     document.startViewTransition = ((arg: Parameters<typeof original>[0]) => {
@@ -615,12 +615,20 @@ test.describe('FE-UX-08 chuyển động', () => {
             }),
           );
         })
-        .catch(() => {});
+        .catch((error: Error) => w.__vt.errors.push(`${error.name}: ${error.message}`));
       return transition;
     }) as typeof document.startViewTransition;
   };
-  type VtLog = { calls: number; anims: { pe: string; dur: number }[][] };
+  type VtLog = { calls: number; anims: { pe: string; dur: number }[][]; errors: string[] };
   const vtLog = (page: Page) => page.evaluate(() => (window as unknown as { __vt: VtLog }).__vt);
+  /** Chờ chuyển trang sẵn sàng; không có thì báo kèm nhật ký (số lần gọi, lỗi `ready`). */
+  const waitAnims = async (page: Page, count: number, label: string) => {
+    try {
+      await expect.poll(async () => (await vtLog(page)).anims.length).toBeGreaterThan(count);
+    } catch (error) {
+      throw new Error(`${label}: ${JSON.stringify(await vtLog(page))}\n${error}`);
+    }
+  };
 
   test('ca 6: đổi trang có chuyển trang; nội dung cũ mờ không quá 200 ms; không chụp cả trang; thanh đầu chụp riêng', async ({
     browser,
@@ -641,7 +649,7 @@ test.describe('FE-UX-08 chuyển động', () => {
       await page.getByRole('complementary').getByRole('link', { name: link }).first().click();
       await expect(page).toHaveURL(new RegExp(`${url}$`));
       await expect(page.getByRole('main').getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
-      await expect.poll(async () => (await vtLog(page)).anims.length, { message: url }).toBeGreaterThan(before.anims.length);
+      await waitAnims(page, before.anims.length, url);
       const after = await vtLog(page);
       expect(after.calls, url).toBeGreaterThan(before.calls);
       const anims = after.anims.slice(before.anims.length).flat();
@@ -658,9 +666,23 @@ test.describe('FE-UX-08 chuyển động', () => {
     const before = await vtLog(page);
     await page.getByRole('complementary').getByRole('link', { name: /Lập lệnh/ }).first().click();
     await expect(page).toHaveURL(/\/draft$/);
-    await expect.poll(async () => (await vtLog(page)).anims.length).toBeGreaterThan(before.anims.length);
+    await waitAnims(page, before.anims.length, '/vault đã cuộn sang /draft');
     const anims = (await vtLog(page)).anims.slice(before.anims.length).flat();
     expect(anims.some((a) => /^::view-transition-(group|old|new)\(shell-header\)$/.test(a.pe)), 'thanh đầu chụp riêng').toBe(true);
+
+    // Rê chuột trên mục menu đủ 3 giây (bong bóng gợi ý HoverHint mở) rồi bấm: chuyển trang vẫn chạy, không bị
+    // bỏ vì bong bóng đóng bằng `flushSync` giữa chuyển trang (hover-hint.tsx).
+    await openShell(page, '/vault');
+    const draftLink = page.getByRole('complementary').getByRole('link', { name: /Lập lệnh/ }).first();
+    // Chuột có thể đang nằm sẵn trên mục này từ lần bấm trước: đưa ra vùng nội dung rồi rê vào lại.
+    await page.mouse.move(900, 600);
+    await draftLink.hover();
+    await expect(page.locator('[data-slot="tooltip-content"]')).toBeVisible({ timeout: 6000 });
+    const beforeHint = await vtLog(page);
+    await draftLink.click();
+    await expect(page).toHaveURL(/\/draft$/);
+    await waitAnims(page, beforeHint.anims.length, 'rê gợi ý rồi bấm');
+    expect((await vtLog(page)).errors, 'không chuyển trang nào bị bỏ').toEqual([]);
     await context.close();
 
     // Giảm chuyển động: không hoạt ảnh chuyển trang nào có thời lượng.
