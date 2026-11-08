@@ -38,6 +38,7 @@ const nextConfig: NextConfig = {
   experimental: {
     staticGenerationMaxConcurrency: 2,
     staticGenerationMinPagesPerWorker: 50,
+    viewTransition: true,
   },
   //
   // Next 16 BẮT BUỘC `outputFileTracingRoot` và `turbopack.root` phải bằng nhau

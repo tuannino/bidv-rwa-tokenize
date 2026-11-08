@@ -30,6 +30,96 @@ const KPI_TEXTS = [
 ];
 const stripTags = (html: string) => html.replace(/<[^>]*>/g, '');
 
+describe('FE-UX-08 nhóm 1: mã nguồn', () => {
+  const config = read('next.config.ts');
+  const header = read('src/components/layout/header.tsx');
+  const chrome = read('src/components/landing/landing-chrome.tsx');
+  const reveal = read('src/components/motion/reveal-on-scroll.tsx');
+  const rolling = read('src/components/motion/rolling-value.tsx');
+  const css = read('src/app/globals.css');
+  const landingCss = read('src/components/landing/landing.module.css');
+  const q = `["']`;
+
+  it('next.config.ts bật viewTransition trong khối experimental', () => {
+    expect(config).toMatch(/experimental:\s*\{[^}]*\bviewTransition:\s*true,[^}]*\}/);
+  });
+
+  it('header.tsx: ViewTransition từ react, chuyển trang, hiện dần, tiêu đề màn; giữ phần của 07b', () => {
+    expect(header).toMatch(/import\s*\{[^}]*\bViewTransition\b[^}]*\}\s*from\s*["']react["']/);
+    for (const pattern of [
+      `exit=${q}page-out${q}`,
+      `name=${q}page-content${q}`,
+      `share=${q}page-out${q}`,
+      `enter=${q}none${q}`,
+      'key=\\{pathname\\}',
+      '<RevealOnScroll\\b',
+      'data-title-fade',
+      'shell-header',
+      `setProperty\\(${q}--hp${q}`,
+      'inert=\\{open\\}',
+      'data-page-enter',
+      'data-horizon',
+    ]) {
+      expect(header, pattern).toMatch(new RegExp(pattern));
+    }
+  });
+
+  it('landing-chrome.tsx: bỏ cuộn mượt gốc; mỗi khung cuộn instant; trình nghe dừng đủ bốn loại; huỷ khung chờ', () => {
+    expect(chrome).not.toMatch(new RegExp(`behavior:\\s*${q}smooth${q}`));
+    expect(chrome).toMatch(new RegExp(`behavior:\\s*${q}instant${q}`));
+    const stopList = /const STOP_EVENTS = \[([^\]]*)\]/.exec(chrome)?.[1] ?? '';
+    for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) expect(stopList, type).toMatch(new RegExp(`${q}${type}${q}`));
+    expect(chrome).toMatch(/for \(const type of STOP_EVENTS\) window\.addEventListener\(type,/);
+    expect(chrome).toMatch(/for \(const type of STOP_EVENTS\) window\.removeEventListener\(type,/);
+    expect(chrome).toContain('cancelAnimationFrame(');
+    expect((chrome.match(/useState\(/g) ?? []).length).toBe(2);
+  });
+
+  it('reveal-on-scroll.tsx có trình nghe focusin và gỡ; rolling-value.tsx lọc transitionend theo translate của ::before', () => {
+    expect(reveal).toMatch(new RegExp(`addEventListener\\(\\s*${q}focusin${q}`));
+    expect(reveal).toMatch(new RegExp(`removeEventListener\\(\\s*${q}focusin${q}`));
+    expect(rolling).toContain('transitionend');
+    expect(rolling).toMatch(new RegExp(`propertyName\\s*[!=]==\\s*${q}translate${q}`));
+    expect(rolling).toMatch(new RegExp(`pseudoElement\\s*[!=]==\\s*${q}::before${q}`));
+    for (const [name, source] of [
+      ['reveal-on-scroll', reveal],
+      ['rolling-value', rolling],
+    ] as const) {
+      expect(source, name).not.toContain('useState(');
+      expect(source, name).not.toMatch(new RegExp(`addEventListener\\(\\s*${q}scroll${q}`));
+    }
+  });
+
+  it('globals.css: cột số có đúng hai khai báo content, cả hai đủ 20 dòng; chuyển trang; keyframes chỉ opacity, translate', () => {
+    const column = /\[data-digit\]::before\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    const contents = column.match(/content:[^;]*;/g) ?? [];
+    expect(contents).toHaveLength(2);
+    const full = '"' + Array.from({ length: 20 }, (_, i) => i % 10).join('\\A ') + '"';
+    for (const declaration of contents) expect(declaration).toContain(full);
+    expect(contents[1]).toMatch(/\/\s*""\s*;$/);
+    expect(css).toMatch(/:root\s*\{\s*view-transition-name:\s*none;/);
+    expect(css).toContain('::view-transition-old(.page-out)');
+    expect(css).toMatch(/::view-transition-group\(\.page-out\),\s*::view-transition-new\(\.page-out\)\s*\{\s*animation:\s*none;/);
+    expect(css).toMatch(/::view-transition-group\(shell-header\)\s*\{[^}]*z-index:\s*2;/);
+    for (const name of ['reveal-lift', 'reveal-gust', 'reveal-title']) expect(css).toContain(`@keyframes ${name}`);
+    const block = css.slice(css.indexOf('FE-UX-08'));
+    const reduce = block.slice(block.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(reduce).toContain('::view-transition-old(*)');
+    expect(reduce).toContain('[data-reveal-state]');
+    const keyframes = [...(block + landingCss).matchAll(/@keyframes (reveal-lift|reveal-gust|reveal-title|page-out|kpi-in)\s*\{([^}]*\})/g)];
+    expect(keyframes.map((match) => match[1]).sort()).toEqual(['kpi-in', 'page-out', 'reveal-gust', 'reveal-lift', 'reveal-title']);
+    for (const [, name, body] of keyframes) expect(body, name).not.toMatch(/transform|filter/);
+  });
+
+  it('không mã màu trong các tệp mới', () => {
+    const hard =
+      /\b(bg|text|border|ring|fill|stroke|from|to|via)-(white|black|(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]{2,3})\b|#[0-9a-fA-F]{3,8}\b|rgba?\(/;
+    for (const file of ['motion-math.ts', 'landing-motion.ts', 'reveal-on-scroll.tsx', 'rolling-value.tsx']) {
+      expect(read(`src/components/motion/${file}`), file).not.toMatch(hard);
+    }
+  });
+});
+
 describe('FE-UX-08 nhóm 2: hàm thuần', () => {
   it('isBelowFold: đúng mép dưới là dưới mép; cao hơn 1 px hoặc âm thì không', () => {
     expect(isBelowFold({ top: 900, viewportHeight: 900 })).toBe(true);

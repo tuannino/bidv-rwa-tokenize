@@ -528,4 +528,196 @@ test.describe('FE-UX-08 chuyển động', () => {
       await reduced.close();
     }
   });
+
+  /** Màn có khung: chờ thanh đầu, vùng cuộn là cha của `header` (FE-UX-07b). */
+  const openShell = async (page: Page, target: string) => {
+    await page.goto(target);
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('button[title^="Chuyển sang"]')).toBeVisible();
+    await page.waitForTimeout(1000);
+  };
+  const shellBar = (page: Page) => page.locator('header:has(button[title^="Chuyển sang"])');
+  const scrollShell = (page: Page, y: number) =>
+    shellBar(page).evaluate((el, top) => {
+      el.parentElement!.scrollTop = top;
+      return el.parentElement!.scrollTop;
+    }, y);
+  const titleOpacity = (page: Page) => page.locator('main h1').first().evaluate((el) => Number(getComputedStyle(el).opacity));
+
+  test('ca 5: tiêu đề màn mờ dần theo --hp, không nhoè, nút cạnh tiêu đề vẫn rõ; đổi trang thì tìm lại', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+    await actAs(context, baseURL!, 'teller', 'TELLER');
+    const page = await context.newPage();
+    await openShell(page, '/vault');
+    expect(await scrollShell(page, 500), '/vault cuộn được 500 px').toBeGreaterThanOrEqual(500);
+    await scrollShell(page, 0);
+    await expect.poll(() => shellBar(page).evaluate((el) => Number.parseFloat(getComputedStyle(el).getPropertyValue('--hp')))).toBe(0);
+
+    const fade = await page.evaluate(() => {
+      const list = [...document.querySelectorAll('[data-title-fade]')];
+      return { count: list.length, isMainH1: list[0] === document.querySelector('main h1') };
+    });
+    expect(fade).toEqual({ count: 1, isMainH1: true });
+    expect(await titleOpacity(page)).toBe(1);
+
+    await scrollShell(page, 500);
+    await expect.poll(() => titleOpacity(page)).toBe(0);
+    await expect.poll(() => shellBar(page).evaluate((el) => Number.parseFloat(getComputedStyle(el).getPropertyValue('--hp')))).toBe(1);
+    expect(await page.locator('main h1').first().evaluate((el) => getComputedStyle(el).filter)).toBe('none');
+    const buttons = await page.locator('main h1').first().evaluate((h1) => {
+      const row = h1.parentElement?.parentElement;
+      return [...(row?.querySelectorAll('button, a[href]') ?? [])]
+        .filter((el) => !h1.contains(el))
+        .map((el) => Number(getComputedStyle(el).opacity));
+    });
+    for (const value of buttons) expect(value, 'nút cạnh tiêu đề').toBe(1);
+    await scrollShell(page, 0);
+    await expect.poll(() => titleOpacity(page)).toBe(1);
+
+    await page.evaluate(() => {
+      (window as unknown as { __oldTitle: Element | null }).__oldTitle = document.querySelector('[data-title-fade]');
+    });
+    await page.getByRole('complementary').getByRole('link', { name: /Lập lệnh/ }).first().click();
+    await expect(page).toHaveURL(/\/draft$/);
+    await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Lập lệnh', exact: true })).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const list = [...document.querySelectorAll('[data-title-fade]')];
+          const old = (window as unknown as { __oldTitle: Element | null }).__oldTitle;
+          return {
+            count: list.length,
+            isMainH1: list[0] === document.querySelector('main h1'),
+            text: list[0]?.textContent,
+            oldClean: !old || !old.hasAttribute('data-title-fade'),
+          };
+        }),
+      )
+      .toEqual({ count: 1, isMainH1: true, text: 'Lập lệnh', oldClean: true });
+    await context.close();
+  });
+
+  /** Bọc `document.startViewTransition` để đếm lần gọi và ghi các hoạt ảnh lúc chuyển trang sẵn sàng. */
+  const vtRecorder = () => {
+    const w = window as unknown as { __vt: { calls: number; anims: { pe: string; dur: number }[][] } };
+    w.__vt = { calls: 0, anims: [] };
+    const original = document.startViewTransition?.bind(document);
+    if (!original) return;
+    document.startViewTransition = ((arg: Parameters<typeof original>[0]) => {
+      const transition = original(arg);
+      w.__vt.calls++;
+      transition.ready
+        .then(() => {
+          w.__vt.anims.push(
+            document.getAnimations().map((animation) => {
+              const effect = animation.effect as KeyframeEffect | null;
+              return { pe: effect?.pseudoElement ?? '', dur: Number(effect?.getComputedTiming().duration ?? 0) };
+            }),
+          );
+        })
+        .catch(() => {});
+      return transition;
+    }) as typeof document.startViewTransition;
+  };
+  type VtLog = { calls: number; anims: { pe: string; dur: number }[][] };
+  const vtLog = (page: Page) => page.evaluate(() => (window as unknown as { __vt: VtLog }).__vt);
+
+  test('ca 6: đổi trang có chuyển trang; nội dung cũ mờ không quá 200 ms; không chụp cả trang; thanh đầu chụp riêng', async ({
+    browser,
+    baseURL,
+  }) => {
+    const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+    await actAs(context, baseURL!, 'teller', 'TELLER');
+    await context.addInitScript(vtRecorder);
+    const page = await context.newPage();
+    await openShell(page, '/');
+    test.skip(!(await page.evaluate(() => 'startViewTransition' in document)), 'Trình duyệt không có startViewTransition');
+
+    for (const [link, url, title] of [
+      [/Lập lệnh/, '/draft', 'Lập lệnh'],
+      [/Giao dịch/, '/transactions', 'Giao dịch toàn hệ thống'],
+    ] as const) {
+      const before = await vtLog(page);
+      await page.getByRole('complementary').getByRole('link', { name: link }).first().click();
+      await expect(page).toHaveURL(new RegExp(`${url}$`));
+      await expect(page.getByRole('main').getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
+      await expect.poll(async () => (await vtLog(page)).anims.length, { message: url }).toBeGreaterThan(before.anims.length);
+      const after = await vtLog(page);
+      expect(after.calls, url).toBeGreaterThan(before.calls);
+      const anims = after.anims.slice(before.anims.length).flat();
+      const old = anims.filter((a) => a.pe.startsWith('::view-transition-old('));
+      expect(old.length, `${url} có ảnh nội dung cũ`).toBeGreaterThan(0);
+      for (const a of old) expect(a.dur, `${url} ${a.pe}`).toBeLessThanOrEqual(200);
+      expect(anims.filter((a) => /^::view-transition-(old|new)\(root\)$/.test(a.pe)), `${url} không chụp cả trang`).toEqual([]);
+      await expect.poll(() => page.locator('[data-page-enter]').evaluate((el) => getComputedStyle(el).opacity), { message: url }).toBe('1');
+    }
+
+    // Đổi trang từ trạng thái đã cuộn: thanh đầu có nhóm chụp riêng.
+    await openShell(page, '/vault');
+    await scrollShell(page, 500);
+    const before = await vtLog(page);
+    await page.getByRole('complementary').getByRole('link', { name: /Lập lệnh/ }).first().click();
+    await expect(page).toHaveURL(/\/draft$/);
+    await expect.poll(async () => (await vtLog(page)).anims.length).toBeGreaterThan(before.anims.length);
+    const anims = (await vtLog(page)).anims.slice(before.anims.length).flat();
+    expect(anims.some((a) => /^::view-transition-(group|old|new)\(shell-header\)$/.test(a.pe)), 'thanh đầu chụp riêng').toBe(true);
+    await context.close();
+
+    // Giảm chuyển động: không hoạt ảnh chuyển trang nào có thời lượng.
+    const reduced = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    await actAs(reduced, baseURL!, 'teller', 'TELLER');
+    await reduced.addInitScript(vtRecorder);
+    const quiet = await reduced.newPage();
+    await openShell(quiet, '/');
+    await quiet.getByRole('complementary').getByRole('link', { name: /Lập lệnh/ }).first().click();
+    await expect(quiet).toHaveURL(/\/draft$/);
+    await expect(quiet.getByRole('main').getByRole('heading', { level: 1, name: 'Lập lệnh', exact: true })).toBeVisible();
+    await quiet.waitForTimeout(500);
+    const quietAnims = (await vtLog(quiet)).anims.flat();
+    expect(quietAnims.filter((a) => a.pe.startsWith('::view-transition') && a.dur > 0)).toEqual([]);
+    await reduced.close();
+  });
+
+  test('ca 7: không lỗi console, pageerror, hydrate khi mở, cuộn tới đáy và về đầu ở sáu màn, hai bề rộng', async ({
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(180_000);
+    for (const width of [1440, 390]) {
+      for (const [who, role, target] of [
+        [null, null, '/gioi-thieu'],
+        ['teller', 'TELLER', '/'],
+        ['investor', 'INVESTOR', '/portfolio'],
+        ['seller', 'SELLER', '/seller'],
+        ['controller', 'CONTROLLER', '/approvals'],
+        ['teller', 'TELLER', '/transactions'],
+      ] as const) {
+        const context = await browser.newContext({ baseURL, viewport: { width, height: width === 390 ? 844 : 900 } });
+        await blockVideo(context);
+        if (who) await actAs(context, baseURL!, who, role!);
+        const page = await context.newPage();
+        const errors: string[] = [];
+        page.on('console', (message) => {
+          if (/hydrat/i.test(message.text())) errors.push(message.text());
+          else if (message.type() === 'error' && message.location().url.startsWith(baseURL!)) errors.push(message.text());
+        });
+        page.on('pageerror', (error) => errors.push(error.message));
+        await page.goto(target);
+        await settle(page);
+        await page.mouse.move(width / 2, 400);
+        for (let step = 0; step < 30; step++) {
+          await page.mouse.wheel(0, 400);
+          await page.waitForTimeout(30);
+        }
+        await page.waitForTimeout(1200);
+        for (let step = 0; step < 30; step++) {
+          await page.mouse.wheel(0, -400);
+          await page.waitForTimeout(30);
+        }
+        await page.waitForTimeout(800);
+        expect(errors, `${width} ${target}`).toEqual([]);
+        await context.close();
+      }
+    }
+  });
 });
