@@ -238,9 +238,9 @@ describe('FE-UX-07a nhóm 3: dựng LandingPage', () => {
     expect(buttons).toEqual(LANDING_ROLES.map((role) => role.cta));
   });
 
-  it('13 ảnh 3D có thật trên đĩa, alt rỗng; không href="#"; neo nào cũng có id', () => {
+  it('9 ảnh 3D có thật trên đĩa, alt rỗng; không href="#"; neo nào cũng có id', () => {
     const images = [...html.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]).filter((tag) => tag.includes('/landing/3d/'));
-    expect(images).toHaveLength(13);
+    expect(images).toHaveLength(9);
     for (const tag of images) {
       expect(tag).toContain('alt=""');
       const src = tag.match(/src="([^"]+)"/)![1];

@@ -7,6 +7,7 @@ import { BidvLogo } from '@/components/bidv-logo';
 import { RevealOnScroll } from '@/components/motion/reveal-on-scroll';
 import { RollingValue } from '@/components/motion/rolling-value';
 import { WPT_ANNUAL_YIELD_PERCENT } from '@/lib/config/issue-terms';
+import type { Channel } from '@/lib/session/channel';
 import { MOCK_PROJECTS, MOCK_WIND_STATS, PROJECT_STATUS_LABELS, REGION_LABELS } from '@/lib/mock-data';
 import { cn } from '@/lib/utils';
 import { EnterChannelForm } from './enter-channel-form';
@@ -49,12 +50,28 @@ const TRUST = [
   { image: 'ledger', label: 'Sổ kiểm toán đầy đủ', text: 'Mọi thao tác ghi lại người làm, thời điểm và mã giao dịch.' },
 ];
 
-/** Ảnh nền thẻ dự án theo thứ tự `MOCK_PROJECTS` (bản chốt `.pcard:nth-child`). */
-const PROJECT_PICS = [
-  { tile: 'tile-hl', turbines: 7, sun: true, sea: true, overlay: false },
-  { tile: 'tile-au', turbines: 5, sun: false, sea: true, overlay: false },
-  { tile: 'tile-hl', turbines: 4, sun: true, sea: false, overlay: true },
-];
+type PhotoFile = { src: string; width: number; height: number };
+
+/** FE-UX-07c QĐ-1: ảnh thật của ba dự án, ghép theo `id` của `MOCK_PROJECTS` (kích thước đúng tệp). */
+const PROJECT_PHOTOS: Record<string, PhotoFile> = {
+  'WIND-AVN-01': { src: '/landing/photos/dien-gio-an-vien.webp', width: 800, height: 450 },
+  'WIND-PQY-02': { src: '/landing/photos/dien-gio-phu-quy.webp', width: 777, height: 539 },
+  'WIND-NTH-03': { src: '/landing/photos/dien-gio-ninh-thuan.webp', width: 554, height: 554 },
+};
+
+/** FE-UX-07c QĐ-2: ảnh thật của bốn vai, ghép theo `channel`. */
+const ROLE_PHOTOS: Record<Channel, PhotoFile> = {
+  investor: { src: '/landing/photos/nha-dau-tu.webp', width: 640, height: 400 },
+  seller: { src: '/landing/photos/chu-du-an.webp', width: 547, height: 365 },
+  teller: { src: '/landing/photos/giao-dich-vien.webp', width: 640, height: 532 },
+  controller: { src: '/landing/photos/kiem-soat-vien.webp', width: 640, height: 480 },
+};
+
+/** FE-UX-07c QĐ-3: ảnh minh hoạ (tên đã có ở `h3`), nằm dưới màn đầu nên tải chậm. */
+function Photo({ photo, className }: { photo: PhotoFile; className?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element -- như Img3d: tệp tĩnh đã nén sẵn, next/image thêm JS mà không lợi gì
+  return <img src={photo.src} width={photo.width} height={photo.height} alt="" loading="lazy" decoding="async" className={className} />;
+}
 
 /** Ảnh 3D tạm (QĐ-14): tệp tĩnh nhỏ, không cần tối ưu ảnh của Next. */
 function Img3d({ name, size, className }: { name: string; size: number; className?: string }) {
@@ -230,15 +247,17 @@ export function LandingPage() {
           <div className={FRAME}>
             <SectionHead title="Ba dự án điện gió" sub="Đầu tư dài hạn, lợi nhuận bền vững - Đối tác của BIDV" />
             <div className="grid gap-4 min-[760px]:grid-cols-2 min-[1100px]:grid-cols-3">
-              {MOCK_PROJECTS.map((project, index) => {
-                const pic = PROJECT_PICS[index % PROJECT_PICS.length];
+              {MOCK_PROJECTS.map((project) => {
+                const photo = PROJECT_PHOTOS[project.id];
                 return (
                   <article key={project.id} data-reveal="lift" className="lift relative overflow-hidden rounded-[28px] bg-card ring-1 ring-border">
-                    <div className={cn(pic.tile, 'relative h-[190px] overflow-hidden')}>
-                      {pic.overlay && <span aria-hidden="true" className="absolute inset-0 bg-(--tile-hl-chip)" />}
-                      <div className={cn(styles.pic, 'absolute inset-0')}>
-                        <TurbineScene turbines={pic.turbines} sun={pic.sun} sea={pic.sea} className="h-full opacity-70" />
-                      </div>
+                    <div className="tile-hl relative h-[190px] overflow-hidden">
+                      {photo && (
+                        // Lớp bọc rộng hơn khối 24 px mỗi bên: trôi ngang ±18 px khi cuộn không lộ mép.
+                        <div className={cn(styles.pic, 'absolute inset-y-0 -inset-x-6')}>
+                          <Photo photo={photo} className="size-full object-cover" />
+                        </div>
+                      )}
                     </div>
                     <Badge variant="outline" className="absolute top-3.5 left-3.5 z-[1] bg-card/90">
                       {`${project.onChain ? 'ON-CHAIN' : 'DỮ LIỆU MẪU'}, ${project.tokenSymbol}`}
@@ -287,9 +306,14 @@ export function LandingPage() {
                   channel={role.channel}
                   className="group lift relative flex flex-col gap-2.5 rounded-[28px] bg-card p-6 ring-1 ring-border has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
                 >
-                  <span className="flex items-center justify-between">
-                    <Img3d name={role.image} size={64} className="size-16 transition-transform duration-700 ease-spring group-hover:-translate-y-1 group-hover:-rotate-6" />
-                    <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-bold tracking-[.04em] text-primary">{role.code}</span>
+                  <span className="relative -mx-6 -mt-6 mb-1 block h-[150px] overflow-hidden rounded-t-[28px]">
+                    <Photo
+                      photo={ROLE_PHOTOS[role.channel]}
+                      className="size-full object-cover transition-transform duration-700 ease-spring group-hover:scale-[1.04]"
+                    />
+                    <span className="absolute top-3.5 right-3.5 rounded-full bg-card/90 px-2.5 py-1 text-xs font-bold tracking-[.04em] text-primary">
+                      {role.code}
+                    </span>
                   </span>
                   <h3 className="text-lg font-bold">{role.title}</h3>
                   <p className="flex-1 text-sm text-muted-foreground">{role.body}</p>
@@ -353,16 +377,25 @@ export function LandingPage() {
         <RevealOnScroll scope="main#top" targets="[data-reveal]" />
       </main>
 
-      <footer className={cn(FRAME, 'pt-14 pb-10')}>
-        <div
-          aria-hidden="true"
-          className={cn(styles.word, 'text-[clamp(56px,12vw,168px)] leading-[.9] font-bold tracking-[-.03em] opacity-90')}
-        >
-          BIDV RWA
+      <footer className="pt-14">
+        <div className={FRAME}>
+          <div
+            aria-hidden="true"
+            className={cn(styles.word, 'text-[clamp(56px,12vw,168px)] leading-[.9] font-bold tracking-[-.03em] opacity-90')}
+          >
+            BIDV RWA
+          </div>
+          <div className="mt-[18px] flex flex-wrap justify-between gap-4 text-[13px] text-muted-foreground">
+            <span>Token hoá quyền hưởng lợi tức dự án điện gió, bản thử nghiệm (PoC).</span>
+          </div>
         </div>
-        <div className="mt-[18px] flex flex-wrap justify-between gap-4 text-[13px] text-muted-foreground">
-          <span>Token hoá quyền hưởng lợi tức dự án điện gió, bản thử nghiệm (PoC).</span>
-          <span>Hình minh hoạ và video là tạm, sẽ thay bằng tài liệu chính thức.</span>
+        {/* FE-UX-07c QĐ-5: dải BIDV tràn ngang. Bông mai dùng lại `<symbol>` của logo thanh trên (không khai báo lần hai);
+            chữ BIDV trắng bằng bộ chọn con, vì `svg` tự đặt `--bidv-word` nội tuyến nên biến ở cha không có tác dụng. */}
+        <div className="mt-10 bg-(--lp-deep) text-(--tile-hl-ink)">
+          <div className={cn(FRAME, 'flex flex-wrap items-center gap-3 py-[18px] min-[760px]:flex-nowrap min-[760px]:gap-6')}>
+            <BidvLogo variant="compact" className="[&>span]:hidden [&>svg]:h-7 [&>svg]:text-(--tile-hl-ink)" />
+            <span className="text-sm font-normal">© 2018 Ngân hàng TMCP Đầu tư và Phát triển Việt Nam</span>
+          </div>
         </div>
       </footer>
     </>
