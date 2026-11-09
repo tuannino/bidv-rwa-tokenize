@@ -82,11 +82,10 @@
     "FE-UX-07a",
     "FE-UX-07b",
     "FE-UX-08",
-    "FIX-09"
-  ],
-  "inProgress": [
+    "FIX-09",
     "FE-UX-07c"
   ],
+  "inProgress": [],
   "planned": [
     "AU-01",
     "AU-02",
