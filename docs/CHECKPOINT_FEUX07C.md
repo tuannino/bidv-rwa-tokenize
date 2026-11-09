@@ -129,7 +129,7 @@ Chênh 0 B (trần +0,3 KB): thay đổi chỉ là markup dựng ở server. B�
 ```text
 $ node scripts/check-checkpoint.mjs docs/CHECKPOINT_FEUX07C.md docs/fe-ux-07c-lam-min-gioi-thieu/requirements.md
 ĐẠT     docs/CHECKPOINT_FEUX07C.md
-  mục 0: 31/60 dòng, bảng đối chiếu 14 dòng / 14 điều kiện, 14 ✅ 0 🔶 0 ❌, cả tệp 203/800 dòng
+  mục 0: 31/60 dòng, bảng đối chiếu 14 dòng / 14 điều kiện, 14 ✅ 0 🔶 0 ❌, cả tệp 205/800 dòng
 $ bash scripts/run-local-all.sh checkpoint          (FE-UX-07c còn ở inProgress)
 ĐẠT     FE-UX-07c, docs/CHECKPOINT_FEUX07C.md
   => PASS: LỚP 3 - KHUÔN CHECKPOINT
