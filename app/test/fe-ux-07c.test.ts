@@ -111,6 +111,6 @@ describe('FE-UX-07c nhóm 4: mã nguồn', () => {
     const source = readFileSync(path.join(APP, 'src/components/landing/landing-page.tsx'), 'utf8');
     expect(source).not.toContain('PROJECT_PICS');
     expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
-    expect(source).not.toMatch(/[·—→]/);
+    expect(source).not.toMatch(/[\u00b7\u2014\u2192]/);
   });
 });
