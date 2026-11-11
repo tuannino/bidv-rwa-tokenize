@@ -165,7 +165,7 @@ export function ShellMain({ children }: { children: React.ReactNode }) {
   const open = useDrawerOpen();
   const pathname = usePathname();
   return (
-    <main inert={open} className="flex-1 px-3 pt-4 pb-6 min-[1100px]:px-6">
+    <main inert={open} className="shell-main flex-1 px-3 pb-6 min-[1100px]:px-6">
       {/* FE-UX-01c QĐ-4: nội dung màn hiện dần, dịch lên khi vào màn (`rise` trong `globals.css`).
           FE-UX-08 QĐ-6: đổi trang thì nội dung cũ mờ đi (`page-out`); nội dung mới vẫn vào bằng `rise`. Mỗi
           trang tự dựng khung (cả `main` dựng mới), nên ranh giới có tên để React ghép cặp cũ, mới; không tên

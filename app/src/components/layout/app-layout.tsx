@@ -7,6 +7,7 @@ import { pendingWorkCounts } from "@/lib/nav/pending-work";
 import { BidvLogo } from "@/components/bidv-logo";
 import { Sidebar } from "./sidebar";
 import { Header, ShellMain } from "./header";
+import { TopBanner } from "./top-banner";
 import { NAV_BY_ROLE, withHiddenOps } from "./nav-config";
 import type { CustodyToggleState } from "./custody-toggle";
 
@@ -65,7 +66,8 @@ export async function AppLayout({ children, breadcrumbs }: AppLayoutProps) {
       />
       {/* `tabIndex={-1}`: khi ngăn kéo mở, mọi phần tử con có `inert` thì Chrome cho Tab vào chính vùng
           cuộn này; bỏ nó khỏi thứ tự Tab để tiêu điểm không ra khỏi ngăn kéo. */}
-      <div tabIndex={-1} className="flex min-w-0 flex-1 flex-col overflow-y-auto outline-none">
+      <div tabIndex={-1} className="shell-scroller relative flex min-w-0 flex-1 flex-col overflow-y-auto outline-none">
+        <TopBanner />
         <Header breadcrumbs={breadcrumbs} logo={<BidvLogo variant="compact" />} />
         <ShellMain>{children}</ShellMain>
       </div>
