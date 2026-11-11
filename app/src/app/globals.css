@@ -432,7 +432,61 @@
   to { opacity: 0; translate: 0 -8px; }
 }
 
+/* FE-UX-09: khung và ảnh có chiều cao riêng vì ảnh gốc có padding trên/dưới.
+   Chỉnh các biến này để đổi chiều cao mà không kéo méo hình minh hoạ. */
+.shell-scroller {
+  --banner-top: 12px;
+  --banner-height: 160px;
+  --banner-padding-y: 12px;
+  --banner-offset-y: 24px;
+  overscroll-behavior-y: contain;
+}
+.shell-banner {
+  position: absolute;
+  inset: var(--banner-top) auto auto 0;
+  width: 100%;
+  height: var(--banner-height);
+  pointer-events: none;
+}
+.shell-banner::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('/banners/rwa-tokenize.webp') left calc(50% + var(--banner-offset-y)) / 100% auto no-repeat;
+  mask-image: linear-gradient(to right, transparent, black 8px, black 75%, transparent 100%),
+    linear-gradient(to bottom, transparent, black 8px, black calc(100% - 8px), transparent);
+  mask-composite: intersect;
+}
+.shell-banner-credit {
+  position: absolute;
+  left: 60%;
+  right: 8px;
+  bottom: 5px;
+  margin: 0;
+  color: #CC9900;
+  font-style: italic;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.shell-main {
+  /* Thanh đầu chiếm 54px trong flow; tiêu đề bắt đầu dưới toàn bộ banner. */
+  padding-top: calc(var(--banner-top) + var(--banner-height) - 54px + var(--banner-padding-y));
+}
+.shell-scroller > :is(header, main, .shell-banner) {
+  translate: 0 var(--shell-pull, 0px);
+  transition: translate 1000ms cubic-bezier(.16,1,.3,1);
+}
+.shell-scroller[data-pulling] > :is(header, main, .shell-banner) {
+  transition: none;
+}
+.shell-scroller[data-pulling] > header { user-select: none; }
+@media (min-width: 1100px) {
+  .shell-scroller { --banner-height: clamp(144px, 14vw, 260px); --banner-offset-y: 8px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .shell-scroller > :is(header, main, .shell-banner) { translate: none; transition: none; }
   [data-reveal-state] {
     opacity: 1 !important;
     translate: none !important;

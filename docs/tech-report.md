@@ -415,6 +415,8 @@ Hạ tầng (chain EVM/Stellar/mock, Postgres/memory)
 
 **Quy tắc vàng:** guard quyền và ghi audit đặt ở **tầng nghiệp vụ**, không đặt ở transport. Lý do: Server Action của Next.js có thể bị gọi bằng POST trực tiếp, không chỉ qua giao diện. Nếu guard nằm ở component thì bỏ qua được.
 
+> FE-UX-09 (11/11/2026, Owner đã duyệt giao diện): thêm banner trang trí chung trong AppLayout, tiêu đề dưới banner, mask mờ các mép và kéo nhả đầu trang có giới hạn. Không đổi backend. Nhánh `fe-ux-09-banner-header`; xem `CHECKPOINT_FE_UX_09.md`.
+
 ## 1.4. Cây thư mục
 
 Đối chiếu bằng `find` trước khi nộp checkpoint (`tech-report-maintenance.md` §6).
