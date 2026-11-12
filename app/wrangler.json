@@ -39,7 +39,7 @@
 	"hyperdrive": [
 		{
 			"binding": "HYPERDRIVE",
-			"id": "50d67e4a225949cd96413a4c4e167ac2",
+			"id": "2f5c721b1ae14e87a63a62b129837560",
 			"localConnectionString": "postgresql://bidv:bidv@127.0.0.1:5432/bidv_rwa"
 		}
 	],

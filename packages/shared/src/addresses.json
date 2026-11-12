@@ -21,18 +21,18 @@
     "evm": {
       "chainId": 11155111,
       "deployer": "0xCa49Fb2590800C9524f2BC57Ecd80C3Cc75D9076",
-      "deployedAt": "2026-10-21T03:28:16.822Z",
-      "deployBlock": 11959727,
+      "deployedAt": "2026-11-12T08:43:35.664Z",
+      "deployBlock": 12117721,
       "contracts": {
-        "ProjectToken": "0x257EdD71BF2DEf7b16A2DF12e4491846973905D7",
-        "VNDToken": "0xB6618DC4cB2f3ad9842e6DafA42d1BEBAfd1E15B",
-        "ProfitDistributor": "0x1381887A1f7F86Eafd37c77A4495440F90e9112c",
-        "Redemption": "0xe84045789c20Fb0E5D5EA5F0ac148dA16e321C50",
-        "IdentityRegistry": "0x475772e1BDF89fE1509128C9a36C67467015951B",
-        "ModularCompliance": "0xB35F77495f280d0154b6295f5c2309861FDA0cdF",
-        "AllowAllModule": "0xEBBF98516F971B7172E9FeD936Cd4b12A9c1B0A5",
-        "SpvPaymentVault": "0x0da99083cD6a6B41373135CbC03cd0D3D1f86861",
-        "OrderSettlement": "0x6D98862abf9c550e322c08A45FAD8CA521eEfD27"
+        "ProjectToken": "0xedE61bC94060460e5f2fa0fd5826476807b96946",
+        "VNDToken": "0xA2f24e4C598Ea9aD468F38B04e32645057dB6Af3",
+        "ProfitDistributor": "0x6de8F6403Ce7a853E4Da1CE0f2D043Ceb6b37f5A",
+        "Redemption": "0x6dC3D092b50c4b5d007cb6449f34E2dbcB5C7DeD",
+        "IdentityRegistry": "0xb38d478AD44A3B0eFCc386AC28d8345628A57A09",
+        "ModularCompliance": "0x9116249037333292cA1757F0f0A2DeA38509092f",
+        "AllowAllModule": "0x07ff10E58bBC6c412Ad0A66504Ae72E29Ce17003",
+        "SpvPaymentVault": "0xE64D09d75f065b94638A7f5881CC15ab31C5C004",
+        "OrderSettlement": "0xf44b550Bf9391F30B896B72eB56a379Be1cb86b9"
       }
     }
   }
