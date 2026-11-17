@@ -534,21 +534,32 @@ export async function runApprovedPeriod(
 
     const key = period.periodKey;
     const message = {
+      // PERIOD_ENDED:
+      //   `Kỳ "${key}" đã ${run.period.status === 'CLOSED' ? 'đóng' : 'hết hạn nhận'} trên chuỗi ở vòng ` +
+      //   `${runNo}: ${run.expired} hồ sơ chưa nhận chuyển EXPIRED, ${run.reconciled} đối soát từ chuỗi, ` +
+      //   `không gửi lô.`,
+      // VAULT_CONFLICT:
+      //   `Kỳ "${key}": kỳ vault CONFLICT, cần xử lý tay. Không gửi lô nào; khoá chia cho tới khi xử lý.`,
+      // VAULT_PENDING:
+      //   `Kỳ "${key}": đang chốt kỳ vault (${run.vault}). Không gửi lô nào; lần tiếp tục sau đối soát ` +
+      //   `rồi đi tiếp.`,
+      // DISTRIBUTED:
+      //   `Kỳ "${key}" hoàn tất ở vòng ${runNo}: ${run.batches} lô, ${run.paid} hồ sơ đã chi, ` +
+      //   `${run.failed} thất bại; mốc số dư chuyển từ ${settledBalance} sang ${nextSettled}.`,
+      // PARTIAL:
+      //   `Kỳ "${key}" chia dở ở vòng ${runNo}: ${run.batches}/${run.maxBatches} lô, ${run.paid} hồ ` +
+      //   `sơ đã chi, ${run.failed} thất bại, còn ${run.outstanding} phải chi. Tiếp tục để chia nốt.`,
+      // ALREADY_RUNNING: '',
       PERIOD_ENDED:
-        `Kỳ "${key}" đã ${run.period.status === 'CLOSED' ? 'đóng' : 'hết hạn nhận'} trên chuỗi ở vòng ` +
-        `${runNo}: ${run.expired} hồ sơ chưa nhận chuyển EXPIRED, ${run.reconciled} đối soát từ chuỗi, ` +
-        `không gửi lô.`,
+        `Kỳ "${key}" đã ${run.period.status === 'CLOSED' ? 'đóng' : 'hết hạn nhận'}`,
       VAULT_CONFLICT:
-        `Kỳ "${key}": kỳ vault CONFLICT, cần xử lý tay. Không gửi lô nào; khoá chia cho tới khi xử lý.`,
+        `Kỳ "${key}": kỳ vault CONFLICT, cần xử lý tay`,
       VAULT_PENDING:
-        `Kỳ "${key}": đang chốt kỳ vault (${run.vault}). Không gửi lô nào; lần tiếp tục sau đối soát ` +
-        `rồi đi tiếp.`,
+        `Kỳ "${key}": đang chốt kỳ vault (${run.vault})`,
       DISTRIBUTED:
-        `Kỳ "${key}" hoàn tất ở vòng ${runNo}: ${run.batches} lô, ${run.paid} hồ sơ đã chi, ` +
-        `${run.failed} thất bại; mốc số dư chuyển từ ${settledBalance} sang ${nextSettled}.`,
+        `Kỳ "${key}" hoàn tất`,
       PARTIAL:
-        `Kỳ "${key}" chia dở ở vòng ${runNo}: ${run.batches}/${run.maxBatches} lô, ${run.paid} hồ ` +
-        `sơ đã chi, ${run.failed} thất bại, còn ${run.outstanding} phải chi. Tiếp tục để chia nốt.`,
+        `Kỳ "${key}" chia dở ở vòng ${runNo}: ${run.batches}/${run.maxBatches} lô`,
       ALREADY_RUNNING: '',
     }[outcome];
     const stuckNote = stuck

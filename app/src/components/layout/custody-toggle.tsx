@@ -62,7 +62,7 @@ export function CustodyToggle({
       <div className={cn("flex items-center justify-between gap-2 text-sm text-sidebar-foreground", collapsed && "justify-center")}>
         <span className={cn("flex items-center gap-2", collapsed && "sr-only")}>
           <KeyRound className="size-4 text-muted-foreground" aria-hidden="true" />
-          <span id="custody-toggle-label">Lưu ký Fireblocks</span>
+          <span id="custody-toggle-label">Tích hợp Fireblocks</span>
         </span>
         <button
           type="button"

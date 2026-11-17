@@ -207,13 +207,13 @@ export function RecallPage() {
         onClose={() => setStage('idle')}
         onSubmit={() => submitRound(stage === 'reschedule' ? 'reschedule' : 'open')}
       >
-        <label className="grid gap-1 text-sm">Ngày hết hạn
+        <label className="grid gap-1 text-sm">Ngày đóng băng
           <input className={fieldClass} type="date" min={overview.today} value={maturityDate} onChange={(event) => setMaturityDate(event.target.value)} />
         </label>
-        <label className="grid gap-1 text-sm">Số ngày báo trước
+        <label className="grid gap-1 text-sm">Thời gian chờ thu hồi
           <input className={fieldClass} type="number" min={overview.minNoticeDays} max={365} value={noticeDays} onChange={(event) => setNoticeDays(event.target.value)} />
         </label>
-        <p className="text-sm text-muted-foreground">Ngày bắt đầu thu hồi: {calculatedRecall ? formatVnDate(calculatedRecall) : 'chưa hợp lệ'}</p>
+        <p className="text-sm text-muted-foreground">Ngày thu hồi: {calculatedRecall ? formatVnDate(calculatedRecall) : 'chưa hợp lệ'}</p>
         <label className="grid gap-1 text-sm">Lý do
           <textarea className={fieldClass} maxLength={REASON_MAX} value={reason} onChange={(event) => setReason(event.target.value)} />
         </label>
