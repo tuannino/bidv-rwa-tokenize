@@ -86,6 +86,16 @@ export function WalletBindingPage() {
     <div className="space-y-6">
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Định danh ví</h1>
+        <Alert tone="info" role="note">
+          <ul className="list-disc space-y-1 pl-4">
+            <li>
+              <strong>PoC không bao gồm eKYC của Nhà đầu tư và Người bán </strong> (chỉ mô phỏng việc định danh và gắn ví cho hồ sơ đã có)
+            </li>
+            <li>
+              <strong>Khi triển khai thực tế sẽ sử dụng eKYC của ngân hàng hoặc của sàn giao dịch tài sản mã hoá (TSMH)</strong>
+            </li>
+          </ul>
+        </Alert>
       </header>
 
       <Card>
