@@ -1,7 +1,6 @@
 {
   "name": "rwa-evm-trex",
   "version": "1.0.0",
-  "description": "Bộ deploy ERC-3643 (T-REX) thật cho token dự án RWA — chạy độc lập, pin đúng toolchain Tokeny (solc 0.8.17, OpenZeppelin v4).",
   "license": "GPL-3.0",
   "type": "commonjs",
   "scripts": {

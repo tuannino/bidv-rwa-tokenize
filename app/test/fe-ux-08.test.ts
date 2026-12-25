@@ -99,7 +99,7 @@ describe('FE-UX-08 nhóm 1: mã nguồn', () => {
     expect(css).toMatch(/::view-transition-group\(\.page-out\),\s*::view-transition-new\(\.page-out\)\s*\{\s*animation:\s*none;/);
     expect(css).toMatch(/::view-transition-group\(shell-header\)\s*\{[^}]*z-index:\s*2;/);
     for (const name of ['reveal-lift', 'reveal-gust', 'reveal-title']) expect(css).toContain(`@keyframes ${name}`);
-    const block = css.slice(css.indexOf('FE-UX-08'));
+    const block = css.slice(css.indexOf('[data-reveal-state="pending"]'));
     const reduce = block.slice(block.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
     expect(reduce).toContain('::view-transition-old(*)');
     expect(reduce).toContain('[data-reveal-state]');

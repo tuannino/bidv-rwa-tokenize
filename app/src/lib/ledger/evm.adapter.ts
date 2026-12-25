@@ -576,7 +576,7 @@ export function createEvmLedger(
     throw new LedgerNotImplementedError(
       chain,
       operation,
-      `Chờ ${needs}. Hiện dùng chain "mock" để phát triển; xem docs/CHECKPOINT_BE01.md mục nợ.`,
+      `Chờ ${needs}. Hiện dùng chain "mock" để phát triển.`,
     );
   };
 

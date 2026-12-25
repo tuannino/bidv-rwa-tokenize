@@ -23,6 +23,5 @@ app/next-env.d.ts
 .vercel
 npm-debug.log*
 yarn-debug.log*
-.kiro/specs/*/tasks.meta.json
 BIDV_RWA_Analysis.docx
 .claude

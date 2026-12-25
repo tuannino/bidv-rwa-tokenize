@@ -49,7 +49,7 @@ const ADDRESSES_FILE = path.resolve(__dirname, "../../shared/src/addresses.json"
 function assertNoVaultSuite(chainId, book) {
   const record = Object.values(book.chains ?? {}).find((entry) => BigInt(entry.chainId) === BigInt(chainId));
   if (record?.contracts?.SpvPaymentVault) {
-    throw new Error("Từ chối: bộ hợp đồng có vault, dùng runbook OP-05 (docs/TESTNET_SEPOLIA.md).");
+    throw new Error("Từ chối: bộ hợp đồng có vault, dùng runbook OP-05.");
   }
 }
 
