@@ -1,20 +1,7 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
 import addresses from '../../packages/shared/src/addresses.json';
 
-/**
- * FE-08 ca 13: Kiểm soát viên duyệt chia trên `/distribution`, thấy kỳ hoàn tất và lịch sử; Giao
- * dịch viên không thấy nút duyệt. Chạy cả project `mock` lẫn `hardhat`.
- *
- * Tên tệp bắt đầu bằng `zz-` để chạy SAU MỌI tệp khác (Playwright chạy theo tên): cần nguồn cung WPT
- * và người nắm giữ từ các tệp trước (`ops-transactions.spec.ts` trên mock, `mint.spec.ts` và
- * `permit-order.spec.ts` trên hardhat).
- *
- * SPV nạp quỹ chia bằng màn có sẵn: whitelist địa chỉ quỹ ở `/mint`, nạp VNDB ở `/demo-payment`.
- * Trên mock, số dư VNDB của địa chỉ quỹ logic CHÍNH LÀ quỹ chia (như EVM); trên hardhat là hợp đồng
- * `ProfitDistributor` đã triển khai.
- */
 const ON_HARDHAT = (process.env.E2E_CHAIN ?? 'mock') === 'hardhat-local';
-/** Địa chỉ quỹ logic trên mock: `MOCK_PROFIT_DISTRIBUTOR_ADDRESS` của `@bidv/shared`. */
 const MOCK_DISTRIBUTOR = '0x67C48fdA18F68acf2eD6d8A80436930Ff226948e';
 const DISTRIBUTOR = ON_HARDHAT ? addresses.chains['hardhat-local'].contracts.ProfitDistributor : MOCK_DISTRIBUTOR;
 const DEPOSIT = '1000000';

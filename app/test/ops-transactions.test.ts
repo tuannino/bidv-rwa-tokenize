@@ -7,7 +7,6 @@ import type { OrderStatus } from '@/lib/store/order.store.port';
 import { MOCK_VAULT_ADDRESS } from '@bidv/shared';
 
 const CHAIN = 'mock';
-/** BE-13 QĐ-G: Mint đầu trên mock phải vào vault logic, không còn vào ví `NB001`. */
 const SPV = MOCK_VAULT_ADDRESS;
 const ALICE = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const BOB = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';

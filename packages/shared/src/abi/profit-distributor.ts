@@ -1,18 +1,4 @@
-/**
- * ABI **TỐI GIẢN** của ProfitDistributor — ví chia lợi nhuận: giữ quỹ VNDB của
- * mỗi kỳ và chi trả theo tỉ lệ nắm giữ WPT tại một mã snapshot.
- *
- * Mô hình của contract: một "kỳ chia" (distribution) gắn với MỘT mã snapshot và
- * MỘT số tiền đã chốt. Vì vậy `distributeTo` nhận `distributionId`, KHÔNG nhận
- * `snapshotId`. Tầng nghiệp vụ phải tự giữ mapping snapshotId -> distributionId
- * (đọc từ event `DistributionCreated` hoặc từ cơ sở dữ liệu).
- *
- * Contract KHÔNG có hàm liệt kê người nắm giữ — danh sách ví phải do nghiệp vụ
- * dựng từ cơ sở dữ liệu/Indexer rồi truyền vào `distributeTo`.
- */
 export const profitDistributorAbi = [
-  // --- Đọc ---
-  /** Địa chỉ token chi trả (VNDB). Số dư quỹ = balanceOf(VNDB, địa chỉ contract này). */
   {
     type: 'function',
     name: 'payoutToken',
@@ -27,7 +13,6 @@ export const profitDistributorAbi = [
     inputs: [],
     outputs: [{ name: '', type: 'uint256' }],
   },
-  /** Kỳ chia: (snapshotId, amount, supplyAtSnapshot, claimed, createdAt, period, claimDeadline, closed). */
   {
     type: 'function',
     name: 'distributions',
@@ -44,7 +29,6 @@ export const profitDistributorAbi = [
       { name: 'closed', type: 'bool' },
     ],
   },
-  /** Phần theo quyền của một ví trong một kỳ, không tính đã nhận hay chưa. */
   {
     type: 'function',
     name: 'entitlementOf',
@@ -55,7 +39,6 @@ export const profitDistributorAbi = [
     ],
     outputs: [{ name: '', type: 'uint256' }],
   },
-  /** Phần còn nhận được (0 nếu đã nhận) — dùng để hiển thị cho nhà đầu tư. */
   {
     type: 'function',
     name: 'previewClaim',
@@ -76,8 +59,6 @@ export const profitDistributorAbi = [
     ],
     outputs: [{ name: '', type: 'bool' }],
   },
-  // SC-06: sổ dự trữ và tra kỳ theo nhãn.
-  /** Tổng phần còn phải trả của các kỳ chưa đóng. */
   {
     type: 'function',
     name: 'totalReserved',
@@ -85,7 +66,6 @@ export const profitDistributorAbi = [
     inputs: [],
     outputs: [{ name: '', type: 'uint256' }],
   },
-  /** Số dư chưa thuộc kỳ nào: căn cứ mở kỳ mới. */
   {
     type: 'function',
     name: 'unallocatedBalance',
@@ -104,11 +84,6 @@ export const profitDistributorAbi = [
     ],
   },
 
-  // --- Ghi (DISTRIBUTOR_ROLE) ---
-  /**
-   * Chốt snapshot + kéo `amount` VNDB vào quỹ kỳ này, trả về distributionId.
-   * Ngân hàng phải `approve` VNDB cho contract này trước.
-   */
   {
     type: 'function',
     name: 'createDistribution',
@@ -119,7 +94,6 @@ export const profitDistributorAbi = [
     ],
     outputs: [{ name: 'id', type: 'uint256' }],
   },
-  /** SC-06: tạo kỳ từ phần chưa phân bổ; nhãn dùng một lần. */
   {
     type: 'function',
     name: 'createDistributionFromPool',
@@ -127,7 +101,6 @@ export const profitDistributorAbi = [
     inputs: [{ name: 'period', type: 'string' }],
     outputs: [{ name: 'id', type: 'uint256' }],
   },
-  /** Chia hộ cho MỘT lô ví. Kích thước lô do tầng nghiệp vụ quyết định. */
   {
     type: 'function',
     name: 'distributeTo',
@@ -138,7 +111,6 @@ export const profitDistributorAbi = [
     ],
     outputs: [],
   },
-  /** SC-06 (DEFAULT_ADMIN_ROLE): đóng kỳ sau hạn nhận, phần chưa trả trở về quỹ, không chuyển tiền. */
   {
     type: 'function',
     name: 'closeDistribution',
@@ -147,8 +119,6 @@ export const profitDistributorAbi = [
     outputs: [],
   },
 
-  // --- Events ---
-  /** Nguồn sự thật của mapping distributionId <-> snapshotId. */
   {
     type: 'event',
     name: 'DistributionCreated',
@@ -170,7 +140,6 @@ export const profitDistributorAbi = [
     ],
   },
 
-  // --- Custom error — thiếu thì viem chỉ trả về 4 byte selector ---
   {
     type: 'error',
     name: 'AccessControlUnauthorizedAccount',
@@ -179,13 +148,11 @@ export const profitDistributorAbi = [
       { name: 'neededRole', type: 'bytes32' },
     ],
   },
-  /** SafeERC20 gói lại mọi thất bại của transfer/transferFrom VNDB. */
   {
     type: 'error',
     name: 'SafeERC20FailedOperation',
     inputs: [{ name: 'token', type: 'address' }],
   },
-  // SC-10: kỳ đóng/hết hạn và giới hạn quỹ.
   {
     "inputs": [
       {
@@ -253,7 +220,6 @@ export const profitDistributorAbi = [
     "name": "DistributionClosed",
     "type": "event"
   },
-  // SC-06: tạo kỳ từ quỹ.
   { type: 'error', name: 'EmptyPeriod', inputs: [] },
   { type: 'error', name: 'DuplicatePeriod', inputs: [{ name: 'period', type: 'string' }] },
   { type: 'error', name: 'NothingToDistribute', inputs: [] },

@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-/**
- * @dev Local implemented subset of T-REX v4.1.6 IModule.
- * Source: package tokenysolutions/t-rex, contracts/compliance/modular/modules/IModule.sol.
- */
 interface IERC3643Module {
     function moduleTransferAction(address _from, address _to, uint256 _value) external;
     function moduleMintAction(address _to, uint256 _value) external;

@@ -1,9 +1,3 @@
-// Dữ liệu mẫu trên chuỗi cục bộ: đăng ký danh tính cho các ví khách hàng mẫu.
-// Chạy lại không gửi giao dịch thừa: ví đã xác minh thì bỏ qua.
-//
-//   npx hardhat run scripts/seed-local.js --network localhost
-//
-// Địa chỉ ví đọc từ packages/shared/src/sample-wallets.json, cùng tệp app đọc.
 const fs = require("fs");
 const path = require("path");
 const { ethers } = require("hardhat");

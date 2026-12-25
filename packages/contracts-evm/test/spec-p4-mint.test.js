@@ -1,12 +1,3 @@
-/**
- * SPEC TEST - P4 MINT (EVM)
- *
- * Kiểm acceptance criteria của spec `.kiro/specs/p4-mint-testnet/requirements.md`
- * ở tầng contract, chạy trên hardhat network (không cần mạng).
- *
- * Nguyên tắc: mỗi `it` ánh xạ tới MỘT tiêu chí. Tên test ghi kèm mã tiêu chí
- * để khi đỏ là biết ngay spec nào chưa đạt.
- */
 const { expect } = require("chai");
 const { loadFixture } = require("@nomicfoundation/hardhat-network-helpers");
 const { deploySpecFixture, whitelist } = require("./helpers/spec-fixture");
@@ -38,7 +29,7 @@ describe("SPEC P4 - Phát hành WPT", function () {
 
       await expect(
         registry.connect(outsider).registerIdentity(investorA.address, 704)
-      ).to.be.reverted; // AccessControlUnauthorizedAccount
+      ).to.be.reverted;
     });
   });
 
@@ -111,7 +102,6 @@ describe("SPEC P4 - Phát hành WPT", function () {
       await whitelist(project, admin, [investorA]);
       await seedProjectBalances(project, admin, admin, [{ wallet: investorA, amount: 500n }]);
 
-      // investorB chưa whitelist
       await expect(
         project.connect(investorA).transfer(investorB.address, 100)
       ).to.be.revertedWithCustomError(project, "IdentityNotVerified").withArgs(investorB.address);
@@ -163,8 +153,6 @@ describe("SPEC P4 - Phát hành WPT", function () {
       expect(await project.decimals()).to.equal(0n);
     });
 
-    // Nợ P1 "đồng bộ đổi tên token" đã trả xong, nên cổng này chạy MẶC ĐỊNH.
-    // Chỉ đặt EXPECT_TOKEN_SYMBOLS=0 nếu cố tình muốn bỏ qua (không nên).
     const symbolCheck = process.env.EXPECT_TOKEN_SYMBOLS === "0" ? it.skip : it;
     symbolCheck("P4-15: ký hiệu token là WPT và VNDB", async function () {
       const { project, payout } = await loadFixture(deploySpecFixture);

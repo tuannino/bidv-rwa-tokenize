@@ -90,7 +90,6 @@ describe('OP-04 — preflight phí ví ký', function () {
   it('thiếu phí in lệnh nạp tổng số dư yêu cầu, script sẽ chỉ bù phần thiếu', async function () {
     const result = await signerFunding(provider(11155111n, 1n), target, estimates);
     expect(result.enough).to.equal(false);
-    // deploy 1000 + whitelist 100 + demo-cycle 7 x 50, giá 10 wei, dự phòng 20%.
     expect(result.required).to.equal(17400n);
     expect(result.command).to.equal(`node scripts/fund-sepolia.js ${target} --eth 0.0000000000000174`);
     expect(parseArgs(result.command.split(' ').slice(2)).eth).to.equal('0.0000000000000174');
@@ -103,8 +102,6 @@ describe('OP-04 — preflight phí ví ký', function () {
 
 describe('OP-05 ca 2: ước phí theo thao tác và theo ví gửi', function () {
   this.timeout(120_000);
-  // Bảng QĐ-E. `deploy` đếm từ deploy.js: 9 constructor, 4 liên kết ERC-3643, 1 đăng ký vault, 3 vai
-  // vault, 1 MATCHER_ROLE, 3 vai matcher, 1 SNAPSHOT_ROLE; MINTER/AGENT đã có từ constructor.
   const TXS = { deploy: 22, whitelist: 2, 'vault-config': 3, 'mint-initial': 1, 'payment-mint': 1, trade: 2, 'profit-mint': 1, distribute: 3, withdraw: 1 };
   let estimates;
   before(async function () { estimates = await estimateOperationGas(); });

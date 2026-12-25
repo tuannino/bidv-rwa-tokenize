@@ -1,14 +1,8 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * FIX-04: dữ liệu thật ở Tổng quan Nhà đầu tư, Tổng quan Người bán, Tài khoản; ghi chú "unverified".
- * Chain mock. Số dư VNDB cần ví kết nối qua wagmi nên kiểm bằng vitest ca 1, 2 và ảnh trên hardhat.
- */
 type Role = 'INVESTOR' | 'SELLER';
 const CHANNEL: Record<Role, string> = { INVESTOR: 'investor', SELLER: 'seller' };
-/** Tên dự án trong bảng dự án của bản mock (`lib/store/seed-data.ts`). */
 const PROJECT_NAME = 'Dự án điện gió An Viên';
-/** Tên mẫu ở `lib/mock-data.ts` của dự án đã lên chuỗi. */
 const SAMPLE_NAME = 'Điện gió An Viên';
 const LOAD_FAILED = 'Chưa đọc được thông tin token, thử tải lại trang.';
 
@@ -19,7 +13,6 @@ async function actAs(context: BrowserContext, baseURL: string, role: Role) {
   ]);
 }
 
-/** Đếm POST có header `next-action` từ lúc mở tới `networkidle` (cách `recall.spec.ts`). */
 async function countActions(page: Page, path: string): Promise<number> {
   let count = 0;
   const onRequest = (request: import('@playwright/test').Request) => {

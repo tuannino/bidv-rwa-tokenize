@@ -41,7 +41,6 @@ const MODE_LABEL = {
   PERCENT: 'Khoá theo tỷ lệ kỳ',
 } as const;
 
-/** Tiêu đề thẻ có biểu tượng tròn (FE-UX-03c QĐ-7); `CardTitle` là `div`, không phải heading. */
 function CardHeading({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
   return (
     <CardTitle className="flex items-center gap-2.5 text-base">
@@ -51,7 +50,6 @@ function CardHeading({ icon, children }: { icon: React.ReactNode; children: Reac
   );
 }
 
-/** Ô khoá và giá trị của thẻ "Trạng thái hiện tại" (thay `Metric`): nhãn nhỏ trên, giá trị dưới. */
 function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
   return (
     <div className="space-y-1.5 rounded-[14px] bg-muted/60 px-3.5 py-3">
@@ -61,7 +59,6 @@ function Field({ label, children, className }: { label: string; children: React.
   );
 }
 
-/** Mã giao dịch có liên kết explorer (gộp hai link viết tay của hai bảng lịch sử; cắt 8 ký tự như `short`). */
 function TxHashLink({ chain, txHash }: { chain: ChainKey; txHash: string }) {
   const url = explorerTxUrl(chain, txHash);
   return url ? (
@@ -74,7 +71,6 @@ function TxHashLink({ chain, txHash }: { chain: ChainKey; txHash: string }) {
   );
 }
 
-/** Ô nhập có hậu tố trang trí ("%", "VNDB") nằm trong khung ô, ngoài `input` nên không đổi nhãn. */
 function Suffixed({ suffix, children }: { suffix: string; children: React.ReactNode }) {
   return (
     <div className="relative">
@@ -91,10 +87,6 @@ const CONFIG_MODES = [
   { value: 'FIXED', label: 'Khoá số cố định' },
 ] as const;
 
-/**
- * Mục "Cấu hình khoá" (BE-13 QĐ-C, UIUX-01 C1 tới C5). Người dùng chọn MỘT chế độ, màn chỉ hiện và
- * chỉ gửi ô của chế độ đó; máy chủ kiểm lại, đọc trạng thái chuỗi và chỉ gửi giao dịch còn khác.
- */
 function VaultConfigCard({
   chain,
   config,
@@ -164,7 +156,6 @@ function VaultConfigCard({
           </Alert>
         )}
         <form onSubmit={save} className="grid gap-4 min-[640px]:grid-cols-2" aria-label="Biểu mẫu cấu hình khoá">
-          {/* Nút chuyển (QĐ-4): radio gốc phủ toàn ô, trong suốt; ô đang chọn, tiêu điểm bàn phím, khoá theo trạng thái radio. */}
           <div
             role="radiogroup"
             aria-label="Chế độ khoá"
@@ -213,7 +204,6 @@ function VaultConfigCard({
               <p role="note" className="text-xs text-muted-foreground">{effectNote}</p>
             </div>
           )}
-          {/* Lỗi "chỉ nhập một trong hai" gắn vào ô của chế độ kia, ô đó đang ẩn nên hiện ở đây. */}
           {fieldError(mode === 'PERCENT' ? 'fixedLock' : 'percent') && (
             <p role="alert" className="text-xs text-destructive min-[640px]:col-span-2">
               {fieldError(mode === 'PERCENT' ? 'fixedLock' : 'percent')}
@@ -251,11 +241,6 @@ function VaultConfigCard({
   );
 }
 
-/**
- * "Lệnh rút cần xem xét" (BE-13 QĐ-F). Vai vận hành bấm đối soát; chỉ Kiểm soát viên chốt: xác nhận
- * hoàn tất bằng mã giao dịch đúng (máy chủ đọc biên nhận và sự kiện) hoặc đánh dấu thất bại có lý do.
- * Sự kiện ứng viên chỉ để xem: chúng không mang mã lệnh nên không chứng minh được thuộc lệnh nào.
- */
 function WithdrawReviewCard({ chain, canResolve, onChanged }: { chain: ChainKey; canResolve: boolean; onChanged: () => void }) {
   const [rows, setRows] = useState<WithdrawReviewView[] | null>(null);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
@@ -372,10 +357,6 @@ function configValue(param: VaultConfigHistoryRow['param'], value: string | null
 
 const HISTORY_PAGE_SIZE = 10;
 
-/**
- * "Lịch sử cấu hình" (BE-13 QĐ-C1): mỗi dòng một thay đổi đọc từ sự kiện trên chuỗi, mới nhất trước.
- * Thay đổi không do app gửi (ví dụ `vault-admin.js`) ghi người thao tác là "ngoài app".
- */
 function VaultConfigHistoryCard({ chain, reloadKey }: { chain: ChainKey; reloadKey: number }) {
   const [page, setPage] = useState(1);
   const [loaded, setLoaded] = useState<{ key: string; data: VaultConfigHistoryPage | null; error: string | null } | null>(null);
@@ -441,7 +422,6 @@ function VaultConfigHistoryCard({ chain, reloadKey }: { chain: ChainKey; reloadK
   );
 }
 
-/** Ngày cấu hình hiện hành có hiệu lực (UIUX-01 D4), viết cho người đọc. */
 function configEffectiveText(
   effective: VaultOverviewView['configEffective'],
   error: string | null,
@@ -452,10 +432,6 @@ function configEffectiveText(
   return formatDateTime(new Date(effective.at * 1000).toISOString());
 }
 
-/**
- * Khối "Trạng thái hiện tại" (UIUX-01 D1, D2): đúng 11 trường nghiệp vụ cần, đúng thứ tự; tỷ lệ áp
- * chỉ hiện khi khoá theo tỷ lệ, mức khoá cố định chỉ hiện khi khoá số cố định.
- */
 function VaultStatusMetrics({
   status,
   configEffective,
@@ -465,7 +441,6 @@ function VaultStatusMetrics({
   configEffective: VaultOverviewView['configEffective'];
   configEffectiveError: string | null;
 }) {
-  // 4 trường đầu là ô số liệu (QĐ-3), 7 trường còn lại ở thẻ ngay dưới; thứ tự và điều kiện hiện giữ nguyên.
   return (
     <>
       <div className="grid gap-4 min-[640px]:grid-cols-2 min-[1100px]:grid-cols-4">
@@ -503,7 +478,6 @@ function VaultStatusMetrics({
   );
 }
 
-/** Trạng thái vault, lịch sử chốt kỳ, cấu hình khoá, lịch sử cấu hình và lệnh rút cần xem xét. */
 export function VaultStatusPage() {
   const { chain } = useSelectedChain();
   const [reloadKey, setReloadKey] = useState(0);

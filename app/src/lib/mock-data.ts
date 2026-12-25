@@ -1,15 +1,3 @@
-/**
- * Dữ liệu mẫu cho các trang tổng quan (dashboard / assets / reconciliation).
- *
- * Chủ đề DUY NHẤT: **điện gió** (docs/SPEC.md §1). Trước đây file này là dữ liệu ba
- * loại tài sản của console cũ — đã thay toàn bộ.
- *
- * ⚠️ Đây là số minh hoạ cho phần CHƯA nối on-chain. Những gì đã nối thật
- * (số dư WPT, whitelist, lịch sử giao dịch ở trang /mint và /audit) KHÔNG lấy từ đây
- * mà đọc qua `ILedgerPort`. Đừng dùng file này để thay dữ liệu thật.
- */
-
-/** Trạng thái vận hành nhà máy. */
 export type ProjectStatus = 'OPERATING' | 'COMMISSIONING' | 'MAINTENANCE';
 
 export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
@@ -18,7 +6,6 @@ export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
   MAINTENANCE: 'Bảo trì',
 };
 
-/** Vùng dự án — dùng để lọc danh sách. */
 export type ProjectRegion = 'ONSHORE_HIGHLAND' | 'ONSHORE_COASTAL' | 'NEARSHORE';
 
 export const REGION_LABELS: Record<ProjectRegion, string> = {
@@ -29,38 +16,21 @@ export const REGION_LABELS: Record<ProjectRegion, string> = {
 
 export interface WindProject {
   id: string;
-  /** Mã dự án nội bộ BIDV. */
   code: string;
   name: string;
   location: string;
   region: ProjectRegion;
-  /** Công suất đặt (MW). */
   capacityMw: number;
   turbines: number;
-  /** WPT đã phát hành cho dự án. */
   wptIssued: number;
-  /** Sản lượng luỹ kế (MWh) — nguồn: EnergyOracle. */
   generationMwh: number;
-  /** Hệ số công suất luỹ kế (%). */
   capacityFactorPct: number;
-  /** Giá bán điện (đồng/kWh) theo PPA với EVN. */
   ppaPricePerKwh: number;
   status: ProjectStatus;
   commissionedAt: string;
   operatorAddress: string;
   txHash: string;
-  /**
-   * Ký hiệu token của dự án — dùng làm tham số đường dẫn `/tokens/[symbol]`.
-   * Chọn ký hiệu thay vì `id` vì người dùng đọc được và đường dẫn ngắn.
-   */
   tokenSymbol: string;
-  /**
-   * `true` = dự án ĐÃ triển khai token trên chuỗi, nên số dư và tổng cung của nó phải đọc
-   * qua `ILedgerPort`, KHÔNG lấy các con số trong file này.
-   * `false` = chưa triển khai; mọi số liệu là dữ liệu mẫu và PHẢI gắn nhãn trên giao diện.
-   *
-   * Hệ thống hiện chỉ triển khai MỘT token, nên đúng một dự án có `onChain: true`.
-   */
   onChain: boolean;
 }
 
@@ -81,7 +51,6 @@ export const MOCK_PROJECTS: WindProject[] = [
     commissionedAt: '18/03/2025',
     operatorAddress: 'operator.bidv.eth',
     txHash: '0xed3e4ec1...7d66',
-    // Dự án duy nhất đã có token trên chuỗi: số dư/tổng cung đọc qua ILedgerPort.
     tokenSymbol: 'WPT',
     onChain: true,
   },
@@ -125,10 +94,6 @@ export const MOCK_PROJECTS: WindProject[] = [
   },
 ];
 
-/**
- * Sản lượng và lợi tức theo kỳ (tháng).
- * `generationMwh` từ EnergyOracle; `profitVndBn` là lợi tức đã chia (tỷ VND) qua ProfitDistributor.
- */
 export interface GenerationPoint {
   period: string;
   generationMwh: number;
@@ -144,27 +109,19 @@ export const MOCK_GENERATION_SERIES: GenerationPoint[] = [
   { period: '07/2026', generationMwh: 33_180, profitVndBn: 15.9 },
 ];
 
-/** Tra dự án theo ký hiệu token — dùng cho đường dẫn `/tokens/[symbol]`. */
 export function findProjectBySymbol(symbol: string): WindProject | undefined {
   return MOCK_PROJECTS.find(
     (project) => project.tokenSymbol.toLowerCase() === symbol.toLowerCase(),
   );
 }
 
-/** Số liệu tổng quan toàn danh mục điện gió. */
 export const MOCK_WIND_STATS = {
   projects: MOCK_PROJECTS.length,
   totalCapacityMw: 148.2,
-  /** WPT đã phát hành (tổng cung). */
   wptIssued: 335_000,
-  /** Nhà đầu tư đã whitelist. */
   whitelistedInvestors: 128,
-  /** Sản lượng luỹ kế toàn danh mục (MWh). */
   cumulativeGenerationMwh: 412_680,
-  /** Lợi tức đã chia (tỷ VND). */
   profitDistributedVndBn: 5.8,
-  /** Số kỳ đã chia lợi tức. */
   distributionPeriods: 6,
-  /** Kỳ đối soát doanh thu điện chưa khớp. */
   pendingReconciliations: 0,
 } as const;

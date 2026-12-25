@@ -26,21 +26,6 @@ import { PAYOUT_NOT_WHITELISTED, payoutWalletFormatError, payoutWalletVaultError
 import { err, ok, type Result } from './result';
 import { chainSchema } from './schemas';
 
-/**
- * Lệnh rút VNDB của Người bán từ vault (BE-13 QĐ-E, QĐ-F).
- *
- * Cam kết là "KHÔNG TỰ GỬI LẠI", không phải "đúng một lần chứng minh được trên chuỗi": sự kiện
- * `Withdrawn` không mang mã lệnh (chủ dự án chốt không sửa hợp đồng, nợ QĐ-J). Vì vậy:
- *  - mỗi lệnh giữ khoá vận hành `WITHDRAW` của chain từ lúc tạo tới trạng thái cuối, và cột
- *    `activeChain` chốt thêm ở chính bảng lệnh: mỗi chain một lệnh đang dở;
- *  - mã giao dịch lưu TRƯỚC khi chờ biên nhận; mất mã thì đối soát chuyển `NEEDS_REVIEW` kèm sự
- *    kiện ứng viên cho Kiểm soát viên xem, không bao giờ tự kết luận `COMPLETED` hay gửi lại.
- *
- * FIX-01 QĐ-6: Người bán chọn ví nhận ở lệnh. Hợp đồng chỉ rút về ví nhận đã đặt trên vault và đọc ví
- * đó LÚC giao dịch rút thực thi, nên đặt ví nhận là một bước TRONG vòng đời lệnh (`PAYOUT_*`), dưới
- * cùng khoá `WITHDRAW`; không gửi rút khi giao dịch đặt ví nhận chưa có biên nhận `CONFIRMED`.
- */
-
 const OTP_PATTERN = /^\d{6}$/;
 const TX_HASH_PATTERN = /^0x[0-9a-fA-F]{64}$/;
 
@@ -49,10 +34,8 @@ const createWithdrawSchema = z.object({
   amount: z.string().trim().max(80),
   purpose: z.string().trim().min(1, 'Nhập mục đích rút.').max(200),
   note: z.string().trim().max(500).optional().default(''),
-  // Không giới hạn dạng ở đây: sai dạng phải đi qua đúng một câu lỗi riêng, không lộ giá trị.
   otp: z.string().max(20),
   clientRequestId: z.string().uuid('Mã chống trùng phải là UUID.'),
-  /** FIX-01 G3: ví nhận do Người bán chọn, bắt buộc. */
   payoutWallet: z.string().trim().max(80),
 });
 
@@ -83,7 +66,6 @@ export interface WithdrawRequestView {
   payoutWallet: string;
   status: WithdrawStatus;
   txHash: string | null;
-  /** FIX-01: mã giao dịch đặt ví nhận, `null` khi lệnh không đổi ví nhận. */
   payoutTxHash: string | null;
   reason: string | null;
   createdBy: string;
@@ -100,7 +82,6 @@ export interface WithdrawCandidateView {
 }
 
 export interface WithdrawReviewView extends WithdrawRequestView {
-  /** Sự kiện `Withdrawn` từ `claimedBlock` khớp ví nhận, số tiền và ví ký máy chủ (chỉ để xem). */
   candidates: WithdrawCandidateView[];
 }
 
@@ -123,13 +104,11 @@ const toView = (record: WithdrawRequestRecord): WithdrawRequestView => ({
 const sameAddress = (a: string | null | undefined, b: string | null | undefined) =>
   !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
-/** Sự kiện của biên nhận khớp đúng lệnh: tới ví nhận đã chụp, đúng số tiền. */
 const matchesRequest = (request: WithdrawRequestRecord, event: VaultWithdrawal) =>
   sameAddress(event.to, request.payoutWallet) && event.amount === BigInt(request.amount);
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** Kiểm quyền với một trong nhiều quyền, vẫn ghi audit như `authorize`. */
 function anyOf(actions: readonly Action[]) {
   return (role: Role, action: Action) => {
     if (!actions.some((candidate) => can(role, candidate))) throw new ForbiddenError(role, action);
@@ -147,39 +126,17 @@ function audit(
   return getStore().appendAudit({ actorRole: role, action, target, outcome, detail, chain });
 }
 
-/** Sổ kiểm toán của bước đặt ví nhận (FIX-01 G5 bước 7): ví cũ, ví mới, mã giao dịch nếu có. */
 function auditPayout(role: Role, chain: ChainKey, outcome: 'SUCCESS' | 'FAILURE', detail: string, target: string) {
   return getStore().appendAudit({ actorRole: role, action: 'vault:payout:set', target, outcome, detail, chain });
 }
 
-/** Nhả khoá vận hành của lệnh (refId = mã lệnh) khi lệnh về trạng thái cuối. */
 const releaseLock = (request: Pick<WithdrawRequestRecord, 'chain' | 'id'>) =>
   getVaultStore().releaseOperationLock({ chain: request.chain, refId: request.id });
 
-// =============================================================================
-//  TẠO LỆNH
-// =============================================================================
-
-/**
- * Người bán tạo lệnh rút (QĐ-E, FIX-01 G5). Thứ tự:
- *  1. kiểm quyền `vault:withdraw`; kiểm `otp` đúng sáu chữ số (CH-2), mã không lưu, không vào log,
- *     audit hay câu lỗi; kiểm số tiền;
- *  2. kiểm DẠNG ví nhận (`payoutWalletFormatError`);
- *  3. tra `clientRequestId`: cùng nội dung (kể cả ví nhận) trả lệnh cũ, khác nội dung từ chối;
- *  4. lấy khoá vận hành `WITHDRAW`;
- *  5. kiểm vault, ví nhận khác vault, tạm dừng, `amount <= withdrawable`, ví nhận đã whitelist, đọc
- *     trên chuỗi NGAY LÚC NÀY;
- *  6. tạo bản ghi: `PAYOUT_SENDING` khi ví chọn khác ví đang đặt trên vault, ngược lại `SENDING`;
- *  7. `PAYOUT_SENDING`: gửi đặt ví nhận, lưu mã TRƯỚC khi chờ, chỉ đi tiếp khi biên nhận `CONFIRMED`
- *     và ví trên vault đã đúng ví của lệnh;
- *  8. `SENDING`: gửi rút, lưu mã giao dịch (`SENT`) TRƯỚC khi chờ biên nhận, chốt theo biên nhận, nhả
- *     khoá khi về trạng thái cuối.
- */
 export async function createWithdrawRequest(input: unknown): Promise<Result<WithdrawRequestView>> {
   const parsed = createWithdrawSchema.safeParse(input);
   if (!parsed.success) {
     const fieldErrors = parsed.error.flatten().fieldErrors;
-    // Không trả lại gì từ ô mã một lần, kể cả thông báo của zod.
     delete (fieldErrors as Record<string, unknown>).otp;
     return err('VALIDATION', 'Dữ liệu lệnh rút không hợp lệ.', fieldErrors);
   }
@@ -254,7 +211,6 @@ export async function createWithdrawRequest(input: unknown): Promise<Result<With
         payoutWallet,
         claimedBlock: claimedBlock.toString(),
         createdBy: actor,
-        // So không phân biệt hoa thường: cùng ví thì không gửi giao dịch đặt ví nhận nào.
         status: sameAddress(status.payoutWallet, payoutWallet) ? 'SENDING' : 'PAYOUT_SENDING',
       });
     } catch (error) {
@@ -275,15 +231,10 @@ export async function createWithdrawRequest(input: unknown): Promise<Result<With
   } catch (error) {
     return toResult(error);
   } finally {
-    // Chưa tạo được lệnh thì khoá không thuộc lệnh nào: nhả ngay.
     if (!created) await vaultStore.releaseOperationLock({ chain, refId: id });
   }
 }
 
-/**
- * Gửi lại cùng `clientRequestId`: cùng nội dung trả lệnh cũ ở trạng thái hiện tại, không gửi giao dịch.
- * Khác nội dung, kể cả khác ví nhận (FIX-01 G3), là `WITHDRAW_STATE` ở MỌI trạng thái của lệnh cũ.
- */
 function repeatedResult(
   record: WithdrawRequestRecord,
   intent: { amount: bigint; purpose: string; note: string | null; actor: string; payoutWallet: string },
@@ -302,12 +253,6 @@ function repeatedResult(
 
 type PayoutStep = { ok: true; record: WithdrawRequestRecord } | { ok: false; result: Result<WithdrawRequestView> };
 
-/**
- * Bước đặt ví nhận của lệnh `PAYOUT_SENDING` (FIX-01 G5 bước 7). Cùng cách phân loại lỗi với
- * `sendWithdraw`: `LedgerError` có `reverted` là chắc chắn chưa lên chuỗi. Mã giao dịch lưu TRƯỚC khi
- * chờ biên nhận. Chỉ trả `ok` (lệnh đã sang `SENDING`) khi biên nhận `CONFIRMED` VÀ ví trên vault đã
- * đúng ví của lệnh. Không bao giờ gửi lại cho cùng lệnh.
- */
 async function sendPayoutChange(
   ledger: ILedgerPort,
   request: WithdrawRequestRecord,
@@ -329,7 +274,6 @@ async function sendPayoutChange(
       await auditPayout(role, chain, 'FAILURE', `Lệnh rút ${request.id}: đặt ${change} thất bại trước khi gửi: ${error.message}`, request.payoutWallet);
       return { ok: false, result: err('LEDGER', error.message) };
     }
-    // Không chắc đã gửi hay chưa: giữ `PAYOUT_SENDING` và khoá, đối soát chuyển người xem. KHÔNG gửi lại.
     await auditPayout(role, chain, 'FAILURE', `Lệnh rút ${request.id}: chưa rõ đã gửi đặt ${change}: ${errorMessage(error)}`, request.payoutWallet);
     return {
       ok: false,
@@ -370,7 +314,6 @@ async function sendPayoutChange(
     await auditPayout(role, chain, 'FAILURE', `Lệnh rút ${request.id}: ${reason}`, request.payoutWallet);
     return { ok: false, result: err('LEDGER', reason) };
   }
-  // Biên nhận CONFIRMED: đọc lại ví trên vault, chỉ đi tiếp khi ví đã đúng ví của lệnh.
   const after = await ledger.vaultStatus();
   if (!sameAddress(after?.payoutWallet, request.payoutWallet)) {
     const reason = `Đặt ví nhận ${payoutTxHash} đã xác nhận nhưng ví trên vault là ${after?.payoutWallet ?? '(chưa đặt)'}, khác ví của lệnh. Chưa rút tiền; Kiểm soát viên xem xét.`;
@@ -384,10 +327,6 @@ async function sendPayoutChange(
   return { ok: true, record: ready };
 }
 
-/**
- * Gửi `withdraw`, lưu mã TRƯỚC khi chờ, chốt theo biên nhận. Không bao giờ gọi lại cho cùng lệnh.
- * FIX-01 G5 bước 8: đọc lại ví trên vault lần cuối ngay trước khi gửi; khác ví của lệnh thì không rút.
- */
 async function sendWithdraw(
   ledger: ILedgerPort,
   request: WithdrawRequestRecord,
@@ -412,7 +351,6 @@ async function sendWithdraw(
     txHash = (await ledger.withdrawFromVault(amount)).txHash;
   } catch (error) {
     if (error instanceof LedgerError && error.reverted) {
-      // Mô phỏng revert: chắc chắn chưa lên chuỗi.
       const failed = await vaultStore.transitionWithdrawRequest({
         id: request.id,
         from: 'SENDING',
@@ -423,13 +361,10 @@ async function sendWithdraw(
       await audit(role, 'vault:withdraw', chain, 'FAILURE', `Lệnh rút ${request.id} ${amount} VNDB thất bại trước khi gửi: ${error.message}`, request.payoutWallet);
       return err('LEDGER', error.message, failed ? undefined : { id: [request.id] });
     }
-    // Không chắc đã gửi hay chưa: để `SENDING`, đối soát sẽ chuyển người xem. KHÔNG gửi lại.
     await audit(role, 'vault:withdraw', chain, 'FAILURE', `Lệnh rút ${request.id} chưa rõ đã gửi: ${errorMessage(error)}`, request.payoutWallet);
     return err('LEDGER', `Chưa rõ giao dịch rút đã lên chuỗi hay chưa: ${errorMessage(error)} Lệnh giữ ở trạng thái đang gửi để đối soát.`);
   }
 
-  // Lưu mã giao dịch TRƯỚC khi chờ biên nhận. Lỗi ở đây để lệnh ở `SENDING` không mã: đối soát
-  // chuyển `NEEDS_REVIEW` kèm sự kiện ứng viên.
   const sent = await vaultStore.transitionWithdrawRequest({ id: request.id, from: 'SENDING', to: 'SENT', txHash });
   if (!sent) throw new Error(`Lệnh rút ${request.id} không còn ở trạng thái đang gửi.`);
   const txn = await store.saveTxn({
@@ -455,10 +390,6 @@ async function sendWithdraw(
   return ok(toView(settled ?? sent));
 }
 
-/**
- * Chốt lệnh `SENT` theo biên nhận: thành công VÀ có `Withdrawn` khớp thì `COMPLETED`; revert thì
- * `FAILED`; thành công mà không có sự kiện khớp thì `NEEDS_REVIEW`. Chưa có biên nhận thì giữ nguyên.
- */
 async function settleSent(
   ledger: ILedgerPort,
   request: WithdrawRequestRecord,
@@ -502,11 +433,6 @@ async function settleSent(
   return review;
 }
 
-// =============================================================================
-//  ĐỐI SOÁT
-// =============================================================================
-
-/** Sự kiện ứng viên của lệnh mất mã: từ `claimedBlock`, đúng ví nhận, số tiền, ví ký máy chủ. */
 async function candidatesFor(ledger: ILedgerPort, request: WithdrawRequestRecord): Promise<VaultWithdrawal[]> {
   const operator = await signerAddressOrNull(request.chain);
   const events = await ledger.findVaultWithdrawals({
@@ -529,19 +455,6 @@ export interface ReconcileWithdrawView {
   requests: WithdrawRequestView[];
 }
 
-/**
- * Đối soát lệnh chưa kết thúc của chain (QĐ-E). Idempotent: mọi chuyển là câu có điều kiện trạng
- * thái, chỉ lần chuyển thành công mới ghi audit. Chạy khi vai vận hành bấm đối soát và khi Người bán
- * mở lại màn rút.
- *  - `SENT`: đọc biên nhận và chốt như lúc tạo;
- *  - `SENDING` quá thời gian chờ biên nhận (mất mã giao dịch): LUÔN `NEEDS_REVIEW`, kèm số sự kiện
- *    ứng viên. Không tự `COMPLETED` dù có đúng một ứng viên: sự kiện không mang mã lệnh nên không
- *    chứng minh được thuộc lệnh nào.
- *  - FIX-01 G6b: `PAYOUT_SENT` đọc kết cục bằng `txReceiptStatus` (KHÔNG chờ, để mở màn không bị
- *    giữ): `CONFIRMED` và ví trên vault đúng ví lệnh thì `PAYOUT_SET` (chờ Người bán bấm gửi rút, KHÔNG
- *    tự gửi rút); ví khác thì `PAYOUT_REVIEW`; `FAILED` thì `FAILED` và nhả khoá; `UNKNOWN` quá thời gian
- *    chờ biên nhận thì `PAYOUT_REVIEW`. `PAYOUT_SENDING` quá thời gian chờ (mất mã) thì `PAYOUT_REVIEW`.
- */
 export async function reconcileWithdrawRequests(input: unknown): Promise<Result<ReconcileWithdrawView>> {
   const parsed = chainOnlySchema.safeParse(input);
   if (!parsed.success) return err('VALIDATION', 'Chain không hợp lệ.');
@@ -592,7 +505,6 @@ export async function reconcileWithdrawRequests(input: unknown): Promise<Result<
   }
 }
 
-/** Một lệnh `PAYOUT_SENT` ở lần đối soát (G4, G6b). Không gửi giao dịch nào. */
 async function reconcilePayoutSent(
   ledger: ILedgerPort,
   request: WithdrawRequestRecord,
@@ -630,15 +542,6 @@ async function reconcilePayoutSent(
   if (moved) await auditPayout(role, chain, 'FAILURE', `Lệnh rút ${request.id} chuyển người xem: ${reason}`, request.payoutWallet);
 }
 
-// =============================================================================
-//  TIẾP TỤC, HUỶ LỆNH ĐÃ ĐẶT VÍ NHẬN (Người bán, FIX-01 G6, G6d)
-// =============================================================================
-
-/**
- * Người tạo lệnh gửi rút cho lệnh `PAYOUT_SET` (G6). Kiểm mã một lần, rồi đọc vault NGAY LÚC NÀY: ví
- * trên vault đúng ví lệnh, không tạm dừng, số tiền không vượt phần được rút. Đạt thì `SENDING` rồi gửi
- * rút như lúc tạo lệnh; không đạt thì `FAILED`, nhả khoá.
- */
 export async function continueWithdrawRequest(input: unknown): Promise<Result<WithdrawRequestView>> {
   const parsed = continueSchema.safeParse(input);
   if (!parsed.success) {
@@ -689,10 +592,6 @@ export async function continueWithdrawRequest(input: unknown): Promise<Result<Wi
   }
 }
 
-/**
- * Huỷ lệnh `PAYOUT_SET` (G6d): người tạo lệnh (`vault:withdraw`) hoặc Kiểm soát viên
- * (`vault:reconcile`). An toàn vì lệnh không còn giao dịch nào đang chờ. Vault giữ ví nhận mới.
- */
 export async function cancelWithdrawRequest(input: unknown): Promise<Result<WithdrawRequestView>> {
   const parsed = cancelSchema.safeParse(input);
   if (!parsed.success) return err('VALIDATION', 'Dữ liệu huỷ lệnh không hợp lệ.', parsed.error.flatten().fieldErrors);
@@ -717,17 +616,6 @@ export async function cancelWithdrawRequest(input: unknown): Promise<Result<With
   }
 }
 
-// =============================================================================
-//  XỬ LÝ NEEDS_REVIEW, PAYOUT_REVIEW (Kiểm soát viên, QĐ-F, FIX-01 QĐ-10)
-// =============================================================================
-
-/**
- * Kiểm soát viên chốt lệnh `NEEDS_REVIEW`. Không gửi giao dịch nào.
- *  - `COMPLETED` cần `txHash`: biên nhận thành công, có `Withdrawn` khớp ví nhận và số tiền, mã chưa
- *    gán cho lệnh khác. Đạt thì ghi mã, bổ sung `Txn` nếu chưa có, audit.
- *  - `FAILED` cần `reason`.
- * Idempotent: gọi lại với cùng kết cục trên lệnh đã chốt trả lệnh đó, không thêm `Txn` hay audit.
- */
 export async function resolveWithdrawRequest(input: unknown): Promise<Result<WithdrawRequestView>> {
   const parsed = resolveSchema.safeParse(input);
   if (!parsed.success) return err('VALIDATION', 'Dữ liệu xử lý không hợp lệ.', parsed.error.flatten().fieldErrors);
@@ -802,11 +690,6 @@ export async function resolveWithdrawRequest(input: unknown): Promise<Result<Wit
   }
 }
 
-/**
- * Chốt lệnh `PAYOUT_REVIEW` (QĐ-10): chỉ `FAILED` (lệnh chưa rút tiền nên không có gì để xác nhận
- * hoàn tất), và chỉ khi ví ký ngân hàng không còn giao dịch nào đang chờ: giao dịch đặt ví nhận còn
- * chờ có thể vẫn vào block sau khi lệnh đã nhả khoá.
- */
 async function resolvePayoutReview(
   request: WithdrawRequestRecord,
   outcome: 'COMPLETED' | 'FAILED',
@@ -828,11 +711,6 @@ async function resolvePayoutReview(
   return ok(toView(failed));
 }
 
-// =============================================================================
-//  ĐỌC
-// =============================================================================
-
-/** "Yêu cầu rút của tôi" (QĐ-I): lệnh của chính tài khoản đang thao tác trên chain. */
 export async function listMyWithdrawRequests(input: unknown): Promise<Result<WithdrawRequestView[]>> {
   const parsed = chainOnlySchema.safeParse(input);
   if (!parsed.success) return err('VALIDATION', 'Chain không hợp lệ.');
@@ -847,7 +725,6 @@ export async function listMyWithdrawRequests(input: unknown): Promise<Result<Wit
   }
 }
 
-/** "Lệnh rút cần xem xét" trên `/vault` (QĐ-F), kèm sự kiện ứng viên đọc trực tiếp từ chuỗi. */
 export async function listWithdrawReviews(input: unknown): Promise<Result<WithdrawReviewView[]>> {
   const parsed = chainOnlySchema.safeParse(input);
   if (!parsed.success) return err('VALIDATION', 'Chain không hợp lệ.');
@@ -860,7 +737,6 @@ export async function listWithdrawReviews(input: unknown): Promise<Result<Withdr
       await Promise.all(
         rows.map(async (row) => ({
           ...toView(row),
-          // Lệnh dừng ở bước đặt ví nhận chưa gửi rút nên không có sự kiện Withdrawn ứng viên.
           candidates: row.status === 'PAYOUT_REVIEW' ? [] : (await candidatesFor(ledger, row)).map(toCandidate),
         })),
       ),

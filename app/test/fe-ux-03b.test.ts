@@ -18,11 +18,6 @@ import {
 } from '@/lib/store/distribution.store.port';
 import { KEEPER_RUN_STATUSES } from '@/lib/store/keeper.store.port';
 
-/**
- * FE-UX-03b (design mục 3): sắc nhãn trạng thái (QĐ-4) và thẻ "Kỳ hoạt động" dựng bằng dữ liệu giả (QĐ-10).
- * Kỳ `OPENING`, `REAPPROVE`, `CONTINUE` khó tạo trên mock, nên kiểm nút theo tên và `disabled` ở đây.
- */
-
 describe('FE-UX-03b sắc nhãn trạng thái', () => {
   const cases: [string, readonly string[], (status: string) => string, Record<string, string>][] = [
     ['kỳ', DISTRIBUTION_PERIOD_STATUSES, periodStatusTone, {
@@ -47,7 +42,6 @@ describe('FE-UX-03b sắc nhãn trạng thái', () => {
 
 const TX = '0x' + 'ab'.repeat(32);
 
-/** `ActivePeriodView` giả: chỉ các trường thẻ đọc. */
 function fakeActive(opts: {
   nextAction: ActivePeriodView['nextAction'];
   status?: string;
@@ -81,7 +75,6 @@ function render(active: ActivePeriodView, canApprove: boolean, busy: boolean) {
   );
 }
 
-/** Thẻ `<button>` đầy đủ có chữ khớp `name` (bỏ thẻ con và chú thích), hoặc `null`. */
 function button(html: string, name: RegExp): string | null {
   for (const match of html.matchAll(/<button\b[^>]*>(.*?)<\/button>/g)) {
     if (name.test(match[1]!.replace(/<[^>]+>/g, '').trim())) return match[0];

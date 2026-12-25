@@ -17,28 +17,13 @@ import { chainSchema } from './schemas';
 import { tradingBlocked, type RecallPhaseKind } from './recall-phase';
 import { readRecallPhase } from './recall.service';
 
-/**
- * Nghiệp vụ KÊNH NGƯỜI BÁN (FE-21) — CHỈ ĐỌC.
- *
- * Người bán là bên vận hành ví thanh toán SPV: mọi lệnh mua và bán WPT đều khớp với ví đó, nên "dữ liệu
- * của mình" là sổ lệnh và số dư của ví SPV trên chuỗi đang chọn. Cổng là `seller:read`, chỉ vai
- * `SELLER` có — ba vai kia gọi thẳng server action cũng bị chặn ở đây, không chỉ ở layout.
- *
- * Mọi con số tính ở tầng này; màn hình chỉ hiển thị (FE-21 yêu cầu 16).
- *
- * LUẬT #1 chain qua `getLedger()` · LUẬT #3 quyền qua `authorize()`.
- */
-
 const overviewSchema = z.object({ chain: chainSchema });
 
-/** Múi giờ nghiệp vụ: "trong ngày" và lọc theo ngày tính theo giờ Việt Nam, không theo UTC. */
 const vnDate = (iso: string | Date) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(iso));
 
-// ponytail: lọc + phân trang trong bộ nhớ trên tối đa 500 lệnh mới nhất; cần thêm offset/lọc ở cổng lưu trữ khi sổ lệnh vượt mức đó
 const ORDER_SCAN_LIMIT = 500;
 
-/** SC-04 chưa nối cờ tất toán EVM; đừng để thiếu cờ đó che toàn bộ số liệu vault chỉ đọc. */
 const readSettlementModeForOverview = async (ledger: ReturnType<typeof getLedger>) => {
   try {
     return await ledger.isSettlementMode();
@@ -53,15 +38,10 @@ export interface SellerTokenRow extends SupplyMetrics {
   projectName: string;
   issuePriceVnd: string;
   tokenStatus: ProjectStatus;
-  /** `false` khi chuỗi đang ở chế độ tất toán: ngừng bán. */
   tradingOpen: boolean;
   terms: TokenTerms;
 }
 
-/**
- * Luật khoá đọc từ vault trên chuỗi. BE-13 QĐ-H gỡ nguồn cấu hình FE-21 (hạn mức và phí): chain
- * nào cũng có vault (mock có vault mô phỏng), chain không có vault thì không rút được.
- */
 export type SellerWithdrawPolicy = {
   source: 'on-chain';
   lockMode: 'UNSET' | 'FIXED' | 'PERCENT';
@@ -74,12 +54,7 @@ export type SellerWithdrawPolicy = {
 export interface SellerOverviewView {
   chain: ChainKey;
   recallPhase: RecallPhaseKind;
-  /** Ví thanh toán SPV theo chuỗi; `null` khi chưa phát hành lần nào. */
   spvWallet: string | null;
-  /**
-   * Lệnh khớp trong ngày (giờ Việt Nam), tách hai chiều từ BE-14. Lấy từ `orderDailyStats` — một
-   * chỗ đếm duy nhất cho Tổng quan Người bán và bảng điều khiển vận hành.
-   */
   today: {
     buyCount: number;
     buyWpt: string;
@@ -88,26 +63,18 @@ export interface SellerOverviewView {
   };
   tokens: SellerTokenRow[];
   wallet: {
-    /** Vault khi chain đã triển khai vault; nếu chưa thì là ví SPV đã Mint lần đầu. */
     paymentWallet: string | null;
-    /** VNDB trong ví thanh toán; `null` khi chưa có vault và chưa có ví SPV. */
     paymentVnd: string | null;
-    /** VNDB trong ví chia lợi nhuận. */
     profitPoolVnd: string;
-    /** `null` khi chain không có vault. */
     lockedVnd: string | null;
     withdrawableVnd: string | null;
     policy: SellerWithdrawPolicy | null;
-    /** Ví nhận tiền rút đã đặt trên vault; `null` khi chưa đặt hoặc không có vault. */
     payoutWallet: string | null;
-    /** Rút đang tạm dừng trên vault. */
     withdrawalsPaused: boolean;
-    /** Cảnh báo đối soát khi ProjectToken vẫn ghi một ví SPV khác vault. */
     warning: string | null;
   };
 }
 
-/** Tổng quan Người bán: lệnh khớp trong ngày, nguồn cung, tồn kho, số dư và hạn mức rút. */
 export async function getSellerOverview(input: unknown): Promise<Result<SellerOverviewView>> {
   const parsed = overviewSchema.safeParse(input);
   if (!parsed.success) {
@@ -124,7 +91,6 @@ export async function getSellerOverview(input: unknown): Promise<Result<SellerOv
         ledger.spvWallet(),
         ledger.vaultStatus(),
         getProjectStore().listProjects({ chain }),
-        // Giá áp dụng cho lệnh (FE-07, L-02), cùng nguồn với giá chốt lệnh.
         readEffectiveIssuePrice(chain),
         readTokenTerms(),
         readSettlementModeForOverview(ledger),
@@ -200,11 +166,9 @@ export async function getSellerOverview(input: unknown): Promise<Result<SellerOv
   }
 }
 
-/** Loại giao dịch: hai chiều lệnh (BE-14 thêm `SELL`) và lệnh rút của Người bán (BE-13). */
 export const SELLER_TXN_TYPES = ['BUY', 'SELL', 'WITHDRAW'] as const;
 export type SellerTxnType = (typeof SELLER_TXN_TYPES)[number];
 
-/** Tập trạng thái lọc được theo loại; không lọc loại thì nhận cả hai tập. */
 export const SELLER_TXN_STATUSES: Readonly<Record<SellerTxnType, readonly string[]>> = {
   BUY: ORDER_STATUSES,
   SELL: ORDER_STATUSES,
@@ -215,7 +179,6 @@ const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày dạng YYYY-MM-DD.
 
 const transactionsSchema = z.object({
   chain: chainSchema,
-  /** Tìm theo mã lệnh hoặc địa chỉ ví nhà đầu tư, không phân biệt hoa thường. */
   q: z.string().trim().max(100).optional(),
   type: z.enum(SELLER_TXN_TYPES).optional(),
   status: z.string().max(40).optional(),
@@ -225,7 +188,6 @@ const transactionsSchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
-/** Union phân biệt theo `type` (QĐ-I): lệnh mua bán mang trạng thái lệnh, lệnh rút mang trạng thái rút. */
 export type SellerTxnRow =
   | {
       type: 'BUY' | 'SELL';
@@ -279,11 +241,9 @@ const withdrawRow = (w: WithdrawRequestRecord): SellerTxnRow => ({
   updatedAt: w.updatedAt,
 });
 
-/** Mới nhất trước, rồi `id` giảm dần: hai bản ghi cùng thời điểm vẫn có thứ tự cố định để phân trang. */
 const newestFirst = (a: SellerTxnRow, b: SellerTxnRow) =>
   b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
 
-/** Danh sách giao dịch của Người bán: lệnh mua bán gộp với lệnh rút, có lọc và phân trang. Chỉ đọc. */
 export async function listSellerTransactions(input: unknown): Promise<Result<SellerTxnPage>> {
   const parsed = transactionsSchema.safeParse(input);
   if (!parsed.success) {

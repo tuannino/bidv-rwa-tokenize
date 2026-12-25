@@ -1,16 +1,3 @@
-/**
- * Định dạng hiển thị dùng chung — LOGIC THUẦN, chạy được cả ở máy chủ lẫn trình duyệt.
- *
- * FE-22 yêu cầu 19: số lượng có phân cách hàng nghìn, mốc thời gian hiện đủ ngày và giờ.
- */
-
-/**
- * Số nguyên dạng chuỗi (số token, `bigint` đã chuyển chuỗi) có phân cách hàng nghìn theo `vi-VN`.
- *
- * Nhận CHUỖI chứ không nhận `number`: số token vượt 2^53 thì `number` mất chính xác ngay, còn
- * `BigInt(...).toLocaleString` thì không. Chuỗi không phải số nguyên thì trả nguyên văn — hiện
- * sai còn tệ hơn hiện thô.
- */
 export function formatAmount(value: string | bigint | number | null | undefined): string {
   if (value === null || value === undefined || value === '') return '–';
   try {
@@ -20,21 +7,13 @@ export function formatAmount(value: string | bigint | number | null | undefined)
   }
 }
 
-/** Ngày lịch nghiệp vụ `YYYY-MM-DD` -> `dd/mm/yyyy`, không đổi múi giờ. */
 export function formatVnDate(value: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   return match ? `${match[3]}/${match[2]}/${match[1]}` : value;
 }
 
-/** Múi giờ hiển thị cố định: người dùng là cán bộ ngân hàng ở Việt Nam, máy chủ có thể chạy UTC. */
 const DISPLAY_TIME_ZONE = 'Asia/Ho_Chi_Minh';
 
-/**
- * Mốc thời gian ISO -> `dd/mm/yyyy hh:mm:ss`, giờ Việt Nam.
- *
- * Ghim múi giờ thay vì để mặc định của máy: trang dựng ở máy chủ (UTC) rồi hydrate ở trình duyệt
- * (giờ Việt Nam) sẽ ra hai chuỗi khác nhau cho cùng một mốc.
- */
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '–';
   const date = new Date(iso);
@@ -56,12 +35,6 @@ export function formatDateTime(iso: string | null | undefined): string {
   return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}:${parts.second}`;
 }
 
-/**
- * Giữ lại chữ số của chuỗi người dùng gõ (UIUX-01 A1): bỏ mọi ký tự không phải 0-9, kể cả dấu chấm
- * hàng nghìn mà ô số tự chèn, rồi bỏ số 0 đứng đầu (chỉ toàn 0 thì giữ một `'0'`). Chuỗi rỗng trả rỗng.
- *
- * Ô số lưu và gửi máy chủ chuỗi THÔ này; dấu chấm chỉ là cách hiển thị.
- */
 export function digitsOnly(text: string): string {
   const digits = text.replace(/\D/g, '');
   if (digits === '') return '';

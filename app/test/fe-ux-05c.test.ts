@@ -10,11 +10,6 @@ import { SellerWithdrawRow } from '@/components/seller/seller-withdraw-row';
 import { short } from '@/components/withdraw/format';
 import type { WithdrawRequestView } from '@/lib/bank/withdraw.service';
 
-/**
- * FE-UX-05c (design mục 3): số lời gọi action, effect của `/seller/withdraw` (QĐ-2), biểu thức khoá nguyên văn (QĐ-1),
- * `SellerWithdrawRow` dựng bằng `renderToStaticMarkup` với dữ liệu giả (QĐ-5, QĐ-6), nối callback của dòng `PAYOUT_SET`.
- */
-
 const read = (file: string) => readFileSync(join(__dirname, '..', 'src/components', file), 'utf8');
 const count = (source: string, needle: string) => source.split(needle).length - 1;
 const flat = (source: string) => source.replace(/\s+/g, ' ');
@@ -110,9 +105,7 @@ const row = (extra: Partial<WithdrawRequestView>, chain: ChainKey = 'mock') =>
   );
 const text = (html: string) => html.replace(/<[^>]+>/g, '');
 const buttons = (html: string) => [...html.matchAll(/<button[^>]*>.*?<\/button>/g)].map((match) => match[0]);
-/** Ô thứ `index` (0 là Mã) của dòng. */
 const cell = (html: string, index: number) => [...html.matchAll(/<td[^>]*>.*?<\/td>/g)][index][0];
-/** Thẻ mở của nhãn trạng thái (ô thứ 4). */
 const badge = (html: string) => cell(html, 4).match(/<span[^>]*data-slot="badge"[^>]*>/)![0];
 
 describe('FE-UX-05c nhóm 2: SellerWithdrawRow', () => {
@@ -167,7 +160,6 @@ describe('FE-UX-05c nhóm 2: SellerWithdrawRow', () => {
   });
 });
 
-/** Duyệt cây phần tử React (không dựng DOM), trả mọi phần tử thoả `match`. */
 function collect(node: ReactNode, match: (element: ReactElement<Record<string, unknown>>) => boolean): ReactElement<Record<string, unknown>>[] {
   if (Array.isArray(node)) return node.flatMap((child) => collect(child, match));
   if (!isValidElement<Record<string, unknown>>(node)) return [];

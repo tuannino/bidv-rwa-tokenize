@@ -11,8 +11,6 @@ import {
 import { pgQuery, type PgQuery } from './postgres.pool';
 import { mapPgConstraintError } from './store.errors';
 
-/** Mốc chạy tiến trình hẹn giờ trong Postgres (`USE_MOCK_DB=false`). */
-
 interface RunRow {
   id: string;
   jobName: string;
@@ -40,9 +38,6 @@ export function createPostgresKeeperStore(query: PgQuery = pgQuery): IKeeperStor
     kind: 'prisma',
 
     async startRun({ jobName, periodKey, triggerSource = 'KEEPER' }) {
-      // Chèn thẳng, KHÔNG đọc trước: ràng buộc `KeeperRun_jobName_periodKey_key` chính là
-      // cơ chế chiếm quyền chạy. `SELECT` rồi `INSERT` là hai bước, và hai instance cùng
-      // nhận một lịch sẽ cùng vượt qua bước đầu.
       const rows = await mapPgConstraintError(() =>
         query<RunRow>(
           `INSERT INTO "KeeperRun" ("id","jobName","periodKey","status","triggerSource")

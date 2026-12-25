@@ -1,17 +1,4 @@
 #![no_std]
-//! Profit Distributor (Pull + Snapshot) — chia lợi nhuận quy mô nhiều nhà đầu tư.
-//! ---------------------------------------------------------------------------
-//! Khác với bản "push" (hợp đồng chủ động trả cho từng holder, giới hạn bởi số
-//! holder mỗi giao dịch), bản này dùng mô hình PULL:
-//!   1. open_period(period_id): admin mở kỳ. Hợp đồng đọc doanh thu đã finalize từ
-//!      oracle, gọi wpt.snapshot() để CHỐT số dư mọi người tại thời điểm này, và
-//!      lưu tổng cung tại snapshot làm mẫu số. Không cần danh sách holder.
-//!   2. claim(period_id, investor): từng nhà đầu tư tự nhận phần của mình, tính
-//!      theo số dư ĐÃ CHỐT (balance_at) nên không thể gian lận bằng cách mua thêm
-//!      WPT sau khi mở kỳ. Mỗi người claim đúng một lần.
-//!
-//! Nhờ chốt số dư ở tầng token, mô hình này mở rộng tới số lượng nhà đầu tư lớn:
-//! chi phí mỗi giao dịch cố định, không phụ thuộc tổng số holder.
 
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, Address, Env, Symbol,
@@ -115,8 +102,6 @@ impl ProfitDistributorPull {
         Ok(())
     }
 
-    /// Mở kỳ chia: đọc doanh thu đã finalize từ oracle, chốt snapshot số dư.
-    /// admin phải là bên ký (đồng thời là admin của token để cho phép snapshot).
     pub fn open_period(env: Env, period_id: u32) -> Result<PeriodInfo, Error> {
         admin(&env).require_auth();
         bump(&env);
@@ -156,7 +141,6 @@ impl ProfitDistributorPull {
         Ok(info)
     }
 
-    /// Xem trước phần của một nhà đầu tư trong kỳ.
     pub fn preview_claim(env: Env, period_id: u32, investor: Address) -> i128 {
         let info: Option<PeriodInfo> = env.storage().persistent().get(&DKey::Period(period_id));
         let info = match info {
@@ -168,7 +152,6 @@ impl ProfitDistributorPull {
         mul_div(info.total_revenue, bal, info.total_supply).unwrap_or(0)
     }
 
-    /// Nhà đầu tư tự nhận phần lợi nhuận theo số dư đã chốt. Mỗi người một lần.
     pub fn claim(env: Env, period_id: u32, investor: Address) -> Result<i128, Error> {
         investor.require_auth();
         bump(&env);
@@ -192,7 +175,6 @@ impl ProfitDistributorPull {
         let bal = wpt.balance_at(&investor, &info.snapshot_id);
         let share = mul_div(info.total_revenue, bal, info.total_supply)?;
 
-        // Đánh dấu đã claim trước khi chuyển tiền (chống claim lại).
         env.storage().persistent().set(&ckey, &true);
         env.storage()
             .persistent()
@@ -243,7 +225,6 @@ mod test {
         env.mock_all_auths();
         let admin = Address::generate(&env);
 
-        // Token WPT và VND (dùng chung mã token).
         let wpt_id = env.register(WptToken, ());
         let wpt = WptTokenClient::new(&env, &wpt_id);
         wpt.initialize(&admin, &7u32, &String::from_str(&env, "WPT"), &String::from_str(&env, "WPT"));
@@ -251,12 +232,10 @@ mod test {
         let vnd = WptTokenClient::new(&env, &vnd_id);
         vnd.initialize(&admin, &7u32, &String::from_str(&env, "VND"), &String::from_str(&env, "VND"));
 
-        // Oracle.
         let orc_id = env.register(RevenueOracle, ());
         let orc = RevenueOracleClient::new(&env, &orc_id);
-        orc.initialize(&admin, &admin); // reporter = admin cho gọn khi test
+        orc.initialize(&admin, &admin);
 
-        // Distributor pull.
         let dist_id = env.register(ProfitDistributorPull, ());
         let dist = ProfitDistributorPullClient::new(&env, &dist_id);
         dist.initialize(&admin, &wpt_id, &vnd_id, &orc_id);
@@ -268,21 +247,16 @@ mod test {
             vnd.set_authorized(who, &true);
         }
 
-        // Phát hành WPT: a=700, b=300.
         wpt.mint(&a, &700);
         wpt.mint(&b, &300);
 
-        // Nạp VND vào kho distributor.
         vnd.mint(&dist_id, &1_000_000);
 
-        // Oracle: báo cáo và finalize doanh thu kỳ 1.
         orc.report(&1u32, &1_000_000);
         orc.finalize(&1u32);
 
-        // Mở kỳ: chốt snapshot.
         dist.open_period(&1u32);
 
-        // Sau khi mở kỳ, a bán bớt cho b — KHÔNG ảnh hưởng phần chia (dùng số dư đã chốt).
         wpt.transfer(&a, &b, &700);
         assert_eq!(wpt.balance(&a), 0);
 
@@ -295,7 +269,6 @@ mod test {
         assert_eq!(vnd.balance(&a), 700_000);
         assert_eq!(vnd.balance(&b), 300_000);
 
-        // Claim lần hai phải lỗi.
         assert!(dist.try_claim(&1u32, &a).is_err());
     }
 }

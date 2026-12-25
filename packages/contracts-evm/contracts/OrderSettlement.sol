@@ -28,17 +28,6 @@ interface ISpvPaymentVault {
     ) external;
 }
 
-/**
- * @title OrderSettlement
- * @notice Khớp lệnh WPT/VNDB nguyên tử với SpvPaymentVault theo một giá công khai.
- * @dev Biên tin cậy của bản thử:
- *  - OPERATOR_ROLE chọn lệnh, nhà đầu tư và số lượng. Permit chỉ giới hạn số token được chi,
- *    không xác nhận giá, chiều hay orderRef.
- *  - PRICE_ROLE có thể đổi giá bất kỳ lúc nào. Lệnh chốt theo giá cũ sẽ revert PriceMismatch,
- *    không bị trừ tài sản theo giá mới.
- *  - Một khoá máy chủ giữ các vai admin/operator/price/pauser trong PoC.
- *  - Hợp đồng không giữ tài sản: chân vào đi thẳng nhà đầu tư -> vault, chân ra do vault trả.
- */
 contract OrderSettlement is AccessControl, Pausable, ReentrancyGuard {
     using SafeERC20 for IERC20;
 

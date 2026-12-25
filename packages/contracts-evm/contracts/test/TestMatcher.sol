@@ -22,7 +22,6 @@ interface ISpvPaymentVaultMatcher {
     ) external;
 }
 
-/** @notice Mẫu kiểm thử hai chân nguyên tử; SC-03 sẽ thay bằng matcher thật. */
 contract TestMatcher {
     using SafeERC20 for IERC20;
 

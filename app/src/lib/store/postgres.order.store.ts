@@ -21,20 +21,12 @@ import {
 import { pgQuery, type PgQuery } from './postgres.pool';
 import { assertAmount, mapPgConstraintError } from './store.errors';
 
-/**
- * Lệnh mua và bán WPT trong Postgres (`USE_MOCK_DB=false`).
- *
- * Mọi GIÁ TRỊ đi vào câu lệnh dưới dạng tham số `$n`. Chỗ duy nhất được nội suy vào chuỗi
- * SQL là TÊN CỘT lấy từ hằng số trong mã nguồn này — không có tên cột nào đến từ input.
- */
-
 interface OrderRow {
   id: string;
   chain: string;
   investorWallet: string;
   clientRequestId: string;
   side: string;
-  /** `pg` trả `numeric` về dạng chuỗi — đúng thứ ta cần, không phải chuyển đổi gì. */
   wptAmount: string;
   vndAmount: string;
   status: string;
@@ -45,7 +37,6 @@ interface OrderRow {
   reconciledAt: Date | null;
   settlingAt: Date | null;
   completedAt: Date | null;
-  /** `pg` trả JSONB đã phân tích sẵn; khuôn vẫn phải kiểm lại (`decodeOrderPermit`). */
   permit: unknown;
   createdAt: Date;
   updatedAt: Date;
@@ -74,10 +65,6 @@ const toOrder = (row: OrderRow): OrderRecord => ({
   updatedAt: row.updatedAt.toISOString(),
 });
 
-/**
- * `query` nhận được từ ngoài để test bơm vào một hàm giả — nhờ vậy kiểm được việc quy lỗi
- * `23505` của driver về `UniqueConstraintError` mà không cần dựng Postgres thật.
- */
 export function createPostgresOrderStore(query: PgQuery = pgQuery): IOrderStore {
   return {
     kind: 'prisma',
@@ -85,8 +72,6 @@ export function createPostgresOrderStore(query: PgQuery = pgQuery): IOrderStore 
     async createOrder(order: NewOrder): Promise<OrderRecord> {
       const status = assertOrderStatus(order.status ?? 'PLACED');
       const clientRequestId = order.clientRequestId ?? randomUUID();
-      // Tạo thẳng ở một trạng thái có mốc (đường dựng dữ liệu thử) thì ghi mốc của trạng thái đó
-      // trong chính câu INSERT. Tên cột lấy từ hằng số `ORDER_STATUS_STAMPS`, không từ input.
       const stamp = ORDER_STATUS_STAMPS[status];
       const rows = await mapPgConstraintError(() =>
         query<OrderRow>(
@@ -130,12 +115,8 @@ export function createPostgresOrderStore(query: PgQuery = pgQuery): IOrderStore 
 
       const params: unknown[] = [transition.id, to];
       const sets = ['"status" = $2', '"updatedAt" = CURRENT_TIMESTAMP'];
-      // Mốc bước quyết toán ghi TRONG cùng câu UPDATE với trạng thái — không lệch được nhau.
-      // Tên cột lấy từ hằng số `ORDER_STATUS_STAMPS`, không từ input.
       const stamp = ORDER_STATUS_STAMPS[to];
       if (stamp) sets.push(`"${stamp}" = CURRENT_TIMESTAMP`);
-      // `undefined` = không chạm cột; `null` = xoá giá trị cũ. Phân biệt được nhờ dựng
-      // danh sách SET động, chứ `COALESCE($n, "col")` thì không xoá được.
       if (transition.txHash !== undefined) {
         params.push(transition.txHash);
         sets.push(`"txHash" = $${params.length}`);
@@ -147,9 +128,6 @@ export function createPostgresOrderStore(query: PgQuery = pgQuery): IOrderStore 
       params.push(from);
       const emptyTxCondition = transition.requireEmptyTxHash ? ' AND "txHash" IS NULL' : '';
 
-      // Điều kiện trạng thái nằm TRONG câu UPDATE: cơ sở dữ liệu làm trọng tài, nên hai
-      // tiến trình cùng chạy chỉ một bên đổi được. Đọc rồi ghi thành hai bước thì cả hai
-      // đều thấy "được phép" và cùng gửi giao dịch.
       const rows = await mapPgConstraintError(() =>
         query<OrderRow>(
           `UPDATE "PurchaseOrder" SET ${sets.join(', ')}
@@ -257,7 +235,6 @@ export function createPostgresOrderStore(query: PgQuery = pgQuery): IOrderStore 
           GROUP BY "side"`,
         ['COMPLETED' satisfies OrderStatus, chain ?? null, from, to],
       );
-      // Đủ hai chiều kể cả khi `GROUP BY` không trả dòng nào cho một chiều.
       return Object.fromEntries(
         ORDER_SIDES.map((side) => {
           const row = rows.find((r) => r.side === side);

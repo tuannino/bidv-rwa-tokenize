@@ -2,7 +2,6 @@ import { explorerTxUrl, type ChainKey } from '@bidv/shared';
 import { ExternalLink } from 'lucide-react';
 import { short } from './display';
 
-/** Liên kết mã giao dịch tới explorer (FE-UX-03b QĐ-10: dời nguyên văn từ `distribution-approval.tsx`). */
 export function TxLink({ chain, txHash }: { chain: ChainKey; txHash: string | null }) {
   if (!txHash) return <span className="text-xs text-muted-foreground">không có</span>;
   const url = explorerTxUrl(chain, txHash);

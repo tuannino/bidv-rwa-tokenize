@@ -1,14 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import sampleWallets from '../../packages/shared/src/sample-wallets.json';
 
-/**
- * FE-UX-05c: màn Tạo lệnh rút của Người bán (`/seller/withdraw`). Chỉ chạy trên project `mock` (không có trong
- * `testMatch` của project `hardhat`), vai Người bán; KHÔNG tạo lệnh, không đổi dữ liệu. Tệp chạy trước
- * `ops-transactions.spec.ts`, `vault-withdraw.spec.ts` nên không giả định số dư, ví nhận đang đặt hay có lệnh. Luồng tạo
- * lệnh, mã một lần, kết quả, dòng "Hoàn tất" do `vault-withdraw.spec.ts` phủ (mock và Hardhat).
- */
-
-/** Ví khác ví nhận đang đặt (trên mock ví đang đặt là `null`, hoặc NB001 sau `vault-withdraw`). */
 const OTHER_WALLET = sampleWallets.wallets.NDT001;
 
 async function actAsSeller(context: BrowserContext, baseURL: string) {
@@ -18,17 +10,12 @@ async function actAsSeller(context: BrowserContext, baseURL: string) {
   ]);
 }
 
-/** "Tải xong" như nhau ở mốc và nhánh mới: `networkidle`, rồi `main` hết chữ "Đang đọc số dư". */
 async function openWithdraw(page: Page) {
   await page.goto('/seller/withdraw');
   await page.waitForLoadState('networkidle');
   await expect.poll(async () => (await page.getByRole('main').innerText()).includes('Đang đọc số dư')).toBe(false);
 }
 
-/**
- * Số `role` trong `main` và số action khi mở màn đo trên `release/ui-v2` @ d035407 TRƯỚC khi sửa, bằng chính ca 1, ca 4
- * chạy trên máy chủ MỚI (spec chép vào bản mốc).
- */
 const ROLE_COUNTS = { status: 0, note: 0, alert: 0 };
 const OPEN_ACTIONS = 2;
 
@@ -138,7 +125,6 @@ test.describe('FE-UX-05c Tạo lệnh rút của Người bán', () => {
     }
   });
 
-  /** Số action khi mở màn (QĐ-2), cách đếm như `fix-04-noi-du-lieu-that.spec.ts`, thêm chờ 1 giây. */
   test('ca 4: số action khi mở /seller/withdraw bằng mốc', async ({ browser, baseURL }) => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await actAsSeller(ctx, baseURL!);

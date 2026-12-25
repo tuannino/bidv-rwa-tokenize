@@ -5,15 +5,6 @@ import { encodeAbiParameters, encodeEventTopics, TransactionNotFoundError, Trans
 import { getContractAddress, vndTokenAbi, type ChainKey } from '@bidv/shared';
 import type { ILedgerPort, PaymentTransferEvidence, PaymentTransferQuery } from '@/lib/ledger';
 
-/**
- * FIX-09 (requirements mục 4): nhận đúng lần chuyển VNDB của lệnh rút khi ví gói calldata (EIP-7702).
- *
- * Một chuỗi giả trong tệp (`chain`) phục vụ hai lớp: ledger giả của nhóm 3 (đọc thẳng `chain`, quét theo nhãn
- * bằng `inputCarriesTag`) và client viem giả của nhóm 4b (`createPublicClient` bị thay), để adapter EVM THẬT
- * (`createEvmLedger`) đọc giao dịch, biên nhận, log từ cùng dữ liệu. Không gọi mạng; dữ liệu giao dịch nguồn lấy
- * từ fixture đọc trên Sepolia.
- */
-
 interface ChainTx {
   hash: string;
   from: string;
@@ -27,7 +18,6 @@ const chain = { block: 100n, txs: new Map<string, ChainTx>(), balances: new Map<
 const lower = (value: string) => value.toLowerCase();
 const VND = getContractAddress('evm', 'VNDToken');
 
-/** Client viem giả: chỉ bốn lời đọc adapter dùng cho lệnh rút VNDB. */
 const fakeClient = {
   async getBlockNumber() {
     return chain.block;
@@ -71,7 +61,6 @@ vi.mock('viem', async (importOriginal) => ({
   createPublicClient: () => fakeClient,
 }));
 
-/** `adapter`: ba lời đọc lệnh rút lấy từ adapter EVM thật (nhóm 4b); `fake`: ledger giả (nhóm 3). */
 const reading: { mode: 'fake' | 'adapter' } = { mode: 'fake' };
 
 function chainLedger(): ILedgerPort {
@@ -141,18 +130,15 @@ const { beginPaymentSend, createPaymentWithdraw, getPaymentWithdrawPage, matches
   await import('@/lib/bank/payment-withdraw.service');
 const { bindWalletForTest } = await import('./helpers/wallet-binding');
 
-/** Giao dịch nguồn trên Sepolia (tasks bước 2): type 4, gói lồng, revert, không log. */
 const fixture = JSON.parse(readFileSync(join(__dirname, 'fixtures/fix-09-tx-0xbbc9.json'), 'utf8')) as {
   transaction: { hash: string; from: string; to: string; type: string; input: string };
   receipt: { status: string; logs: unknown[]; gasUsed: string };
 };
 const SOURCE_TAG = '618a1b300552bd77f7984a017b4933cc41d8d9c3fd23db23dff2154a63a99981';
-/** Ví gửi là ví của giao dịch nguồn, để ca giao dịch nguồn đi đúng luồng lệnh rút. */
 const INV = fixture.transaction.from;
 const RECEIVER = '0x2222222222222222222222222222222222222222';
 const STRANGER = '0x4444444444444444444444444444444444444444';
 
-/** Calldata gói lồng theo khuôn giao dịch nguồn, thay nhãn nguồn bằng nhãn của lệnh `id`. */
 const wrapped = (id: string) => fixture.transaction.input.replace(SOURCE_TAG, paymentTag(id).slice(2));
 
 let hashSeq = 0;
@@ -160,7 +146,6 @@ const nextHash = () => `0x${(0xf09000 + ++hashSeq).toString(16).padStart(64, '0'
 let seq = 0;
 const uuid = () => `00000000-0000-4000-8000-${(++seq).toString(16).padStart(12, '0')}`;
 
-/** Ví "phát" một giao dịch. Mặc định: ví gửi tới ví nhận 100 VNDB, thành công. */
 function broadcast(input: { input: string; hash?: string; from?: string; status?: ChainTx['status']; logs?: ChainTx['logs'] }): ChainTx {
   chain.block += 1n;
   const tx: ChainTx = {
@@ -326,7 +311,6 @@ describe('FIX-09 nhóm 3: đối soát với ledger giả quét theo inputCarrie
 
 describe('FIX-09 nhóm 4: mã nguồn', () => {
   const read = (file: string) => readFileSync(join(__dirname, '..', 'src/lib', file), 'utf8');
-  /** Thân hàm `name`: từ chỗ khai báo tới hàm kế tiếp cùng cấp. */
   const body = (source: string, name: string, next: RegExp) => {
     const start = source.search(new RegExp(`(function |async )${name}\\(`));
     expect(start, name).toBeGreaterThan(-1);

@@ -1,13 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * FE-UX-02b: 3 màn Vận hành có nhiều logic (`/draft`, `/config`, `/recall`). Chain mock, máy chủ
- * bản build.
- *
- * Chỉ đọc, không tạo dữ liệu (không lập yêu cầu, không mở đợt thu hồi): các spec chạy sau trên cùng
- * máy chủ không bị ảnh hưởng. Luồng có dữ liệu do `maker-checker.spec.ts`, `recall.spec.ts`,
- * `fe-07-price-config.spec.ts` phủ; bước thu hồi kiểm ở `test/fe-ux-02b.test.ts`.
- */
 type Role = 'TELLER' | 'CONTROLLER';
 
 async function actAs(context: BrowserContext, baseURL: string, role: Role) {
@@ -17,11 +9,6 @@ async function actAs(context: BrowserContext, baseURL: string, role: Role) {
   ]);
 }
 
-/**
- * Mở màn và chờ tải xong: nút Sáng Tối hiện (đã hydrate), trong `main` không còn chữ bắt đầu bằng
- * "Đang tải" (`/config` "Đang tải…", `/recall` "Đang tải tình trạng thu hồi...", bảng `/draft`) và
- * không còn `EmptyState` đang tải.
- */
 async function open(page: Page, path: string) {
   await page.goto(path);
   await expect(page.locator('button[title^="Chuyển sang"]')).toBeVisible();
@@ -31,10 +18,6 @@ async function open(page: Page, path: string) {
   await expect(main.getByRole('heading', { level: 1 })).toHaveCount(1);
 }
 
-/**
- * Số `role` trong `main` đo trên `release/ui-v2` @ 27a52ad TRƯỚC khi sửa, trong lượt e2e mock đầy đủ
- * cùng thứ tự tệp (spec này chép tạm vào nhánh mốc), vì các spec chạy trước để lại dữ liệu.
- */
 const ROLE_COUNTS: [string, Role, { status: number; note: number; alert: number }][] = [
   ['/draft', 'TELLER', { status: 0, note: 0, alert: 0 }],
   ['/config', 'TELLER', { status: 0, note: 0, alert: 0 }],

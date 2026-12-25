@@ -14,17 +14,6 @@ import {
 } from '@bidv/shared';
 import type { ILedgerPort, PaymentTransferEvidence, PaymentTransferQuery, TxResult } from '@/lib/ledger';
 
-/**
- * FE-23 ca 1 tới 14 (gồm 12b, 12c, 12d), requirements mục 7.
- *
- * Chain `mock` dùng ledger mock thật (máy chủ chuyển thay ví, QĐ-4). Chain `evm` dùng một chuỗi GIẢ
- * dựng trong tệp (bọc `getLedger` bằng `vi.mock`): test tự "phát" giao dịch với người gửi, dữ liệu gọi,
- * log `Transfer`, kết cục tuỳ ý, nên dựng được các ca mà ví thật mới gây ra (mất mã, tăng tốc, khai
- * sai mã). Ba phương thức đọc của chuỗi giả theo đúng luật của adapter EVM: biên nhận chỉ giải log của
- * hợp đồng VNDB; quét theo nhãn lọc người gửi, người nhận, số lượng, rồi đọc giao dịch và chỉ nhận khi
- * người gửi là ví gửi và `input` kết thúc bằng nhãn.
- */
-
 interface FakeTx {
   hash: string;
   from: string;
@@ -45,7 +34,6 @@ const evm = {
 };
 
 const hooks: {
-  /** Ném sau khi `mockTransferPayment` đã chuyển (ca 12d). */
   failAfterMockTransfer: boolean;
   mockTransferCalls: number;
 } = { failAfterMockTransfer: false, mockTransferCalls: 0 };
@@ -142,7 +130,6 @@ const {
 } = await import('@/lib/bank/payment-withdraw.service');
 const { bindWalletForTest } = await import('./helpers/wallet-binding');
 
-/** Ví gửi và ví nhận trên chuỗi giả `evm` (không phải ví mẫu công khai). */
 const INV = '0x1111111111111111111111111111111111111111';
 const RECEIVER = '0x2222222222222222222222222222222222222222';
 const OTHER = '0x3333333333333333333333333333333333333333';
@@ -169,7 +156,6 @@ function resetEvm() {
   evm.txs = new Map();
 }
 
-/** Ví "phát" một giao dịch lên chuỗi giả. Mặc định: đúng lần chuyển của lệnh, có nhãn, thành công. */
 function broadcast(input: {
   id?: string;
   hash?: string;
@@ -385,7 +371,6 @@ describe('FE-23 ca 6 tới 9: báo mã và bằng chứng', () => {
     it(`ca 8: biên nhận khớp ${label}: FAILED sau khi quét theo nhãn không thấy`, async () => {
       const view = await sending();
       const tx = broadcast(make(view.id));
-      // Mã do trình duyệt báo; người gửi khác thì A2 đã chặn, nên dựng thẳng SUBMITTED cho ca đó.
       if (label === 'sai người gửi giao dịch') {
         await getPaymentWithdrawStore().transition({ id: view.id, from: 'SENDING', to: 'SUBMITTED', submittedTxHash: tx.hash });
         await page();
@@ -412,7 +397,6 @@ describe('FE-23 ca 6 tới 9: báo mã và bằng chứng', () => {
 
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.now() + 31 * 60_000);
-    // Giao dịch đã báo bị thay bằng "tăng tốc": mã mới, cùng nhãn.
     const replacement = broadcast({ id: pendingView.id });
     await page();
     expect(await getPaymentWithdrawStore().findById(pendingView.id)).toMatchObject({
@@ -547,10 +531,6 @@ describe('FE-23 hàm thuần', () => {
   });
 });
 
-// =============================================================================
-//  CA 13: POSTGRES
-// =============================================================================
-
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 const DB_NAME = `bidv_fe23_${process.pid}`;
 
@@ -609,7 +589,6 @@ describe.skipIf(!TEST_DATABASE_URL)('FE-23 ca 13: Postgres', () => {
     const done = await submitPaymentWithdrawTx({ chain: 'evm', id: view.data.id, txHash: tx.hash });
     expect(done.ok && done.data.status).toBe('COMPLETED');
 
-    // Lệnh khác (ví khác) không chốt được cùng mã trên cùng chain.
     const store = getPaymentWithdrawStore();
     const other = await store.create({
       id: uuid(),
@@ -629,10 +608,6 @@ describe.skipIf(!TEST_DATABASE_URL)('FE-23 ca 13: Postgres', () => {
     );
   });
 });
-
-// =============================================================================
-//  CA 14: NÚT HARDHAT
-// =============================================================================
 
 const HARDHAT_RPC = process.env.TEST_HARDHAT_RPC;
 const ADMIN_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
@@ -661,7 +636,6 @@ describe.skipIf(!HARDHAT_RPC)('FE-23 ca 14: nút Hardhat', () => {
     resetServerEnvCache();
   });
 
-  /** Giả trình duyệt: nút Hardhat mở khoá sẵn ví mẫu, nên gửi bằng account `json-rpc`, không cần khoá riêng. */
   async function sendFromWallet(txRequest: { to: Hex; data: Hex }) {
     const wallet = createWalletClient({ chain: hardhat, transport: http(HARDHAT_RPC) });
     const reader = createPublicClient({ chain: hardhat, transport: http(HARDHAT_RPC) });

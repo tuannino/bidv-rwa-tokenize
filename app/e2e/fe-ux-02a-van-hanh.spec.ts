@@ -1,11 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * FE-UX-02a: thành phần màn dùng chung và 5 màn Vận hành. Chain mock, máy chủ bản build.
- *
- * Chỉ đọc, không tạo dữ liệu: các spec chạy sau trên cùng máy chủ không bị ảnh hưởng. Chi tiết lệnh
- * không có ca ở đây (design mục 4): `ops-transactions.spec.ts` và `permit-order.spec.ts` đã phủ.
- */
 type Role = 'TELLER' | 'CONTROLLER';
 
 async function actAs(context: BrowserContext, baseURL: string, role: Role) {
@@ -15,10 +9,6 @@ async function actAs(context: BrowserContext, baseURL: string, role: Role) {
   ]);
 }
 
-/**
- * Mở màn và chờ tải xong: nút theme hiện (đã hydrate), không còn chữ "Đang đọc" của `/`, không còn
- * `EmptyState` đang tải, và ở `/demo-payment` câu "Tối đa một lần" đã hiện (ngữ cảnh đã đọc xong).
- */
 async function open(page: Page, path: string) {
   await page.goto(path);
   await expect(page.locator('button[title^="Chuyển sang"]')).toBeVisible();
@@ -31,10 +21,6 @@ async function open(page: Page, path: string) {
 const tile = (page: Page, label: string) =>
   page.getByRole('main').locator('[data-kpi]').filter({ has: page.getByText(label, { exact: true }) });
 
-/**
- * Số `role` trong `main` đo trên `release/ui-v2` @ 2065289 TRƯỚC khi sửa (cùng cách chờ như trên).
- * `/` có một `status`: khung tooltip của biểu đồ recharts.
- */
 const ROLE_COUNTS: [string, Role, { status: number; note: number; alert: number }][] = [
   ['/', 'TELLER', { status: 1, note: 0, alert: 0 }],
   ['/demo-payment', 'TELLER', { status: 0, note: 1, alert: 0 }],
@@ -60,7 +46,6 @@ test.describe('FE-UX-02a màn Vận hành', () => {
       tile(page, label).evaluate((el) => getComputedStyle(el).backgroundImage);
     expect(await backgroundImage('Tổng cung token')).not.toBe('none');
     expect(await backgroundImage('Tổng cung token')).not.toBe(await backgroundImage('Dự án đang triển khai'));
-    // Lưới 12 cột ở 1440 px: ô Tổng cung nằm cột trái, cùng hàng đầu với ô Dự án và cao hơn hẳn (hai hàng).
     const hl = (await tile(page, 'Tổng cung token').boundingBox())!;
     const projects = (await tile(page, 'Dự án đang triển khai').boundingBox())!;
     expect(hl.x).toBeLessThan(projects.x);
@@ -93,9 +78,6 @@ test.describe('FE-UX-02a màn Vận hành', () => {
       const main = page.getByRole('main');
       const count = (name: string) => main.locator(`[role="${name}"]`).count();
       const found = { status: await count('status'), note: await count('note'), alert: await count('alert') };
-      // `role="status"` của tooltip recharts: mỗi biểu đồ đang vẽ có một. Ở mốc, `/` vẽ một biểu đồ
-      // (lợi tức chưa có kỳ hoàn tất); nếu spec chạy trước đã hoàn tất kỳ chia thì vẽ thêm biểu đồ cột.
-      // Phần ngoài biểu đồ phải bằng đúng mốc.
       const charts = await main.locator('.recharts-wrapper').count();
       const chartStatus = await main.locator('.recharts-wrapper [role="status"]').count();
       expect(chartStatus, path).toBe(charts);

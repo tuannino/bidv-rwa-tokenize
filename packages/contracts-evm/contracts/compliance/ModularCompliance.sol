@@ -5,7 +5,6 @@ import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
 import {IERC3643Compliance} from "../interfaces/IERC3643Compliance.sol";
 import {IERC3643Module} from "../interfaces/IERC3643Module.sol";
 
-/** @notice Minimal modular-compliance core compatible with the implemented T-REX selectors. */
 contract ModularCompliance is AccessControl, IERC3643Compliance {
     uint256 private constant MAX_MODULES = 25;
 

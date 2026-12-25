@@ -5,28 +5,15 @@ import type { ILedgerPort, TxReceiptStatus, VaultStatus } from '@/lib/ledger';
 import type { TxResult } from '@bidv/shared';
 import type { Role } from '@/lib/rbac';
 
-/**
- * FIX-01 ca 1 tới 24 và 20b (requirements mục 7), chain `mock`, bộ nhớ; ca 20 (phần Postgres), 23, 24
- * chạy thêm trên Postgres khi có `TEST_DATABASE_URL`.
- *
- * `getLedger` được bọc để: đếm lời gọi ghi (whitelist, đặt ví nhận, rút) và lời gọi đọc số dư theo ví;
- * giả lập biên nhận (`waitReceipt`), kết cục đọc ngay (`txReceiptStatus`), giao dịch đang chờ của ví
- * ký (`hasPendingSignerTx`), lỗi khi gửi đặt ví nhận, và ví nhận đọc lại từ vault. Mock xác nhận mọi
- * giao dịch ngay khi gửi, nên các kết cục "chưa có biên nhận" chỉ dựng được bằng cách này.
- */
 const hooks: {
   calls: Array<{ method: string; arg?: string }>;
   waitReceipt: ((txHash: string) => TxResult | null) | null;
   txReceiptStatus: ((txHash: string) => TxReceiptStatus) | null;
   pendingSignerTx: boolean;
-  /** Ném khi gửi đặt ví nhận: `reverted` hay lỗi chưa rõ. */
   payoutSendError: 'reverted' | 'unknown' | null;
-  /** Đặt ví nhận "chưa thực thi trên chuỗi": trả mã giả, không đổi trạng thái mock. */
   payoutNotExecuted: boolean;
-  /** Đổi ví nhận đọc từ vault ở lần đọc thứ `n` (đếm từ 1). */
   vaultStatus: ((status: VaultStatus, n: number) => VaultStatus) | null;
   vaultStatusCount: number;
-  /** Gửi rút xong thì ném lỗi chưa rõ (mất mã giao dịch). */
   withdrawLosesHash: boolean;
 } = {
   calls: [],
@@ -112,10 +99,8 @@ const { bindWalletForTest } = await import('./helpers/wallet-binding');
 const CHAIN = 'mock' as const;
 const INVESTOR_SAMPLE = SAMPLE_WALLETS.NDT001;
 const SELLER_SAMPLE = SAMPLE_WALLETS.NB001;
-/** Ví thật của nhà đầu tư (không phải ví mẫu), chưa gắn cho hồ sơ nào. */
 const FRESH = '0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc';
 const SECOND = '0x976EA74026E726554dB657fA54763abd0C3a0aa9';
-/** Ví nhận mới Người bán chọn khi rút. */
 const NEW_PAYOUT = '0x14dC79964da2C08b23698B3D3cc7Ca32193d9955';
 const PUBLIC_SAMPLE = PUBLIC_SAMPLE_WALLETS[0]!;
 const TAKEN = 'Ví đã được định danh cho hồ sơ khác.';
@@ -163,10 +148,6 @@ afterEach(() => {
   resetStoreCache();
 });
 
-// =============================================================================
-//  A. GẮN VÍ (ca 1 tới 7)
-// =============================================================================
-
 describe('FIX-01 ca 1 tới 6: bindProfileWallet', () => {
   beforeEach(() => actAs('TELLER', 'GDV001'));
 
@@ -190,7 +171,6 @@ describe('FIX-01 ca 1 tới 6: bindProfileWallet', () => {
     expect(callsOf('whitelist')).toEqual([]);
     expect(await getWalletBindingStore().list(CHAIN, 10)).toHaveLength(1);
     expect((await resolveWalletOwner(CHAIN, FRESH))?.actorId).toBe('NB001');
-    // Ví mẫu của hồ sơ khác trên chain thử nghiệm cũng là "thuộc hồ sơ khác".
     expect(await bindProfileWallet({ chain: CHAIN, actorId: 'NDT001', wallet: SELLER_SAMPLE })).toMatchObject({ ok: false, error: TAKEN });
   });
 
@@ -266,10 +246,6 @@ describe('FIX-01 ca 7: resolveWalletOwner', () => {
   });
 });
 
-// =============================================================================
-//  D. CHỐT CHẶN VÍ CỦA PHIÊN (ca 8 tới 10)
-// =============================================================================
-
 describe('FIX-01 ca 8: phép đọc dữ liệu tài khoản của Nhà đầu tư', () => {
   beforeEach(() => actAs('INVESTOR', 'NDT001'));
 
@@ -295,7 +271,6 @@ describe('FIX-01 ca 8: phép đọc dữ liệu tài khoản của Nhà đầu t
       await bindWalletForTest(CHAIN, FRESH, 'NDT001');
       for (const wallet of [FRESH, INVESTOR_SAMPLE]) {
         const allowed = await read(wallet);
-        // Chi tiết lệnh với mã không có: qua cổng ví rồi mới báo không tìm thấy.
         if (name === 'getOrderDetail') expect(allowed).toMatchObject({ ok: false, code: 'ORDER_STATE' });
         else expect(allowed.ok, allowed.ok ? '' : allowed.error).toBe(true);
       }
@@ -329,7 +304,6 @@ describe('FIX-01 ca 9: đặt lệnh với ví chưa gắn', () => {
     expect(await previewPurchase(input)).toMatchObject({ ok: false, code: 'WALLET_NOT_BOUND' });
     expect(await getOrderStore().countOrders({})).toBe(before);
     expect(hooks.calls).toEqual([]);
-    // placeOrder ghi sổ DENIED; hai hàm dùng assertCan không ghi.
     const denied = (await getStore().listAudit({ limit: 50 })).filter((row) => row.outcome === 'DENIED');
     expect(denied.map((row) => row.action)).toEqual(['order:place']);
   });
@@ -378,11 +352,6 @@ describe('FIX-01 ca 10: phép đọc phải có chain, dùng đúng chain đã k
   });
 });
 
-// =============================================================================
-//  G. RÚT TIỀN VỚI VÍ NHẬN DO NGƯỜI BÁN CHỌN (ca 11 tới 20b)
-// =============================================================================
-
-/** Vault mock FIXED khoá 400 trên 1.000 VNDB (được rút 600); ví nhận đang đặt là NB001. */
 async function preparedVault(options: { payout?: string | null } = {}) {
   actAs('CONTROLLER', 'KSV001');
   const ledger = getLedger(CHAIN);
@@ -408,7 +377,6 @@ const withdraw = (input: Partial<{ amount: string; otp: string; clientRequestId:
     ...input,
   });
 
-/** Ghi lại mọi trạng thái lệnh đi qua (trạng thái đầu và từng lần chuyển thành công). */
 function trackStatuses() {
   const store = getVaultStore();
   const seen: string[] = [];
@@ -427,10 +395,6 @@ function trackStatuses() {
   return seen;
 }
 
-/**
- * Hai yêu cầu đồng thời cùng mã: một lệnh đi hết; yêu cầu kia hoặc nhận lại chính lệnh đó (đến sau khi
- * lệnh đã có), hoặc `VAULT_BUSY` (đến khi khoá đang giữ). Không yêu cầu nào tạo lệnh thứ hai.
- */
 function expectOneWinner(results: Array<Awaited<ReturnType<typeof createWithdrawRequest>>>) {
   const summary = results.map((r) => (r.ok ? r.data.status : r.code)).join(' ');
   expect(results.filter((r) => r.ok && r.data.status === 'COMPLETED').length, summary).toBeGreaterThanOrEqual(1);
@@ -440,14 +404,12 @@ function expectOneWinner(results: Array<Awaited<ReturnType<typeof createWithdraw
 const lockHeld = async () => (await getVaultStore().findOperationLock(CHAIN)) !== null;
 const vaultPayout = async () => (await getLedger(CHAIN).vaultStatus())?.payoutWallet ?? null;
 
-/** Một lệnh dừng ở `PAYOUT_SET`: đặt ví nhận chưa có biên nhận lúc tạo, đối soát thấy CONFIRMED sau đó. */
 async function payoutSetRequest() {
   hooks.payoutNotExecuted = true;
   hooks.waitReceipt = (txHash) => (txHash.startsWith('0x0000000000') && BigInt(txHash) > 0xf10000n ? { txHash, status: 'PENDING' } : null);
   const created = await withdraw();
   expect(created.ok && created.data.status, created.ok ? '' : created.error).toBe('PAYOUT_SENT');
   if (!created.ok) throw new Error(created.error);
-  // Giao dịch đặt ví nhận vào block: mô phỏng bằng chính setter của mock, rồi kết cục CONFIRMED.
   hooks.payoutNotExecuted = false;
   await getLedger(CHAIN).setVaultPayoutWallet(NEW_PAYOUT);
   hooks.txReceiptStatus = () => 'CONFIRMED';
@@ -539,7 +501,6 @@ describe('FIX-01 ca 14, 15: lỗi khi đặt ví nhận', () => {
     const unknown = await withdraw();
     expect(unknown).toMatchObject({ ok: false, code: 'LEDGER' });
     expect(unknown.ok ? '' : unknown.error).toContain('Chưa rõ giao dịch đặt ví nhận');
-    // Đồng hồ giả lùi về trước lệnh đầu, nên tìm theo trạng thái thay vì theo thứ tự mới nhất.
     const [latest] = await getVaultStore().listWithdrawRequests({ chain: CHAIN, statuses: ['PAYOUT_SENDING'] });
     expect(latest?.status).toBe('PAYOUT_SENDING');
     expect(await lockHeld()).toBe(true);
@@ -580,7 +541,6 @@ describe('FIX-01 ca 16: biên nhận đặt ví nhận chưa có', () => {
     if (!created.ok) return;
     expect(await lockHeld()).toBe(true);
 
-    // Khoá quá hạn mà giao dịch cũ còn chờ: lệnh mới chọn đúng ví đang hiện trên chuỗi vẫn bị chặn.
     hooks.waitReceipt = null;
     const second = await withdraw({ payoutWallet: SELLER_SAMPLE });
     expect(second).toMatchObject({ ok: false, code: 'VAULT_BUSY' });
@@ -638,7 +598,6 @@ describe('FIX-01 ca 17: ví trên vault không khớp ví của lệnh', () => {
   });
 
   it('lần đọc cuối trước khi gửi rút ra ví khác: FAILED, không rút, khoá nhả', async () => {
-    // Cùng ví đang đặt: lần đọc 1 trong khoá, lần 2 là lần đọc cuối trước `withdrawFromVault`.
     hooks.vaultStatus = (status, n) => (n >= 2 ? { ...status, payoutWallet: FRESH } : status);
     const result = await withdraw({ payoutWallet: SELLER_SAMPLE });
     expect(result).toMatchObject({ ok: false, code: 'WITHDRAW_STATE', error: 'Ví nhận trên vault khác ví của lệnh; không gửi rút.' });
@@ -783,10 +742,6 @@ describe('FIX-01 ca 20b: Kiểm soát viên chốt lệnh PAYOUT_REVIEW', () => 
   });
 });
 
-// =============================================================================
-//  H. CẤU HÌNH VAULT, C. MENU (ca 21, 22)
-// =============================================================================
-
 describe('FIX-01 ca 21: Kiểm soát viên không còn đặt ví nhận', () => {
   it('saveVaultConfig bỏ qua payoutWallet; planVaultConfig không bao giờ trả bước đặt ví nhận', async () => {
     actAs('CONTROLLER', 'KSV001');
@@ -825,10 +780,6 @@ describe('FIX-01 ca 22: nhóm menu Nghiệp vụ ẩn', () => {
     expect(hidden('TELLER')?.items.map((item) => item.href)).toEqual(['/wallet-binding']);
   });
 });
-
-// =============================================================================
-//  POSTGRES (ca 20 phần Postgres, ca 23, ca 24)
-// =============================================================================
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 const DB_NAME = `bidv_fix01_${process.pid}`;
@@ -930,7 +881,6 @@ describe.skipIf(!TEST_DATABASE_URL)('FIX-01 Postgres: ca 23, 24, 20', () => {
     expect(await withdraw({ clientRequestId, payoutWallet: SELLER_SAMPLE })).toMatchObject({ ok: false, code: 'WITHDRAW_STATE' });
     expect(hooks.calls.filter((c) => c.method === 'setVaultPayoutWallet' || c.method === 'withdrawFromVault')).toEqual([]);
 
-    // Dọn lệnh dở rồi thử song song trên vault mới.
     if (first.ok) {
       hooks.txReceiptStatus = () => 'FAILED';
       await reconcileWithdrawRequests({ chain: CHAIN });

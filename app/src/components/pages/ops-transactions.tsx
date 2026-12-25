@@ -45,7 +45,6 @@ interface Feedback {
   message: string;
 }
 
-/** Màn tra cứu toàn hệ thống dùng chung cho Giao dịch viên và Kiểm soát viên (FE-06). */
 export function OpsTransactionsPage() {
   const { chain } = useSelectedChain();
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);

@@ -61,22 +61,12 @@ export interface VaultPeriodCloseView {
   timestamp: number;
 }
 
-/** Mục "Cấu hình khoá" trên `/vault` (BE-13 QĐ-C). */
 export interface VaultConfigFormView {
-  /** Chỉ Kiểm soát viên lưu được; vai khác chỉ xem. */
   canConfigure: boolean;
-  /** Chế độ chọn sẵn (UIUX-01 C1): chế độ hiện hành, vault `UNSET` thì PERCENT. */
   mode: 'PERCENT' | 'FIXED';
-  /** Phần trăm điền sẵn: tỷ lệ chờ, rồi tỷ lệ trên chuỗi; vault `UNSET` thì lấy `vault.default_percent_bps`. */
   percent: string;
-  /** Số khoá cố định điền sẵn: số trên chuỗi khi lớn hơn 0, còn lại để trống. */
   fixedLock: string;
-  /**
-   * Tỷ lệ % mới có hiệu lực khi nào (UIUX-01 C4, QĐ-1). Hiện hợp đồng chỉ ghi tỷ lệ chờ sau kỳ đầu,
-   * nên `NEXT_PERIOD` khi `lastPeriodRef > 0`. SC-11 sửa hợp đồng thì chỉ đổi chỗ tính này.
-   */
   percentApplies: 'NOW' | 'NEXT_PERIOD';
-  /** Thao tác đang giữ khoá vận hành của chain, `null` khi rảnh. */
   busy: { kind: 'CONFIG' | 'WITHDRAW' | 'RECALL'; acquiredAt: string } | null;
 }
 
@@ -84,19 +74,13 @@ export interface VaultOverviewView {
   chain: ChainKey;
   status: VaultStatusView | null;
   history: VaultPeriodCloseView[];
-  /** Lỗi lịch sử không được che trạng thái hiện tại, nhất là khi address book cũ thiếu deployBlock. */
   historyError: string | null;
-  /** Mốc cấu hình hiện hành có hiệu lực (UIUX-01 D4); `null` khi có `configEffectiveError`. */
   configEffective: { at: number | null; unknown: boolean } | null;
-  /** Lỗi đọc sự kiện cấu hình; không che trạng thái hay lịch sử chốt kỳ. */
   configEffectiveError: string | null;
-  /** `null` khi chain không có vault. */
   config: VaultConfigFormView | null;
-  /** Kiểm soát viên chốt được lệnh rút `NEEDS_REVIEW` (`vault:reconcile`, QĐ-F). */
   canResolveWithdrawals: boolean;
 }
 
-/** Trạng thái công khai của vault. Chỉ đọc, nhưng vẫn kiểm quyền ở tầng máy chủ. */
 export async function getVaultOverview(input: unknown): Promise<Result<VaultOverviewView>> {
   const parsed = chainSchema.safeParse(
     typeof input === 'object' && input !== null ? (input as { chain?: unknown }).chain : undefined,
@@ -122,7 +106,6 @@ export async function getVaultOverview(input: unknown): Promise<Result<VaultOver
       });
     }
 
-    // Hai phép đọc lịch sử chạy song song, mỗi phép tự bắt lỗi: lỗi bên này không làm mất bên kia.
     const [closes, configEvents, defaultBps, busy] = await Promise.all([
       settle(ledger.vaultPeriodCloses(10)),
       settle(ledger.vaultConfigEvents()),
@@ -169,7 +152,6 @@ export async function getVaultOverview(input: unknown): Promise<Result<VaultOver
   }
 }
 
-/** Đợi một phép đọc chuỗi và giữ lỗi dưới dạng câu cho người dùng, không ném ra ngoài. */
 async function settle<T>(read: Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
   try {
     return { ok: true, value: await read };
@@ -199,17 +181,8 @@ function toStatusView(status: VaultStatus): VaultStatusView {
   };
 }
 
-// =============================================================================
-//  CẤU HÌNH KHOÁ (BE-13 QĐ-C, QĐ-D)
-// =============================================================================
-
-/**
- * FIX-01 H1: không còn `payoutWallet`. Đầu vào còn trường đó thì zod bỏ qua (không lỗi) và không
- * dùng: ví nhận do Người bán chọn khi tạo lệnh rút.
- */
 const saveVaultConfigSchema = z.object({
   chain: chainSchema,
-  /** UIUX-01 C3: cấu hình theo MỘT chế độ; chỉ ô của chế độ này được có giá trị. */
   mode: z.enum(['PERCENT', 'FIXED']),
   percent: z.string().max(20).optional().default(''),
   fixedLock: z.string().max(80).optional().default(''),
@@ -225,21 +198,15 @@ export interface VaultConfigStepView {
 }
 
 export interface SaveVaultConfigView {
-  /** `NO_CHANGE`: chuỗi đã đúng cấu hình, không gửi giao dịch nào. */
   outcome: 'SAVED' | 'NO_CHANGE';
   steps: VaultConfigStepView[];
   status: VaultStatusView;
 }
 
-/**
- * Khoá vận hành `CONFIG` treo quá thời gian chờ biên nhận thì lần lưu kế tiếp được tiếp quản: cấu
- * hình gửi lại an toàn vì chỉ gửi phần còn khác trạng thái chuỗi (QĐ-D).
- */
 export function vaultConfigLockTakeOverBefore(chain: ChainKey, now: Date = new Date()): Date {
   return new Date(now.getTime() - receiptTimeoutFor(chain));
 }
 
-/** Gửi một bước cấu hình theo đúng setter của cổng. */
 function sendConfigStep(ledger: ILedgerPort, step: VaultConfigStep): Promise<TxResult> {
   switch (step.kind) {
     case 'setFixedLock':
@@ -251,15 +218,6 @@ function sendConfigStep(ledger: ILedgerPort, step: VaultConfigStep): Promise<TxR
   }
 }
 
-/**
- * Kiểm soát viên lưu cấu hình khoá vault (BE-13 QĐ-C).
- *
- * Thứ tự: kiểm quyền, kiểm dạng (một chế độ, UIUX-01 C3), lấy khoá vận hành `CONFIG`, đọc trạng
- * thái chuỗi, lập danh sách giao dịch theo bảng chuyển tiếp rồi gửi
- * TỪNG giao dịch: lưu `Txn` trước khi chờ biên nhận, chờ xong mới gửi bước sau, ghi audit giá trị cũ
- * và mới. Lỗi giữa chừng thì dừng và trả bước đã xong, bước lỗi; lần lưu sau đọc lại chuỗi nên chỉ
- * gửi phần còn thiếu.
- */
 export async function saveVaultConfig(input: unknown): Promise<Result<SaveVaultConfigView>> {
   const parsed = saveVaultConfigSchema.safeParse(input);
   if (!parsed.success) return err('VALIDATION', 'Dữ liệu không hợp lệ.', parsed.error.flatten().fieldErrors);
@@ -275,7 +233,6 @@ export async function saveVaultConfig(input: unknown): Promise<Result<SaveVaultC
   const audit = (outcome: 'SUCCESS' | 'FAILURE', detail: string, target: string | null = null) =>
     store.appendAudit({ actorRole: role, action: 'vault:configure', target, outcome, detail, chain });
 
-  // Kiểm dạng TRƯỚC khi lấy khoá hay chạm chuỗi.
   const fieldErrors: Record<string, string[]> = {};
   const { mode } = parsed.data;
   const hasPercent = parsed.data.percent.trim() !== '';
@@ -283,7 +240,6 @@ export async function saveVaultConfig(input: unknown): Promise<Result<SaveVaultC
   let percentBps: bigint | null = null;
   let fixedLock: bigint | null = null;
   if (hasPercent && hasFixedLock) {
-    // Gắn vào ô KHÔNG thuộc chế độ đã chọn: đó là ô người dùng cần xoá.
     fieldErrors[mode === 'PERCENT' ? 'fixedLock' : 'percent'] = [ONE_MODE_ONLY];
   } else if (mode === 'PERCENT') {
     percentBps = percentToBps(parsed.data.percent);
@@ -327,8 +283,6 @@ export async function saveVaultConfig(input: unknown): Promise<Result<SaveVaultC
     return err('VAULT_BUSY', busy);
   }
 
-  // Biên nhận chưa về (hết thời gian chờ) thì GIỮ khoá: giao dịch có thể vẫn vào block, lần lưu sau
-  // tiếp quản khi khoá quá hạn. Mọi kết cục khác nhả khoá.
   let keepLock = false;
   try {
     const ledger = getLedger(chain);
@@ -391,17 +345,12 @@ export async function saveVaultConfig(input: unknown): Promise<Result<SaveVaultC
   }
 }
 
-// =============================================================================
-//  LỊCH SỬ CẤU HÌNH (BE-13 QĐ-C1)
-// =============================================================================
-
 const historySchema = z.object({
   chain: chainSchema,
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
-/** Giá trị trước sự kiện đầu tiên của mỗi tham số: vault vừa triển khai. */
 const INITIAL_CONFIG_VALUE: Readonly<Record<VaultConfigParam, string | null>> = {
   LOCK_MODE: 'UNSET',
   PERCENT_RATE: '0',
@@ -412,16 +361,11 @@ const INITIAL_CONFIG_VALUE: Readonly<Record<VaultConfigParam, string | null>> = 
 
 export interface VaultConfigHistoryRow {
   param: VaultConfigParam;
-  /** `null` khi tham số chưa từng có giá trị (ví nhận chưa đặt, chưa có tỷ lệ chờ). */
   oldValue: string | null;
   newValue: string;
   txHash: string;
   blockNumber: string;
   timestamp: number;
-  /**
-   * Người thao tác, tra theo mã giao dịch trong `Txn`: giao dịch app gửi mang vai và ví ký; không
-   * thấy thì `OUTSIDE_APP` ("ngoài app", ví dụ chạy `vault-admin.js`).
-   */
   actor: { source: 'APP'; role: Role; signer: string | null } | { source: 'OUTSIDE_APP' };
 }
 
@@ -432,11 +376,6 @@ export interface VaultConfigHistoryPage {
   pageSize: number;
 }
 
-/**
- * Mọi lần thay đổi cấu hình vault, mới nhất trước (QĐ-C1). Nguồn sự thật là sự kiện trên chuỗi nên
- * thay đổi bằng script cũng hiện ra; giá trị cũ suy từ sự kiện trước đó cùng tham số. Hai vai vận
- * hành xem bằng `vault:read`.
- */
 export async function getVaultConfigHistory(input: unknown): Promise<Result<VaultConfigHistoryPage>> {
   const parsed = historySchema.safeParse(input);
   if (!parsed.success) return err('VALIDATION', 'Dữ liệu không hợp lệ.', parsed.error.flatten().fieldErrors);

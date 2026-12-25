@@ -13,7 +13,6 @@ async function profitFixture() {
   return f;
 }
 
-// Đọc deadline đã lưu nếu có; baseline chưa có trường này dùng luật cũ để tái hiện đúng lỗi.
 async function deadline(distributor, id) {
   const d = await distributor.distributions(id);
   return d.claimDeadline ?? d.createdAt + await distributor.claimWindow();
@@ -24,7 +23,6 @@ describe("SC-10 - ProfitDistributor", function () {
     const { distributor, payout, admin, investorA } = await loadFixture(profitFixture);
     await distributor.createDistribution(100n, "A");
     await time.increase(181 * 24 * 60 * 60);
-    // SC-06 QĐ-C: đóng kỳ thay quét; 100 của kỳ A ở lại hợp đồng, thành phần chưa phân bổ.
     await distributor.closeDistribution(0);
     await distributor.createDistribution(100n, "B");
     const claim = distributor.connect(investorA).claim(0);
@@ -32,7 +30,7 @@ describe("SC-10 - ProfitDistributor", function () {
       await claim;
       const a = await distributor.distributions(0);
       console.log(`REPRO: A claimed/amount=${a.claimed}/${a.amount}; B fund=${await payout.balanceOf(await distributor.getAddress())}`);
-    } catch { /* Ca đã vá: kiểm đúng custom error bên dưới. */ }
+    } catch {  }
     await expect(claim).to.be.revertedWithCustomError(distributor, "DistributionClosed").withArgs(0);
     expect(await payout.balanceOf(await distributor.getAddress())).to.equal(200n);
     expect(await distributor.totalReserved()).to.equal(100n);
@@ -53,7 +51,6 @@ describe("SC-10 - ProfitDistributor", function () {
     expect(await payout.balanceOf(investorA.address)).to.equal(0n);
     expect(await payout.balanceOf(investorB.address)).to.equal(0n);
     expect(await distributor.hasClaimed(0, investorA.address)).to.equal(false);
-    // SC-06 QĐ-C: số dư không đổi (kỳ A không chuyển đi đâu), dự trữ chỉ còn kỳ B.
     expect(await payout.balanceOf(await distributor.getAddress())).to.equal(200n);
     expect(await distributor.totalReserved()).to.equal(100n);
   });
@@ -77,7 +74,6 @@ describe("SC-10 - ProfitDistributor", function () {
     await distributor.createDistribution(100n, "A");
     await expect(distributor.closeDistribution(0)).to.be.revertedWith("chua het han nhan");
     await time.setNextBlockTimestamp(await deadline(distributor, 0));
-    // SC-06 QĐ-C: đóng kỳ không chuyển tiền; số dư giữ nguyên, dự trữ giảm, phần chưa phân bổ tăng.
     await expect(distributor.closeDistribution(0))
       .to.emit(distributor, "DistributionClosed").withArgs(0, 100n);
     expect(await payout.balanceOf(fund)).to.equal(100n);

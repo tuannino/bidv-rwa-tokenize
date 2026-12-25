@@ -17,12 +17,6 @@ import { LANDING_ROLES } from './landing-data';
 import { TurbineScene } from './turbine-scene';
 import styles from './landing.module.css';
 
-/**
- * FE-UX-07a: trang giới thiệu công khai (bản chốt `docs/prototypes/20261101_ui_ux_ban_chot/index.html`),
- * dựng ở server. Số liệu đọc lúc dựng từ hằng (`mock-data`, `issue-terms`), không gọi máy chủ khi mở
- * (QĐ-3); số chưa có nguồn thật kèm `UnverifiedNote` (QĐ-12).
- */
-
 const FRAME = 'mx-auto w-[min(1200px,calc(100%-48px))]';
 const SECTION = 'scroll-mt-24 py-16 min-[760px]:py-24';
 
@@ -30,7 +24,6 @@ export const integer = (value: number) => value.toLocaleString('vi-VN');
 export const oneDecimal = (value: number) =>
   value.toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-/** Nút lớn trên nền tối: trắng chữ xanh đậm, hoặc kính mờ chữ trắng (bản chốt `.btn.white`, `.btn.glass`). */
 const BIG_BUTTON = 'inline-flex h-12 items-center gap-2 rounded-full px-6 text-[15px] font-medium transition-transform hover:-translate-y-px [&_svg]:size-4';
 const WHITE_BUTTON = cn(BIG_BUTTON, 'bg-(--tile-hl-ink) text-(--lp-deep) shadow-lg');
 const GLASS_BUTTON = cn(BIG_BUTTON, 'bg-(--tile-hl-chip) text-(--tile-hl-ink) ring-1 ring-(--tile-hl-chip)');
@@ -52,14 +45,12 @@ const TRUST = [
 
 type PhotoFile = { src: string; width: number; height: number };
 
-/** FE-UX-07c QĐ-1: ảnh thật của ba dự án, ghép theo `id` của `MOCK_PROJECTS` (kích thước đúng tệp). */
 const PROJECT_PHOTOS: Record<string, PhotoFile> = {
   'WIND-AVN-01': { src: '/landing/photos/dien-gio-an-vien.webp', width: 800, height: 450 },
   'WIND-PQY-02': { src: '/landing/photos/dien-gio-phu-quy.webp', width: 777, height: 539 },
   'WIND-NTH-03': { src: '/landing/photos/dien-gio-ninh-thuan.webp', width: 554, height: 554 },
 };
 
-/** FE-UX-07c QĐ-2: ảnh thật của bốn vai, ghép theo `channel`. */
 const ROLE_PHOTOS: Record<Channel, PhotoFile> = {
   investor: { src: '/landing/photos/nha-dau-tu.webp', width: 640, height: 400 },
   seller: { src: '/landing/photos/chu-du-an.webp', width: 547, height: 365 },
@@ -67,15 +58,13 @@ const ROLE_PHOTOS: Record<Channel, PhotoFile> = {
   controller: { src: '/landing/photos/kiem-soat-vien.webp', width: 640, height: 480 },
 };
 
-/** FE-UX-07c QĐ-3: ảnh minh hoạ (tên đã có ở `h3`), nằm dưới màn đầu nên tải chậm. */
 function Photo({ photo, className }: { photo: PhotoFile; className?: string }) {
-  // eslint-disable-next-line @next/next/no-img-element -- như Img3d: tệp tĩnh đã nén sẵn, next/image thêm JS mà không lợi gì
+  // eslint-disable-next-line @next/next/no-img-element
   return <img src={photo.src} width={photo.width} height={photo.height} alt="" loading="lazy" decoding="async" className={className} />;
 }
 
-/** Ảnh 3D tạm (QĐ-14): tệp tĩnh nhỏ, không cần tối ưu ảnh của Next. */
 function Img3d({ name, size, className }: { name: string; size: number; className?: string }) {
-  // eslint-disable-next-line @next/next/no-img-element -- ảnh tĩnh vài KB, next/image không lợi gì mà thêm JS và yêu cầu
+  // eslint-disable-next-line @next/next/no-img-element
   return <img src={`/landing/3d/${name}.webp`} width={size} height={size} alt="" loading="lazy" decoding="async" className={className} />;
 }
 
@@ -90,9 +79,7 @@ function SectionHead({ title, sub }: { title: string; sub?: string }) {
 
 export function LandingPage() {
   const totalTurbines = MOCK_PROJECTS.reduce((sum, project) => sum + project.turbines, 0);
-  // Ô số liệu gọn hơn mặc định (bản chốt `.stats .kpi`): đệm 16 px, giá trị 23 px không xuống dòng.
   const kpiValue = cn('p-4 [&>p]:text-[23px] [&>p]:whitespace-nowrap', styles.kpiIn);
-  // FE-UX-08 QĐ-2: thứ tự ô cho kiểu vào CSS (trễ theo `--i`); ô dưới mép lúc hydrate hiện khi cuộn tới.
   const kpiIn = (index: number) => ({ 'data-reveal': 'gust', style: { '--i': index } as React.CSSProperties });
 
   return (
@@ -116,7 +103,6 @@ export function LandingPage() {
       />
 
       <main id="top" className={styles.root}>
-        {/* 2. Màn đầu */}
         <section className="tile-hl relative isolate grid min-h-svh place-items-center overflow-hidden pt-[100px] pb-[110px] text-center min-[760px]:pt-[120px]">
           <div aria-hidden="true" className={cn(styles.sky, 'pointer-events-none absolute inset-0')}>
             <TurbineScene turbines={9} className="h-[46%] opacity-55" />
@@ -147,7 +133,6 @@ export function LandingPage() {
           <span aria-hidden="true" data-scroll-hint className={styles.hint} />
         </section>
 
-        {/* 3. Sáu ô số liệu */}
         <div className={cn(FRAME, 'relative z-[2] -mt-9 grid grid-cols-2 gap-3.5 min-[760px]:-mt-14 min-[760px]:grid-cols-3 min-[1100px]:grid-cols-6')}>
           <Kpi
             tone="hl"
@@ -207,7 +192,6 @@ export function LandingPage() {
           />
         </div>
 
-        {/* 4. Năm chặng */}
         <section id="cach-hoat-dong" className={SECTION}>
           <div className={FRAME}>
             <SectionHead
@@ -242,7 +226,6 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* 5. Ba dự án */}
         <section id="du-an" className={cn(SECTION, 'pt-0 min-[760px]:pt-0')}>
           <div className={FRAME}>
             <SectionHead title="Ba dự án điện gió" sub="Đầu tư dài hạn, lợi nhuận bền vững - Đối tác của BIDV" />
@@ -253,7 +236,6 @@ export function LandingPage() {
                   <article key={project.id} data-reveal="lift" className="lift relative overflow-hidden rounded-[28px] bg-card ring-1 ring-border">
                     <div className="tile-hl relative h-[190px] overflow-hidden">
                       {photo && (
-                        // Lớp bọc rộng hơn khối 24 px mỗi bên: trôi ngang ±18 px khi cuộn không lộ mép.
                         <div className={cn(styles.pic, 'absolute inset-y-0 -inset-x-6')}>
                           <Photo photo={photo} className="size-full object-cover" />
                         </div>
@@ -292,7 +274,6 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* 6. Bốn vai */}
         <section id="vai-tro" className={cn(SECTION, 'pt-0 min-[760px]:pt-0')}>
           <div className={FRAME}>
             <SectionHead
@@ -330,7 +311,6 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* 7. Minh bạch */}
         <section id="minh-bach" className={cn(SECTION, 'pt-0 min-[760px]:pt-0')}>
           <div className={FRAME}>
             <SectionHead title="Minh bạch và kiểm soát như ngân hàng" />
@@ -348,7 +328,6 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* 8. Khối kết */}
         <section className={cn(SECTION, 'pt-0 min-[760px]:pt-0')}>
           <div className={FRAME}>
             <div data-reveal="lift" className="tile-hl relative isolate overflow-hidden rounded-[28px] px-[22px] py-12 text-center min-[760px]:rounded-[36px] min-[760px]:px-12 min-[760px]:py-16">
@@ -389,8 +368,6 @@ export function LandingPage() {
             <span>Token hoá quyền hưởng lợi tức dự án điện gió, bản thử nghiệm (PoC).</span>
           </div>
         </div>
-        {/* FE-UX-07c QĐ-5: dải BIDV tràn ngang. Bông mai dùng lại `<symbol>` của logo thanh trên (không khai báo lần hai);
-            chữ BIDV trắng bằng bộ chọn con, vì `svg` tự đặt `--bidv-word` nội tuyến nên biến ở cha không có tác dụng. */}
         <div className="mt-10 bg-(--lp-deep) text-(--tile-hl-ink)">
           <div className={cn(FRAME, 'flex flex-wrap items-center gap-3 py-[18px] min-[760px]:flex-nowrap min-[760px]:gap-6')}>
             <BidvLogo variant="compact" className="[&>span]:hidden [&>svg]:h-7 [&>svg]:text-(--tile-hl-ink)" />

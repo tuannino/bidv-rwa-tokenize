@@ -1,10 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * FIX-08: thanh bên sáng đúng một mục (mục khớp đường dẫn dài nhất); chữ khung bỏ ký tự cấm. Chỉ chạy trên
- * project `mock`; không đổi dữ liệu. Mục sáng đếm bằng `aside nav a[aria-current="page"]`.
- */
-
 type Role = 'INVESTOR' | 'SELLER' | 'TELLER';
 
 async function actAs(context: BrowserContext, baseURL: string, role: Role) {
@@ -21,7 +16,6 @@ async function open(page: Page, path: string) {
 
 const lit = (page: Page) => page.locator('aside nav a[aria-current="page"]');
 
-/** Mỗi liên kết trong menu: có `aria-current` không, có đúng lớp nền chính (so cả tên lớp qua `classList`) không. */
 const primaryFlags = (page: Page) =>
   page.locator('aside nav a').evaluateAll((links) =>
     links.map((link) => ({ current: link.getAttribute('aria-current') === 'page', primary: link.classList.contains('bg-primary') })),

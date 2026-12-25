@@ -7,57 +7,10 @@ import {
 } from '@/lib/config/issue-terms';
 import type { ILedgerPort, TxResult } from '@/lib/ledger/ledger.port';
 
-/**
- * BE-07 — TIẾN TRÌNH TỰ ĐỘNG CHIA LỢI NHUẬN. Chín ca kiểm thử và hai đột biến ở
- * `requirements.md`.
- *
- * FE-08 QĐ-E (CH-3) đổi vai của tiến trình: keeper KHÔNG BAO GIỜ mở kỳ. Tiền mới thì báo
- * `AWAITING_APPROVAL`; Kiểm soát viên duyệt (`approveDistribution`) mới mở kỳ và chạy lượt chia đầu;
- * keeper chỉ chia tiếp kỳ đã `APPROVED`. Các ca dưới giữ nguyên tính chất BE-07 đang bảo vệ (không
- * chia trùng, mốc số dư, lô lỗi) nhưng kỳ được mở bằng lần duyệt thay vì bởi keeper.
- *
- * Chạy trên chain `mock`: adapter mock mô phỏng đúng ràng buộc của `ProfitDistributor` thật,
- * KỂ CẢ việc chia lợi nhuận làm GIẢM số dư ví lợi nhuận (`s.profitPool -= total`). Chi tiết đó
- * là trung tâm của cả tệp này — nó là lý do mốc số dư phải là "số dư dự kiến còn lại" chứ không
- * phải tổng tiền đã nhận luỹ tiến.
- *
- * ---------------------------------------------------------------------------------------
- *  BA RỦI RO MÀ TỆP NÀY BẢO VỆ
- *
- *  1. **Chia trùng.** Hai vòng chạy đồng thời cùng gửi một lô là trả tiền hai lần. Chốt chặn
- *     là ràng buộc duy nhất `(jobName, periodKey)` của `KeeperRun`, nên phép kiểm phải dựng
- *     được tình huống hai vòng ĐỒNG THỜI thật, không phải hai lời gọi nối tiếp.
- *
- *  2. **Mốc số dư đi trước thực tế.** Cập nhật mốc khi kỳ còn dở làm phần tiền chưa chia bị
- *     coi là đã xử lý, và nó nằm lại trong ví vĩnh viễn — không lỗi nào, không ai biết. Vì vậy
- *     mọi ca chia dở đều kiểm mốc KHÔNG đổi, không chỉ kiểm `outcome`.
- *
- *  3. **Đánh dấu nhầm khi lô lỗi.** Ví trong lô lỗi mà bị coi là đã nhận thì lượt sau bỏ qua
- *     họ. Vì vậy đột biến 2 đối chiếu SỐ DƯ THẬT trên chuỗi, không chỉ đối chiếu trạng thái
- *     hồ sơ.
- * ---------------------------------------------------------------------------------------
- *
- *  VÌ SAO PHẢI BỌC `@/lib/ledger`
- *
- *  Hai việc không dựng được bằng cách nạp trạng thái: làm MỘT lô thất bại giữa chừng trong khi
- *  các lô khác thành công (đột biến 2), và ĐỒNG BỘ hai vòng chạy để chúng thật sự tranh nhau
- *  một chỗ (đột biến 1). Vỏ bọc dưới đây mặc định chuyển tiếp nguyên vẹn sang adapter thật.
- */
-
 const fault = vi.hoisted(() => ({
-  /** Số lần `distributeBatch` được gọi thật. */
   batchCalls: 0,
-  /** Danh sách ví của từng lần gọi, theo thứ tự — nguồn duy nhất để biết ví nào ở lô nào. */
   batchWallets: [] as string[][],
-  /** Lô thứ mấy phải ném lỗi (đếm từ 1), `null` = không lô nào. */
   failBatch: null as null | number,
-  /**
-   * Chạy mỗi lần `profitPoolBalance` được gọi. Dùng làm CHỐT HẸN cho đột biến 1.
-   *
-   * Không dùng `Promise.all` trơn để dựng tình huống đồng thời: hai vòng có cùng chuỗi `await`
-   * nên vòng đi trước có thể chạy xong hẳn trước khi vòng sau tới chỗ tranh chấp, và khi đó
-   * phép kiểm đo một tình huống khác hẳn tình huống nó nói đang đo — xanh mà vô nghĩa.
-   */
   onPoolBalance: null as null | (() => Promise<void>),
 }));
 
@@ -111,7 +64,6 @@ const { POST: keeperRoute } = await import('@/app/api/keeper/distribution/route'
 
 const CHAIN = 'mock';
 
-/** Giá phát hành, đọc từ nguồn duy nhất — chỉ dùng để dựng `vndAmount` của lệnh mua. */
 const PRICE = BigInt(WPT_ISSUE_PRICE_VND);
 
 function actAs(role: string) {
@@ -119,12 +71,6 @@ function actAs(role: string) {
   resetServerEnvCache();
 }
 
-/**
- * Một nhà đầu tư ĐANG NẮM WPT và có lệnh mua đã hoàn tất trong sổ.
- *
- * Hai việc, vì danh sách người nhận và số dư nằm ở hai nơi: `collectRecipients` đọc bảng lệnh
- * mua (chuỗi không liệt kê được người nắm giữ), còn phần chia đọc `balanceOfAt` từ chuỗi.
- */
 async function seedHolder(wallet: string, wpt: bigint) {
   const ledger = getLedger(CHAIN);
   await ledger.whitelist(wallet);
@@ -139,12 +85,10 @@ async function seedHolder(wallet: string, wpt: bigint) {
   });
 }
 
-/** ĐẶT số dư ví chia lợi nhuận (không phải cộng thêm). */
 function setProfitPool(amount: bigint) {
   seedMockLedger({ profitPool: amount });
 }
 
-/** Ví hợp lệ, khác nhau, chữ thường — dạng không mang checksum nên adapter chấp nhận. */
 function holderWallets(count: number): string[] {
   return Array.from(
     { length: count },
@@ -156,13 +100,11 @@ async function setConfigValue(key: string, value: string, type: 'bigint' | 'numb
   await getConfigStore().setConfig({ key, value, type, changedBy: 'TELLER' });
 }
 
-/** Mốc số dư đã xử lý, đọc thẳng từ bảng tham số — nguồn mà tiến trình thật cũng đọc. */
 async function readMark(): Promise<string> {
   const row = await getConfigStore().getConfig(CONFIG_KEYS.distributionLastSettledBalance);
   return row?.value ?? 'chưa có dòng nào';
 }
 
-/** Chạy một vòng và đỏ ngay tại đây nếu bị từ chối. */
 async function cycleOk() {
   const result = await runDistributionCycle({ chain: CHAIN });
   expect(result.ok, result.ok ? '' : result.error).toBe(true);
@@ -174,10 +116,6 @@ async function listRuns() {
   return getKeeperStore().listRuns({ jobName: DISTRIBUTION_JOB_NAME, limit: 100 });
 }
 
-/**
- * FE-08: Kiểm soát viên duyệt đúng phần chưa phân bổ hiện tại. Lần duyệt mở kỳ và chạy MỘT lượt
- * chia (nguồn `MANUAL`); trả về khung nhìn của lần duyệt, đỏ ngay tại đây nếu bị từ chối.
- */
 async function approveOk() {
   const amount = await getLedger(CHAIN).unallocatedProfit();
   actAs('CONTROLLER');
@@ -195,13 +133,11 @@ async function listPeriods() {
   return getDistributionStore().listPeriods({ limit: 100 });
 }
 
-/** Sổ kiểm toán của hành động chia, mới nhất trước. */
 async function distributionAudit() {
   const rows = await getStore().listAudit({ limit: 500 });
   return rows.filter((row) => row.action === 'distribution:execute');
 }
 
-/** Số dư VNDB thật trên chuỗi của một danh sách ví. */
 async function paymentBalances(wallets: readonly string[]): Promise<bigint[]> {
   const ledger = getLedger(CHAIN);
   const out: bigint[] = [];
@@ -209,13 +145,6 @@ async function paymentBalances(wallets: readonly string[]): Promise<bigint[]> {
   return out;
 }
 
-/**
- * Chốt hẹn cho `count` bên: bên nào tới trước thì chờ, tới đủ thì tất cả cùng đi.
- *
- * Mở MỘT LẦN rồi thông luôn cho mọi lần gọi sau (`await` trên một promise đã resolve không
- * chặn). Bắt buộc phải như vậy: `openPeriod` còn đọc số dư ví lợi nhuận hai lần nữa, và một
- * chốt hẹn đóng lại sau khi mở sẽ treo cả hai vòng.
- */
 function barrier(count: number): () => Promise<void> {
   let seen = 0;
   let open!: () => void;
@@ -230,10 +159,8 @@ function barrier(count: number): () => Promise<void> {
   };
 }
 
-/** Khoá đủ dài theo `KEEPER_SECRET_MIN_LENGTH` — dạng `openssl rand -hex 16` cho ra. */
 const SECRET = 'a'.repeat(KEEPER_SECRET_MIN_LENGTH);
 
-/** Gọi điểm vào tiến trình định kỳ. `token === null` nghĩa là không gửi header nào. */
 async function callKeeper(token: string | null, body: unknown = { chain: CHAIN }) {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (token !== null) headers.authorization = `Bearer ${token}`;
@@ -269,14 +196,9 @@ afterEach(() => {
   resetStoreCache();
 });
 
-// ===========================================================================
-//  CA 1 — số dư không tăng
-// ===========================================================================
 describe('ca 1 — số dư không tăng thì không mở kỳ, không chia', () => {
   it('ghi một vòng chạy không có việc và không chạm chuỗi để ghi', async () => {
     await seedHolder(holderWallets(1)[0], 10n);
-    // SC-06 QĐ-I: căn cứ là phần CHƯA PHÂN BỔ của quỹ. Quỹ trống thì không có tiền mới, dù mốc
-    // hiển thị là bao nhiêu.
     await setConfigValue(CONFIG_KEYS.distributionLastSettledBalance, '7', 'bigint');
     setProfitPool(0n);
 
@@ -288,7 +210,6 @@ describe('ca 1 — số dư không tăng thì không mở kỳ, không chia', ()
     expect(await listPeriods()).toHaveLength(0);
     expect(fault.batchCalls).toBe(0);
 
-    // Vòng rỗng VẪN phải có dòng mốc chạy: "đã chạy và không có việc" khác "chưa chạy".
     const runs = await listRuns();
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ status: 'SUCCESS', error: null });
@@ -305,17 +226,7 @@ describe('ca 1 — số dư không tăng thì không mở kỳ, không chia', ()
   });
 });
 
-// ===========================================================================
-//  CA 2: số dư tăng, keeper chờ duyệt; Kiểm soát viên duyệt thì mở đúng một kỳ, chia hết
-// ===========================================================================
 describe('ca 2: số dư tăng thì keeper chờ duyệt, Kiểm soát viên duyệt thì mở kỳ và chia', () => {
-  /**
-   * Ba ví nắm 1/2/3 trên tổng cung 6, quỹ 1.000.001 VNDB.
-   *
-   * Chọn để phép chia CÓ phần dư (166.666 + 333.333 + 500.000 = 999.999, dư 2): mốc số dư mới
-   * phải là 2, khác 0. Một bối cảnh chia chẵn sẽ cho mốc 0 và khi đó phép kiểm "mốc cập nhật
-   * đúng" không phân biệt được với "mốc không được ghi".
-   */
   async function seedThreeHolders() {
     const [a, b, c] = holderWallets(3);
     await seedHolder(a, 1n);
@@ -346,7 +257,6 @@ describe('ca 2: số dư tăng thì keeper chờ duyệt, Kiểm soát viên duy
 
     const periods = await listPeriods();
     expect(periods).toHaveLength(1);
-    // Tiền tố chain + ngày UTC + số thứ tự trong ngày.
     expect(periods[0].periodKey).toMatch(/^mock:\d{4}-\d{2}-\d{2}-\d{2}$/);
     expect(periods[0].periodKey).toBe(approved.period.periodKey);
     expect(periods[0]).toMatchObject({ status: 'COMPLETED', totalAmount: '1000001', approvalStatus: 'APPROVED' });
@@ -365,7 +275,6 @@ describe('ca 2: số dư tăng thì keeper chờ duyệt, Kiểm soát viên duy
 
     await approveOk();
 
-    // 1.000.001 - 999.999 = 2 đồng phần dư nằm lại trong ví chia lợi nhuận.
     expect(await readMark()).toBe('2');
     expect(await getLedger(CHAIN).profitPoolBalance()).toBe(2n);
   });
@@ -384,7 +293,6 @@ describe('ca 2: số dư tăng thì keeper chờ duyệt, Kiểm soát viên duy
     await seedThreeHolders();
     const first = await approveOk();
 
-    // SPV nạp thêm: 2 đồng phần dư cộng 600.000 mới.
     setProfitPool(600_002n);
     expect((await cycleOk()).outcome).toBe('AWAITING_APPROVAL');
     const second = await approveOk();
@@ -396,11 +304,7 @@ describe('ca 2: số dư tăng thì keeper chờ duyệt, Kiểm soát viên duy
   });
 });
 
-// ===========================================================================
-//  CA 3 + CA 4 — chia nhiều vòng, mốc chỉ đổi khi xong toàn bộ
-// ===========================================================================
 describe('ca 3 và 4 — nhiều ví hơn số lô cho phép mỗi vòng', () => {
-  /** Sáu ví mỗi ví 1 WPT, quỹ 6.001 -> mỗi ví 1.000, phần dư 1. */
   async function seedSixHolders() {
     const wallets = holderWallets(6);
     for (const wallet of wallets) await seedHolder(wallet, 1n);
@@ -408,7 +312,6 @@ describe('ca 3 và 4 — nhiều ví hơn số lô cho phép mỗi vòng', () =>
     return wallets;
   }
 
-  /** Lô 2 ví, tối đa 2 lô mỗi vòng -> 4 ví mỗi vòng, 6 ví cần hai vòng. */
   async function limitToFourWalletsPerRun() {
     await setConfigValue(CONFIG_KEYS.distributionBatchSize, '2', 'number');
     await setConfigValue(CONFIG_KEYS.distributionMaxBatchesPerRun, '2', 'number');
@@ -424,7 +327,6 @@ describe('ca 3 và 4 — nhiều ví hơn số lô cho phép mỗi vòng', () =>
     expect(first.run?.batches).toBe(2);
     expect(first.run?.paid).toBe(4);
     expect(first.run?.outstanding).toBe(2);
-    // Chưa chia xong -> chưa được ghi mốc. Bảng còn TRỐNG, không phải ghi giá trị cũ.
     expect(await readMark()).toBe('chưa có dòng nào');
   });
 
@@ -463,12 +365,9 @@ describe('ca 3 và 4 — nhiều ví hơn số lô cho phép mỗi vòng', () =>
 
     const runs = await listRuns();
     expect(runs).toHaveLength(2);
-    // FE-08: vòng 1 do Kiểm soát viên bấm duyệt, vòng 2 do keeper.
     const byNo = new Map(runs.map((run) => [run.periodKey.split('#')[1], run.triggerSource]));
     expect(byNo.get('1')).toBe('MANUAL');
     expect(byNo.get('2')).toBe('KEEPER');
-    // Khoá ghép `<mã kỳ>#<số vòng>` là thứ cho hai vòng nối tiếp cùng chạy được, trong khi
-    // ràng buộc duy nhất vẫn chặn hai vòng ĐỒNG THỜI.
     expect(runs.map((run) => run.periodKey).sort()).toEqual(
       [1, 2].map((no) => `${runs[0].periodKey.split('#')[0]}#${no}`),
     );
@@ -480,9 +379,6 @@ describe('ca 3 và 4 — nhiều ví hơn số lô cho phép mỗi vòng', () =>
   });
 });
 
-// ===========================================================================
-//  CA 5 — mức tăng dưới ngưỡng tối thiểu
-// ===========================================================================
 describe('ca 5 — số dư tăng dưới ngưỡng tối thiểu thì không mở kỳ', () => {
   it('mặc định trong mã chặn mức tăng nhỏ', async () => {
     await seedHolder(holderWallets(1)[0], 10n);
@@ -495,12 +391,6 @@ describe('ca 5 — số dư tăng dưới ngưỡng tối thiểu thì không m�
     expect(fault.batchCalls).toBe(0);
   });
 
-  /**
-   * Ngưỡng đọc từ THAM SỐ HỆ THỐNG, không viết cứng.
-   *
-   * Phép kiểm này dùng một giá trị mà mặc định trong mã sẽ cho kết luận NGƯỢC LẠI: 5.000 lớn
-   * hơn mặc định 1.000 nên nếu ngưỡng bị viết cứng thì kỳ được mở và ca này đỏ.
-   */
   it('ngưỡng cấu hình được, và giá trị cấu hình thắng mặc định', async () => {
     await seedHolder(holderWallets(1)[0], 10n);
     await setConfigValue(CONFIG_KEYS.distributionMinNewBalance, '10000', 'bigint');
@@ -524,14 +414,7 @@ describe('ca 5 — số dư tăng dưới ngưỡng tối thiểu thì không m�
   });
 });
 
-// ===========================================================================
-//  CA 6: quỹ hụt so với dự trữ (SC-06 QĐ-I thay "số dư giảm so với mốc")
-// ===========================================================================
 describe('ca 6: quỹ hụt so với tổng dự trữ thì dừng và ghi cảnh báo', () => {
-  /**
-   * Kỳ chia dở giữ 6.001 VNDB dự trữ; rồi quỹ bị rút xuống 1.000 (trên chuỗi thật: đốt VNDB trong
-   * quỹ bằng BURNER_ROLE). Mốc số dư hiển thị không liên quan: đặt 0 để chắc nó không quyết định.
-   */
   async function shortfall() {
     for (const wallet of holderWallets(6)) await seedHolder(wallet, 1n);
     setProfitPool(6_001n);
@@ -581,11 +464,7 @@ describe('ca 6: quỹ hụt so với tổng dự trữ thì dừng và ghi cản
   });
 });
 
-// ===========================================================================
-//  CA 7 — kỳ treo quá số vòng cấu hình
-// ===========================================================================
 describe('ca 7 — kỳ chưa xong sau số vòng cấu hình thì có cảnh báo', () => {
-  /** Năm ví, mỗi vòng chỉ chia được một ví -> cần năm vòng. Ngưỡng treo hạ xuống 2. */
   async function seedSlowPeriod() {
     const wallets = holderWallets(5);
     for (const wallet of wallets) await seedHolder(wallet, 1n);
@@ -631,7 +510,6 @@ describe('ca 7 — kỳ chưa xong sau số vòng cấu hình thì có cảnh b�
     setProfitPool(5_000n);
     await setConfigValue(CONFIG_KEYS.distributionBatchSize, '1', 'number');
     await setConfigValue(CONFIG_KEYS.distributionMaxBatchesPerRun, '1', 'number');
-    // Ngưỡng cao hơn mặc định trong mã: nếu viết cứng thì vòng thứ 3 đã cảnh báo.
     await setConfigValue(
       CONFIG_KEYS.distributionStuckAfterRuns,
       String(DISTRIBUTION_STUCK_AFTER_RUNS + 2),
@@ -657,9 +535,6 @@ describe('ca 7 — kỳ chưa xong sau số vòng cấu hình thì có cảnh b�
   });
 });
 
-// ===========================================================================
-//  CA 8 — quyền của hàm kích hoạt tay
-// ===========================================================================
 describe('ca 8 — vai không có distribution:execute bị chặn', () => {
   it.each(['CONTROLLER', 'SELLER', 'INVESTOR'])('vai %s bị từ chối', async (role) => {
     await seedHolder(holderWallets(1)[0], 10n);
@@ -694,14 +569,7 @@ describe('ca 8 — vai không có distribution:execute bị chặn', () => {
   });
 });
 
-// ===========================================================================
-//  ĐỘT BIẾN 1 — hai vòng chạy ĐỒNG THỜI cùng một kỳ
-// ===========================================================================
 describe('đột biến 1 — hai vòng đồng thời không chia trùng', () => {
-  /**
-   * FE-08: keeper không mở kỳ, nên tranh chấp xảy ra trên kỳ ĐÃ DUYỆT còn dở. Hai ví, mỗi lô một
-   * ví, mỗi lượt một lô: lần duyệt chia ví thứ nhất, hai vòng keeper đồng thời tranh nhau ví thứ hai.
-   */
   async function seedTwoHolders() {
     const [a, b] = holderWallets(2);
     await seedHolder(a, 1n);
@@ -715,7 +583,6 @@ describe('đột biến 1 — hai vòng đồng thời không chia trùng', () =
 
   it('chỉ một vòng chia, vòng còn lại dừng ngay', async () => {
     await seedTwoHolders();
-    // Chốt hẹn: cả hai vòng đọc số dư xong rồi mới cho đi tiếp, nên chúng thật sự tranh nhau.
     fault.onPoolBalance = barrier(2);
 
     const results = await Promise.all([
@@ -723,8 +590,6 @@ describe('đột biến 1 — hai vòng đồng thời không chia trùng', () =
       runDistributionCycle({ chain: CHAIN }),
     ]);
 
-    // So theo TẬP, không theo thứ tự: vòng nào thắng là chi tiết của bộ lập lịch, không phải
-    // tính chất đang được bảo vệ.
     const outcomes = results
       .map((r) => (r.ok ? r.data.outcome : `err:${r.code}`))
       .sort();
@@ -742,7 +607,6 @@ describe('đột biến 1 — hai vòng đồng thời không chia trùng', () =
     ]);
 
     expect(await listPeriods()).toHaveLength(1);
-    // Còn một ví, lô 1 -> đúng một lô. Hai vòng cùng chia sẽ là hai lô.
     expect(fault.batchCalls).toBe(before + 1);
   });
 
@@ -758,7 +622,6 @@ describe('đột biến 1 — hai vòng đồng thời không chia trùng', () =
     const balances = await paymentBalances([a, b]);
     expect(balances).toEqual([500n, 500n]);
     expect(balances.reduce((total, value) => total + value, 0n)).toBeLessThanOrEqual(1_000n);
-    // Và ví lợi nhuận không bị rút quá: 1.000 - 1.000 = 0.
     expect(await getLedger(CHAIN).profitPoolBalance()).toBe(0n);
   });
 
@@ -771,21 +634,10 @@ describe('đột biến 1 — hai vòng đồng thời không chia trùng', () =
       runDistributionCycle({ chain: CHAIN }),
     ]);
 
-    // Vòng 1 là lần duyệt (MANUAL), vòng 2 là MỘT vòng keeper; không có dòng #2 thứ hai.
     const runs = await listRuns();
     expect(runs.map((run) => run.periodKey.split('#')[1]).sort()).toEqual(['1', '2']);
   });
 
-  /**
-   * Tình huống mà chỗ chạy là LỚP BẢO VỆ DUY NHẤT.
-   *
-   * Với kỳ mới, ràng buộc duy nhất `periodKey` của bảng kỳ chia còn đỡ được vòng thứ hai. Với
-   * kỳ ĐANG DỞ thì không: không ai mở kỳ nữa, nên hai vòng cùng đi thẳng vào `distributePeriod`
-   * của cùng một kỳ và cùng gửi lô cho cùng những ví. Cờ đã-nhận trên chuỗi giữ cho không ai
-   * bị trả hai lần, nhưng phí đã tốn và hai lời gọi `markPayout` chồng nhau.
-   *
-   * Vì vậy ca này đo SỐ LẦN GỬI LÔ tăng thêm, không chỉ đo `outcome`.
-   */
   it('hai vòng đồng thời trên kỳ ĐANG DỞ: chỉ một vòng gửi lô', async () => {
     const wallets = holderWallets(6);
     for (const wallet of wallets) await seedHolder(wallet, 1n);
@@ -805,7 +657,6 @@ describe('đột biến 1 — hai vòng đồng thời không chia trùng', () =
 
     const outcomes = results.map((r) => (r.ok ? r.data.outcome : `err:${r.code}`)).sort();
     expect(outcomes).toEqual(['ALREADY_RUNNING', 'DISTRIBUTED']);
-    // Còn 2 ví, lô 2 -> đúng MỘT lô nữa. Hai vòng cùng chia sẽ là hai lô.
     expect(fault.batchCalls).toBe(batchesAfterFirstRun + 1);
     expect(await paymentBalances(wallets)).toEqual([
       1_000n, 1_000n, 1_000n, 1_000n, 1_000n, 1_000n,
@@ -813,11 +664,7 @@ describe('đột biến 1 — hai vòng đồng thời không chia trùng', () =
   });
 });
 
-// ===========================================================================
-//  ĐỘT BIẾN 2 — một lô ném lỗi giữa chừng
-// ===========================================================================
 describe('đột biến 2 — lô lỗi không đánh dấu nhầm, vòng sau chia đúng cho ví còn thiếu', () => {
-  /** Ba ví, mỗi lô một ví, tối đa 5 lô -> cả ba lô đi trong một vòng. */
   async function seedThreeOneEach() {
     const wallets = holderWallets(3);
     for (const wallet of wallets) await seedHolder(wallet, 1n);
@@ -845,11 +692,6 @@ describe('đột biến 2 — lô lỗi không đánh dấu nhầm, vòng sau ch
 
     const view = await approveOk();
 
-    /**
-     * Ví của lô lỗi lấy từ CHÍNH lời gọi đã gửi lô, không suy từ thứ tự tạo dữ liệu:
-     * `collectRecipients` đọc `listOrders` trả về mới nhất trước và phá thế bằng uuid, nên
-     * thứ tự lô không trùng thứ tự `seedHolder`.
-     */
     const failedWallet = fault.batchWallets[1][0];
 
     expect(await paymentBalances([failedWallet])).toEqual([0n]);
@@ -876,19 +718,14 @@ describe('đột biến 2 — lô lỗi không đánh dấu nhầm, vòng sau ch
 
     expect(second.periodId).toBe(first.period.id);
     expect(second.outcome).toBe('DISTRIBUTED');
-    // Chỉ một lô nữa: đúng ví còn thiếu, không gửi lại hai ví đã nhận.
     expect(second.batches).toBe(1);
     expect(fault.batchWallets[fault.batchWallets.length - 1]).toEqual([failedWallet]);
 
-    // Mỗi ví đúng 1.000, không ai nhận 2.000.
     expect(await paymentBalances(wallets)).toEqual([1_000n, 1_000n, 1_000n]);
     expect(await readMark()).toBe('0');
   });
 });
 
-// ===========================================================================
-//  VÍ LỢI NHUẬN KHÔNG ĐỦ TIỀN CHO PHẦN CÒN PHẢI CHIA
-// ===========================================================================
 describe('ví lợi nhuận thiếu tiền giữa kỳ thì dừng, không chia một phần rồi bỏ dở', () => {
   it('từ chối với mã INSUFFICIENT_PROFIT_POOL và không gửi lô nào', async () => {
     const wallets = holderWallets(4);
@@ -900,7 +737,6 @@ describe('ví lợi nhuận thiếu tiền giữa kỳ thì dừng, không chia 
     await approveOk();
     const batchesAfterFirstRun = fault.batchCalls;
 
-    // Tiền rời ví lợi nhuận bằng một đường ngoài hệ thống, còn 500 trong khi cần 3.000.
     setProfitPool(500n);
     const result = await runDistributionCycle({ chain: CHAIN });
 
@@ -909,19 +745,13 @@ describe('ví lợi nhuận thiếu tiền giữa kỳ thì dừng, không chia 
     expect(result.code).toBe('INSUFFICIENT_PROFIT_POOL');
     expect(fault.batchCalls).toBe(batchesAfterFirstRun);
 
-    // SC-06 QĐ-I: quỹ hụt được phát hiện TRƯỚC khi chọn kỳ, nên vòng dừng ở khoá vòng rỗng,
-    // không chiếm khoá `#2` của kỳ.
     const failedRun = (await listRuns()).find((run) => run.status === 'FAILED');
     expect(failedRun?.periodKey.startsWith('idle#')).toBe(true);
     expect(failedRun?.error).toContain('phải nạp bù');
   });
 });
 
-// ===========================================================================
-//  CA 9 — điểm vào của tiến trình định kỳ
-// ===========================================================================
 describe('ca 9 — route handler chỉ chạy khi có khoá bí mật đúng', () => {
-  /** Một bối cảnh đủ để một vòng chạy làm được việc thật, nên "bị chặn" mới có ý nghĩa. */
   async function seedReadyToDistribute() {
     const [a, b] = holderWallets(2);
     await seedHolder(a, 1n);
@@ -930,7 +760,6 @@ describe('ca 9 — route handler chỉ chạy khi có khoá bí mật đúng', (
     return [a, b] as const;
   }
 
-  /** Không việc gì xảy ra: không kỳ, không mốc chạy, không lô nào gửi. */
   async function expectNothingHappened() {
     expect(await listPeriods()).toHaveLength(0);
     expect(await listRuns()).toHaveLength(0);
@@ -964,19 +793,12 @@ describe('ca 9 — route handler chỉ chạy khi có khoá bí mật đúng', (
     process.env.KEEPER_SECRET = SECRET;
     resetServerEnvCache();
 
-    // Cùng độ dài: phép so sánh trong thời gian cố định phải đi hết chuỗi rồi mới kết luận.
     const response = await callKeeper(`${SECRET.slice(0, -1)}b`);
 
     expect(response.status).toBe(401);
     await expectNothingHappened();
   });
 
-  /**
-   * "Chưa cấu hình" phải là ĐÓNG.
-   *
-   * Đây là phép kiểm quan trọng nhất của ca 9: một bản triển khai quên đặt `KEEPER_SECRET` mà
-   * route lại cho qua thì điểm vào chuyển tiền thành công khai, và không lỗi nào báo.
-   */
   it('chưa cấu hình KEEPER_SECRET thì từ chối MỌI khoá', async () => {
     await seedReadyToDistribute();
     delete process.env.KEEPER_SECRET;
@@ -1001,7 +823,6 @@ describe('ca 9 — route handler chỉ chạy khi có khoá bí mật đúng', (
     resetServerEnvCache();
     const noKey = (await (await callKeeper(SECRET)).json()) as { error: string };
 
-    // Hai câu giống nhau: khác nhau là chỉ cho người dò biết họ đang ở bước nào.
     expect(wrongKey.error).toBe(noKey.error);
   });
 
@@ -1010,7 +831,6 @@ describe('ca 9 — route handler chỉ chạy khi có khoá bí mật đúng', (
     process.env.KEEPER_SECRET = SECRET;
     resetServerEnvCache();
 
-    // FE-08 QĐ-E: tiền chưa duyệt thì endpoint không trả đồng nào.
     const waiting = await callKeeper(SECRET);
     const waitingPayload = (await waiting.json()) as { ok: boolean; data: { outcome: string } };
     expect(waiting.status).toBe(200);
@@ -1048,12 +868,10 @@ describe('ca 9 — route handler chỉ chạy khi có khoá bí mật đúng', (
   it('vai không có quyền vẫn bị RBAC chặn dù khoá đúng', async () => {
     await seedReadyToDistribute();
     process.env.KEEPER_SECRET = SECRET;
-    // `actAs` tự nạp lại env, nên đặt khoá TRƯỚC rồi đổi vai là đủ — cả hai cùng một lần nạp.
     actAs('CONTROLLER');
 
     const response = await callKeeper(SECRET);
 
-    // Khoá bí mật trả lời "có phải tiến trình của mình", RBAC trả lời "được làm gì". Hai lớp.
     expect(response.status).toBe(403);
     expect(await listPeriods()).toHaveLength(0);
   });

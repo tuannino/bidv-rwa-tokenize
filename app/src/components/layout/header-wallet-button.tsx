@@ -6,14 +6,9 @@ import { cn } from "@/lib/utils";
 
 export type HeaderWalletButtonState = "loading" | "disconnected" | "wrong-network" | "connected";
 
-/** Viên nang 30 px của thanh đầu (bản chốt `shell.css:286`, `:350`); đổi màu theo `data-on` của thanh. */
 const PILL =
   "inline-flex h-[30px] shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-[15px] [&_svg]:shrink-0";
 
-/**
- * FE-UX-07b QĐ-6: phần trình bày thuần của nút ví (unit test dựng trực tiếp). Không chứa `<p>`: test
- * khung đọc `<p>` đầu tiên của thanh đầu là tên màn.
- */
 export function HeaderWalletButtonView({
   state,
   label,
@@ -24,7 +19,6 @@ export function HeaderWalletButtonView({
   onClick?: () => void;
 }) {
   if (state === "loading") {
-    // Giữ chỗ cùng cỡ trước khi RainbowKit sẵn sàng, để thanh không nhảy khi hydrate.
     return (
       <span aria-hidden="true" className={cn(PILL, "pointer-events-none opacity-0 max-[640px]:w-[38px] max-[640px]:px-0")}>
         <Wallet />
@@ -67,11 +61,6 @@ export function HeaderWalletButtonView({
   );
 }
 
-/**
- * Nút ví của thanh đầu: `ConnectButton.Custom` của RainbowKit (như `wallet-connect.tsx`), hộp thoại vẫn
- * của RainbowKit. Nhãn trung tính "Kết nối ví": ví trình duyệt chỉ phục vụ thao tác của nhà đầu tư, thao
- * tác đặc quyền của ngân hàng ký bằng khoá phía máy chủ qua `ISigner` (FE-02 R7.2).
- */
 export function HeaderWalletButton() {
   return (
     <ConnectButton.Custom>

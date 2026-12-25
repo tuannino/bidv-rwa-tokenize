@@ -1,15 +1,6 @@
 import { Download, ExternalLink, Wallet } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardTitleIcon } from '@/components/ui/card';
 
-/**
- * Trạng thái `no-provider` — trình duyệt chưa có ví nào (R2.1, R2.2).
- *
- * Chữ viết cho cán bộ ngân hàng đọc: không có "provider", "injected", "EIP-1193". Người
- * chưa từng dùng ví cần biết ba điều theo đúng thứ tự — ví là cái gì, tải ở đâu, sau khi
- * cài thì làm gì. Thiếu bước cuối là chỗ hay bị kẹt nhất: cài xong mà không tải lại trang
- * thì màn hình vẫn y nguyên, và người dùng tưởng mình làm sai.
- */
-
 const WALLETS: { name: string; href: string; note: string }[] = [
   {
     name: 'MetaMask',

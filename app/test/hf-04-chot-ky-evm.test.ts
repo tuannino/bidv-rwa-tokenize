@@ -7,12 +7,6 @@ import { resetServerEnvCache } from '@/lib/config/env';
 import { createEvmLedger } from '@/lib/ledger/evm.adapter';
 import type { ISigner } from '@/lib/signer';
 
-/**
- * HF-04 trên nút Hardhat thật: RPC đọc log đi sau RPC ghi (sự cố OP-05 bước 13.7 ngày 21/10/2026, vault
- * thành CONFLICT dù `PeriodClosed` khớp số). Máy chủ chen giữa chuyển mọi lời gọi tới nút, riêng
- * `eth_getLogs` trả rỗng như RPC chưa thấy khối mới. `findVaultPeriodClose` có mã giao dịch gợi ý thì
- * phải đọc được sự kiện từ biên nhận, và chỉ nhận đúng mã kỳ.
- */
 const HARDHAT_RPC = process.env.TEST_HARDHAT_RPC;
 const ADMIN = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' as const;
 const signer: ISigner = {

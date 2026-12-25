@@ -21,20 +21,7 @@ import {
 } from '@/components/maker-checker/gates';
 import { MOCK_VAULT_ADDRESS } from '@bidv/shared';
 
-/**
- * FE-22 — màn Lập lệnh và Phê duyệt lệnh.
- *
- * Vitest chạy môi trường `node`, không dựng DOM. Nên mỗi ca kiểm ở hai tầng mà màn hình đứng lên:
- * (1) phép đọc / ghi của máy chủ mà màn hình gọi, (2) hàm thuần trong `components/maker-checker/
- * gates.ts` quyết định nút nào bị khoá và vì sao. Màn hình thật kiểm ở `e2e/maker-checker.spec.ts`.
- *
- * Mọi ca chạy chuỗi `mock` + bộ lưu trữ trong bộ nhớ. Trần đọc từ `WPT_TOTAL_SUPPLY`, không gõ số.
- * Dựng nền "đã có token" bằng CHÍNH quy trình lập–duyệt, không bằng đường phát hành trực tiếp: sau
- * FE-22 đường trực tiếp chỉ còn cho dữ liệu thử sau hai lớp chặn.
- */
-
 const CHAIN = 'mock';
-/** BE-13 QĐ-G: Mint đầu trên mock phải vào vault logic, không còn vào ví `NB001`. */
 const SPV = MOCK_VAULT_ADDRESS;
 const CAP = BigInt(WPT_TOTAL_SUPPLY);
 
@@ -72,7 +59,6 @@ const burnInput = (amount: bigint | string, burnSource: 'UNDISTRIBUTED' | 'TOTAL
   reason: 'thu hồi phần chưa bán',
 });
 
-/** Giao dịch viên lập, trả mã yêu cầu. */
 async function draft(input: Record<string, unknown>): Promise<string> {
   const { createTokenRequest } = await service();
   teller();
@@ -81,7 +67,6 @@ async function draft(input: Record<string, unknown>): Promise<string> {
   return result.data.request.id;
 }
 
-/** Lập rồi duyệt một yêu cầu Mint — dựng nền "đã phát hành" bằng chính quy trình lập–duyệt. */
 async function issueViaApproval(amount: bigint) {
   const { approveTokenRequest } = await service();
   const id = await draft(mintInput(amount));
@@ -108,10 +93,6 @@ afterEach(() => {
   resetStoreCache();
 });
 
-// ===========================================================================
-//  Bước 1 — thành phần dùng chung
-// ===========================================================================
-
 describe('việc 19 — số có phân cách hàng nghìn, mốc thời gian đủ ngày và giờ', () => {
   it('số lượng dạng chuỗi giữ chính xác vượt 2^53 và có dấu chấm hàng nghìn', () => {
     expect(formatAmount('1000000')).toBe('1.000.000');
@@ -122,7 +103,6 @@ describe('việc 19 — số có phân cách hàng nghìn, mốc thời gian đ�
   });
 
   it('mốc thời gian hiện dd/mm/yyyy hh:mm:ss theo giờ Việt Nam, không phụ thuộc máy chủ', () => {
-    // 17:05:09 UTC là 00:05:09 ngày hôm sau ở Hà Nội — đúng chỗ dễ sai ngày nhất.
     expect(formatDateTime('2026-10-01T17:05:09.000Z')).toBe('02/10/2026 00:05:09');
     expect(formatDateTime(null)).toBe('–');
   });
@@ -197,11 +177,6 @@ describe('ca 1 — nhập ký hiệu token thì khối thông tin token tự đ�
   });
 });
 
-// ===========================================================================
-//  Bước 2 — màn Lập lệnh
-// ===========================================================================
-
-/** Khối kiểm tra đúng như màn hình nhận: gọi đúng hàm xem trước mà server action bọc. */
 async function previewState(input: Record<string, unknown>): Promise<PreviewState> {
   const { previewTokenRequest } = await service();
   const result = await previewTokenRequest(input);
@@ -219,7 +194,6 @@ describe('ca 2 — số lượng vượt trần còn lại thì nút gửi bị 
     expect(reason).not.toBeNull();
     expect(reason).toMatch(/Không vượt trần còn lại/);
     expect(reason).toMatch(/trần còn lại 100/);
-    // Chỉ điều kiện trần trượt — lý do không lẫn điều kiện đạt.
     expect(reason).not.toMatch(/Ví đích hợp lệ/);
   });
 
@@ -276,7 +250,6 @@ describe('ca 3 — gửi xong thì yêu cầu chờ duyệt, số việc chờ c
       expect.arrayContaining([own]),
     );
     expect(mine.ok && mine.data.every((r) => r.makerId === SAMPLE_ACCOUNTS.teller)).toBe(true);
-    // Không có cờ thì vẫn thấy toàn bộ (hàng chờ của Kiểm soát viên dùng đường này).
     const all = await listTokenRequests({ chain: CHAIN, type: 'BURN' });
     expect(all.ok && all.data).toHaveLength(2);
   });
@@ -332,10 +305,6 @@ describe('ca 4 — chọn nguồn toàn bộ nguồn cung thì có cảnh báo x
     expect(submitBlockReason(preview, false)).toBeNull();
   });
 });
-
-// ===========================================================================
-//  Bước 3 — màn Phê duyệt lệnh
-// ===========================================================================
 
 describe('ca 5 — chấp nhận thì trạng thái chuyển hoàn tất, nguồn cung đổi, nhật ký thêm một dòng', () => {
   it('URL của yêu cầu chain khác báo rõ chain và không cho duyệt nhầm', async () => {
@@ -408,7 +377,6 @@ describe('ca 5 — chấp nhận thì trạng thái chuyển hoàn tất, nguồ
       label: 'Chấp nhận, hoàn tất trên chuỗi',
       detail: after.data.request.txHash,
     });
-    // Đã xử lý thì nút bị khoá kèm trạng thái, không cho bấm lần nữa.
     expect(decisionBlockReason(after.data)).toMatch(/Hoàn tất/);
   });
 
@@ -449,7 +417,6 @@ describe('ca 6 — từ chối không nhập lý do thì nút bị khoá', () =>
     controller();
     const before = await getApprovalStats(CHAIN);
     if (!before.ok) throw new Error(before.error);
-    // Máy chủ cũng chặn — giao diện khoá trước để người dùng không phải bấm rồi mới thấy lỗi.
     expect((await rejectTokenRequest({ chain: CHAIN, requestId: id, reason: '  ' })).ok).toBe(false);
     expect((await rejectTokenRequest({ chain: CHAIN, requestId: id, reason: 'sai chứng từ' })).ok).toBe(true);
 
@@ -470,7 +437,6 @@ describe('ca 8 — yêu cầu do chính mình lập thì nút duyệt bị khoá
     await issueViaApproval(1000n);
     const id = await draft(burnInput(10n, 'UNDISTRIBUTED'));
 
-    // Cùng mã tài khoản người lập, mang vai Kiểm soát viên.
     controller(SAMPLE_ACCOUNTS.teller);
     const detail = await getTokenRequestDetail({ chain: CHAIN, requestId: id });
     expect(detail.ok).toBe(true);
@@ -478,7 +444,6 @@ describe('ca 8 — yêu cầu do chính mình lập thì nút duyệt bị khoá
     expect(detail.data.selfApprovalReason).toMatch(new RegExp(`${SAMPLE_ACCOUNTS.teller}.*đã lập yêu cầu này`));
     expect(decisionBlockReason(detail.data)).toBe(detail.data.selfApprovalReason);
 
-    // Lý do giao diện báo trước khớp với điều máy chủ thật sự làm.
     const forced = await approveTokenRequest({ chain: CHAIN, requestId: id });
     expect(forced.ok).toBe(false);
     if (!forced.ok) expect(forced.code).toBe('SELF_APPROVAL');
@@ -518,13 +483,8 @@ describe('việc 13 — hai trạng thái trung gian hiện ra, không bị gi�
   });
 });
 
-// ===========================================================================
-//  Bước 4 — đóng đường đi vòng (ca 10; ca 9 ở test/rbac.test.ts)
-// ===========================================================================
-
 const SRC = path.resolve(__dirname, '../src');
 
-/** Mọi tệp mã nguồn trong `app/src`, đường dẫn tương đối dạng `lib/bank/x.ts`. */
 function sourceFiles(dir = SRC): string[] {
   return readdirSync(dir).flatMap((name) => {
     const full = path.join(dir, name);
@@ -533,7 +493,6 @@ function sourceFiles(dir = SRC): string[] {
   });
 }
 
-/** Những tệp có dòng mã (không phải chú thích) khớp mẫu. */
 function filesCalling(pattern: RegExp): string[] {
   return sourceFiles()
     .filter((file) =>
@@ -544,7 +503,6 @@ function filesCalling(pattern: RegExp): string[] {
     .sort();
 }
 
-/** Thân một hàm `export async function <tên>` — tới dấu `}` đóng ở đầu dòng. */
 function functionBody(file: string, name: string): string {
   const source = readFileSync(path.join(SRC, file), 'utf8');
   const match = source.match(new RegExp(`export async function ${name}\\([\\s\\S]*?\\n}\\n`));
@@ -554,23 +512,21 @@ function functionBody(file: string, name: string): string {
 
 describe('ca 10 — không còn nơi nào tạo token ngoài lập–duyệt, trừ đường dữ liệu thử hai lớp chặn', () => {
   it('lời gọi mint / mintInitialSupply / burn của sổ cái chỉ nằm ở các luồng đã biết', () => {
-    // Ngoài `lib/ledger` (nơi định nghĩa), chỉ: lõi thực hiện sau khi duyệt (Mint, Burn) và đường
-    // dữ liệu thử. Thêm chỗ thứ tư là thêm một đường tạo token không qua Kiểm soát viên.
     const callers = filesCalling(/\.(mint|mintInitialSupply|burn)\(/).filter(
       (file) => !file.startsWith('lib/ledger/'),
     );
     expect(callers).toEqual([
-      'lib/bank/issuance.service.ts', // executeIssuance
-      'lib/bank/mint.service.ts', // mintToInvestorDirect — dữ liệu thử
-      'lib/bank/recall.service.ts', // BE-05: thu hồi sau khi đóng băng, quyền settlement:recall
-      'lib/bank/token-request.service.ts', // executeBurn, chỉ gọi sau khi duyệt
+      'lib/bank/issuance.service.ts',
+      'lib/bank/mint.service.ts',
+      'lib/bank/recall.service.ts',
+      'lib/bank/token-request.service.ts',
     ]);
   });
 
   it('lõi phát hành chỉ được gọi từ lần duyệt và từ đường dữ liệu thử; lõi đốt không xuất ra ngoài', () => {
     expect(filesCalling(/executeIssuance\(\{/)).toEqual([
-      'lib/bank/issuance.service.ts', // issueInitialSupply — dữ liệu thử
-      'lib/bank/token-request.service.ts', // approveTokenRequest
+      'lib/bank/issuance.service.ts',
+      'lib/bank/token-request.service.ts',
     ]);
     const requestService = readFileSync(path.join(SRC, 'lib/bank/token-request.service.ts'), 'utf8');
     expect(requestService).toMatch(/\nasync function executeBurn\(/);
@@ -586,7 +542,6 @@ describe('ca 10 — không còn nơi nào tạo token ngoài lập–duyệt, tr
       expect(body, name).toMatch(/authorize\('demo:mint-token', [^)]*, assertCanMintDemoToken\)/);
       expect(body, name).not.toMatch(/authorize\('token:mint'/);
     }
-    // Không nơi nào còn kiểm quyền bằng hai quyền đã gỡ.
     expect(filesCalling(/(authorize|assertCan|can)\([^)]*'token:(mint|burn)'/)).toEqual([]);
   });
 
@@ -629,10 +584,6 @@ describe('ca 10 — không còn nơi nào tạo token ngoài lập–duyệt, tr
     });
   });
 });
-
-// ===========================================================================
-//  Bước 5 — guard hai chiều giữa hai vai (ca 7)
-// ===========================================================================
 
 describe('ca 7 — guard hai chiều giữa hai vai vẫn đúng sau khi thay trang chỗ trống', () => {
   const APP = path.resolve(__dirname, '../src/app');

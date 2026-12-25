@@ -6,7 +6,6 @@ import { getStore } from '@/lib/store';
 import type { AuditRecord } from '@/lib/store';
 import { err, ok, type Result } from './result';
 
-/** Đọc audit log cho kênh `(audit)` — chỉ đọc, không có thao tác đặc quyền nào ở đây. */
 export async function listAuditLog(limit = 50): Promise<Result<AuditRecord[]>> {
   try {
     const role = await currentRole();

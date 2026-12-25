@@ -1,19 +1,12 @@
 #!/usr/bin/env node
 const { wptIssuePriceVnd, wptSupplyCap } = require("../../shared/src/token-parameters.json");
-// CH-3: chỉ bù số dư thiếu. Không ký trên chain khác Sepolia hoặc nạp ví mẫu công khai.
 const path = require('path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { ethers } = require('ethers');
 const samples = require('../../shared/src/sample-wallets.json');
 const SEPOLIA_CHAIN_ID = 11155111n;
-// Dự phòng 20% cho biến động gas/phí và khác biệt calldata so với mô phỏng cục bộ.
 const FEE_MARGIN_PERCENT = 120n;
-/**
- * Thao tác của runbook OP-05 (QĐ-E). Mọi giao dịch do VÍ KÝ MÁY CHỦ gửi (PRIVATE_KEY trùng
- * SERVER_SIGNER_PRIVATE_KEY_EVM, preflight kiểm); ví tổng chỉ cấp phí; Nhà đầu tư chỉ ký typed data nên
- * không tốn ETH và không được cấp ETH. `demo-cycle` là tổng từ `vault-config` đến `withdraw`.
- */
 const CYCLE_OPERATIONS = ['vault-config', 'mint-initial', 'payment-mint', 'trade', 'profit-mint', 'distribute', 'withdraw'];
 const OPERATIONS = ['deploy', 'whitelist', ...CYCLE_OPERATIONS, 'demo-cycle'];
 const SENDER = 'ví ký máy chủ';
@@ -63,7 +56,6 @@ function parseArgs(argv) {
   return opts;
 }
 
-/** Số liệu vòng trình diễn OP-05 QĐ-H (giá 100.000 VNDB/WPT, VNDB và WPT đều 0 chữ số thập phân). */
 const DEMO = {
   initialSupply: 1_000_000n,
   investorVndb: 20_000_000n,
@@ -74,15 +66,6 @@ const DEMO = {
   withdraw: 3_399_970n,
 };
 
-/**
- * Đo gas bằng bytecode hiện tại trên Hardhat IN-PROCESS, không gửi tx Sepolia. Một tiến trình riêng
- * cưỡng chế network=hardhat để không kế thừa network Sepolia của preflight.
- *
- * Chạy THẬT cả vòng: deploy theo đúng thứ tự và các giao dịch liên kết của deploy.js, whitelist hai ví,
- * ba bước cấu hình vault (planVaultConfig của BE-13 cho vault mới: ví nhận, tỷ lệ, chế độ), Mint đầu,
- * nạp VNDB demo, mua và bán bằng permit, mint lợi nhuận, ba giao dịch chia, một lần rút. Mỗi giao dịch
- * cộng `estimateGas` vào đúng thao tác và đếm một; số giao dịch là số đo, không gõ tay.
- */
 async function measureLocalGas() {
   const hre = require('hardhat');
   if (hre.network.name !== 'hardhat') refuse('Mô phỏng gas chỉ được chạy trên hardhat nội bộ.');
@@ -104,7 +87,6 @@ async function measureLocalGas() {
     return factory.attach(receipt.contractAddress);
   }
 
-  // deploy.js: chín constructor theo đúng thứ tự, rồi liên kết và cấp vai.
   const wpt = await deploy('ProjectToken', ['Wind Power Token', 'WPT', 0, admin.address, wptSupplyCap]);
   const vnd = await deploy('VNDToken', [admin.address]);
   const distributor = await deploy('ProfitDistributor', [await wpt.getAddress(), await vnd.getAddress(), admin.address]);
@@ -127,16 +109,13 @@ async function measureLocalGas() {
     await send('deploy', settlement.grantRole.populateTransaction(await settlement[roleName](), admin.address));
   }
   await send('deploy', wpt.grantRole.populateTransaction(await wpt.SNAPSHOT_ROLE(), await distributor.getAddress()));
-  // ensureApplicationSignerRole của deploy.js: chỉ gửi khi constructor chưa cấp.
   for (const roleName of ['MINTER_ROLE', 'AGENT_ROLE']) {
     const role = await wpt[roleName]();
     if (!(await wpt.hasRole(role, admin.address))) await send('deploy', wpt.grantRole.populateTransaction(role, admin.address));
   }
 
-  // Bước 7 runbook: whitelist PAYOUT_WALLET và INVESTOR_WALLET.
   for (const wallet of [payout, investor]) await send('whitelist', registry.registerIdentity.populateTransaction(wallet.address, 704));
 
-  // Lượt 12: ví nhận, PERCENT 20% (tỷ lệ mặc định của vault mới là 0), chế độ PERCENT.
   await send('vault-config', vault.setPayoutWallet.populateTransaction(payout.address));
   await send('vault-config', vault.setPercentRate.populateTransaction(DEMO.percentBps));
   await send('vault-config', vault.setLockMode.populateTransaction(2));
@@ -144,7 +123,6 @@ async function measureLocalGas() {
   await send('mint-initial', wpt.mintInitialSupply.populateTransaction(await vault.getAddress(), DEMO.initialSupply));
   await send('payment-mint', vnd.mint.populateTransaction(investor.address, DEMO.investorVndb));
 
-  // Lượt 13.4, 13.5: Nhà đầu tư chỉ KÝ permit (không gửi gì); ví ký máy chủ gửi hai lệnh khớp.
   const { buildPermitTypedData } = await import('../../shared/src/permit.js');
   const { chainId } = await h.provider.getNetwork();
   async function permit(token, value) {
@@ -167,7 +145,6 @@ async function measureLocalGas() {
 
   await send('profit-mint', vnd.mint.populateTransaction(await distributor.getAddress(), DEMO.profit));
 
-  // Lượt 13.7 với hai người nhận: tạo kỳ từ quỹ, chốt kỳ vault bằng TOÀN BỘ số của kỳ, một lô.
   await send('distribute', distributor.createDistributionFromPool.populateTransaction('op05-ky-1'));
   const id = (await distributor.distributionsCount()) - 1n;
   await send('distribute', vault.closePeriod.populateTransaction(1n, DEMO.profit));
@@ -193,7 +170,6 @@ async function estimateOperationGas() {
   return withCycleTotal(Object.fromEntries(Object.entries(JSON.parse(line.slice(GAS_OUTPUT_PREFIX.length)))
     .map(([op, value]) => [op, { gas: BigInt(value.gas), txs: value.txs }])));
 }
-/** `demo-cycle` = tổng các thao tác từ `vault-config` đến `withdraw`. */
 function withCycleTotal(estimates) {
   const cycle = { gas: 0n, txs: 0 };
   for (const op of CYCLE_OPERATIONS) {
@@ -202,7 +178,6 @@ function withCycleTotal(estimates) {
   }
   return { ...estimates, 'demo-cycle': cycle };
 }
-/** Bảng theo thao tác, mỗi dòng ghi ví gửi. Phí dự trù đã gồm dự phòng. */
 function gasTable(estimates, price, operations = OPERATIONS) {
   const rows = operations.map((op) => `| ${op} | ${estimates[op].txs} | ${estimates[op].gas} | ${ethers.formatEther(feeBudget(estimates[op].gas, price))} | ${SENDER} |`);
   return ['| Thao tác | Số giao dịch | Gas mô phỏng | Phí dự trù (ETH) | Ví gửi |', '|---|---|---|---|---|', ...rows].join('\n');
@@ -259,15 +234,12 @@ async function main() {
     console.log('Dùng: node scripts/fund-sepolia.js <đích> (--eth <số ETH> | --for <' + OPERATIONS.join('|') + '>) [--dry-run]\n--eth là số dư cần có, không phải số gửi thêm. --for dùng gas đo bằng bytecode cục bộ và giá Sepolia hiện tại, dự phòng 20%.');
     return;
   }
-  // Dùng transport sẵn có của Hardhat để giữ cấu hình RPC, timeout và http_proxy/no_proxy.
-  // Chạy bằng node vẫn nhận tham số CLI; không gọi hardhat run và không đổi deploy.js.
   process.env.HARDHAT_NETWORK = 'sepolia';
   const { ethers: hardhatEthers } = require('hardhat');
   await fund(opts, { provider: hardhatEthers.provider });
 }
 module.exports = { OPERATIONS, CYCLE_OPERATIONS, SENDER, assertSepolia, assertTarget, planFunding, feeBudget, gasPriceOf, gasTable, parseArgs, fund, estimateOperationGas, withCycleTotal, safeFundingMessage };
 if (require.main === module) main().catch((error) => {
-  // RPC errors may embed URLs/API keys or request bodies: never print raw error objects.
   console.error('LỖI: ' + safeFundingMessage(error));
   process.exitCode = 1;
 });

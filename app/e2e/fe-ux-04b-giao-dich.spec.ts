@@ -1,12 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * FE-UX-04b: màn Giao dịch token (`/trade`). Chỉ chạy trên project `mock` (không có trong `testMatch` của project
- * `hardhat`), vai Nhà đầu tư; KHÔNG gửi lệnh, không đổi dữ liệu. Không giả định trần số lượng hay điều kiện đạt (phụ
- * thuộc nguồn cung do tệp chạy trước tạo). Luồng mua, bán, ký, tạm dừng do `ops-transactions`, `permit-order`,
- * `recall` phủ.
- */
-
 async function actAsInvestor(context: BrowserContext, baseURL: string) {
   await context.addCookies([
     { name: 'bidv_channel', value: 'investor', url: baseURL },
@@ -14,7 +7,6 @@ async function actAsInvestor(context: BrowserContext, baseURL: string) {
   ]);
 }
 
-/** "Tải xong" như nhau ở mốc và nhánh mới: `networkidle`, rồi hết chữ "Đang đọc số dư và thông tin token". */
 async function openTrade(page: Page) {
   await page.goto('/trade');
   await page.waitForLoadState('networkidle');
@@ -23,10 +15,6 @@ async function openTrade(page: Page) {
     .toBe(false);
 }
 
-/**
- * Số `role` trong `main` đo trên `release/ui-v2` @ e914807 TRƯỚC khi sửa, bằng chính ca 1 chạy trên máy chủ MỚI
- * trong lượt e2e mock đầy đủ (spec chép vào bản mốc).
- */
 const ROLE_COUNTS = { status: 0, note: 1, alert: 0 };
 
 async function countRoles(page: Page) {
@@ -110,7 +98,6 @@ test.describe('FE-UX-04b Giao dịch token', () => {
     }
   });
 
-  /** Số action khi mở màn (QĐ-2), cách đếm như `fix-04-noi-du-lieu-that.spec.ts`, thêm chờ 1 giây. */
   test('ca 4: mở /trade đúng 1 action', async ({ browser, baseURL }) => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await actAsInvestor(ctx, baseURL!);

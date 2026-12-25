@@ -6,12 +6,6 @@ import { describe, expect, it } from 'vitest';
 import { WithdrawReviewItem } from '@/components/vault/withdraw-review-item';
 import type { WithdrawReviewView } from '@/lib/bank/withdraw.service';
 
-/**
- * FE-UX-03c (design mục 3): số lời gọi action và effect của màn `/vault` (QĐ-2), và một dòng "Lệnh rút cần xem
- * xét" dựng bằng dữ liệu giả (QĐ-5). Mock không tạo được lệnh `NEEDS_REVIEW`, `PAYOUT_REVIEW`, nên kiểm ô, nút
- * và `disabled` ở đây.
- */
-
 describe('FE-UX-03c số lời gọi action và effect trong vault-status.tsx', () => {
   const source = readFileSync(join(__dirname, '..', 'src/components/pages/vault-status.tsx'), 'utf8');
   const count = (needle: string) => source.split(needle).length - 1;
@@ -57,7 +51,6 @@ function render(row: WithdrawReviewView, canResolve: boolean, busy: boolean) {
 }
 
 const text = (html: string) => html.replace(/<[^>]+>/g, '');
-/** Các thẻ mở `<button>` có chữ đúng `name`. */
 function buttons(html: string, name: string): string[] {
   return [...html.matchAll(/<button\b[^>]*>(.*?)<\/button>/g)]
     .filter((match) => text(match[1]!).trim() === name)

@@ -9,13 +9,6 @@ import { KycPage } from '@/components/pages/kyc';
 import { ReconciliationPage } from '@/components/pages/reconciliation';
 import { MOCK_PROJECTS, MOCK_WIND_STATS } from '@/lib/mock-data';
 
-/**
- * FE-UX-06a (design mục 3): mã nguồn ba màn dữ liệu mẫu và `FilterBtn` dùng chung (QĐ-2, QĐ-4).
- *
- * `TxLink` của `/assets` gọi `useSelectedChain`, hàm này đọc `usePublicConfig` và ném lỗi khi thiếu `ConfigProvider`:
- * giả `useSelectedChain` trả chain `mock` (không có explorer nên `TxLink` ra `span`). `HoverHint`, `DropdownMenu` dựng
- * được bằng `renderToStaticMarkup`, không cần giả.
- */
 vi.mock('@/lib/chains/use-selected-chain', () => ({ useSelectedChain: () => ({ chain: 'mock' }) }));
 
 const read = (file: string) => readFileSync(join(__dirname, '..', 'src/components', file), 'utf8');
@@ -97,7 +90,6 @@ const kpis = (html: string) =>
     label: text(match[2]),
   }));
 const heads = (html: string) => [...html.matchAll(/<th data-slot="table-head"[^>]*>(.*?)<\/th>/g)].map((m) => text(m[1]));
-/** Thẻ mở của phần tử có chữ (con trực tiếp) hoặc thuộc tính khớp. */
 const openTag = (html: string, pattern: RegExp) => html.match(pattern)?.[0] ?? '';
 const POC = 'Chưa hỗ trợ trong PoC';
 

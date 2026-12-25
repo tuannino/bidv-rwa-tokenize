@@ -13,13 +13,6 @@ import type { ILedgerPort } from '@/lib/ledger/ledger.port';
 import { resetServerEnvCache } from '@/lib/config/env';
 import { placeSignedOrder } from './helpers/permit-signer';
 
-/**
- * FE-07 trên nút Hardhat thật: đổi giá qua `setIssuePrice` chờ biên nhận rồi mới ghi database;
- * `OrderSettlement.price` đọc lại bằng giá mới; lệnh mua đặt sau đó chốt và quyết toán theo giá mới.
- *
- * Chạy khi có `TEST_HARDHAT_RPC` (reset nút trước tệp: `bash scripts/evm-local.sh reset`).
- */
-
 const HARDHAT_RPC = process.env.TEST_HARDHAT_RPC;
 const CHAIN = 'hardhat-local';
 const ADMIN = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' as Hex;
@@ -141,7 +134,6 @@ live('FE-07: đổi giá phát hành trên nút Hardhat thật', () => {
     expect(changed.ok, changed.ok ? '' : changed.error).toBe(true);
     if (!changed.ok) return;
 
-    // Hợp đồng đã đổi: setIssuePrice chỉ trả ok sau biên nhận CONFIRMED.
     expect(await directLedger.quotePurchase(1n)).toBe(next);
     const view = await getIssuePrice(CHAIN);
     expect(view).toMatchObject({ priceVnd: next.toString(), configuredPriceVnd: next.toString(), warning: null, onChain: true });

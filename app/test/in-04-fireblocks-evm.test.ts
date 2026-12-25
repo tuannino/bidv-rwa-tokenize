@@ -11,18 +11,10 @@ import { resetSignerCache, type ISigner } from '@/lib/signer';
 import { getStore, getTokenRequestStore, resetMemoryStore, resetStoreCache } from '@/lib/store';
 import { FakeFireblocks, type Broadcaster } from './helpers/fake-fireblocks';
 
-/**
- * IN-04 ca 12 tới 14 trên nút Hardhat THẬT (`TEST_HARDHAT_RPC`, nút vừa dựng lại bằng
- * `scripts/evm-local.sh reset`). Khách Fireblocks giả "phát lên nút" bằng `eth_sendTransaction` từ vault
- * giả là tài khoản Hardhat #7 (nút mở khoá sẵn, không có khoá nào trong test); tài khoản #0 (quản trị
- * khi triển khai) cấp vai cho vault. Mọi đọc, mô phỏng, biên nhận đi qua adapter EVM thật.
- */
-
 const HARDHAT_RPC = process.env.TEST_HARDHAT_RPC;
 const CHAIN = 'hardhat-local' as const;
 const ADMIN = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const ADMIN_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
-/** Vault Fireblocks giả: tài khoản Hardhat #7. */
 const VAULT = '0x14dC79964da2C08b23698B3D3cc7Ca32193d9955';
 const SPV = getContractAddress(CHAIN, 'SpvPaymentVault');
 const TOKEN = getContractAddress(CHAIN, 'ProjectToken');
@@ -46,7 +38,6 @@ async function rpc<T>(method: string, params: unknown[]): Promise<T> {
   return body.result as T;
 }
 
-/** "Phát lên nút": gửi đúng `to`, `data` từ địa chỉ vault giả; Hardhat tự đào khối. */
 const broadcastFromVault: Broadcaster = (call) =>
   rpc<string>('eth_sendTransaction', [{ from: VAULT, to: call.contract, data: call.data }]);
 
@@ -74,7 +65,6 @@ async function wait(ledger: ILedgerPort, tx: TxResult) {
   expect(receipt.status).toBe('CONFIRMED');
 }
 
-/** Chỉ lời gọi quản trị cấp vai, ngoài ABI dùng chung của ứng dụng (ứng dụng không cấp vai). */
 const GRANT_ROLE_ABI = parseAbi(['function grantRole(bytes32 role, address account)']);
 
 const live = HARDHAT_RPC ? describe.sequential : describe.skip;

@@ -15,19 +15,6 @@ import { usePublicConfig } from '@/lib/config/config-context';
 import { useWalletStatus } from '@/lib/hooks/use-wallet-status';
 import { chainIdLabel } from '@/lib/wallet/wallet-status';
 
-/**
- * Trang KẾT NỐI VÍ của kênh nhà đầu tư.
- *
- * Chỉ làm một việc: chuyển trạng thái từ `useWalletStatus` thành màn hình tương ứng
- * (design.md mục 3). Không có phép quyết định nào ở đây — thêm một điều kiện `if` về ví vào
- * file này là bắt đầu có nguồn sự thật thứ hai.
- *
- * Ví ở màn này CHỈ dùng cho thao tác của nhà đầu tư (R7.1). Thao tác đặc quyền của ngân hàng
- * ký bằng khóa phía máy chủ qua `ISigner`, không đi qua ví trình duyệt (R7.2).
- *
- * Kết nối ví KHÔNG phải đăng nhập: chưa có chữ ký thì chưa chứng minh được ai sở hữu ví, nên
- * địa chỉ ví không được dùng để cấp quyền. Việc đó thuộc AU-01.
- */
 export function WalletConnectPage() {
   const { status, switchToExpected, switching, switchError, disconnect } = useWalletStatus();
 
@@ -37,10 +24,6 @@ export function WalletConnectPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Ví của tôi</h1>
       </header>
 
-      {/*
-        Mỗi nhánh trả về đúng một khối. Dùng switch thay vì chuỗi `&&` để TypeScript kiểm
-        được là đã phủ hết trạng thái: thêm kind mới mà quên xử lý là đỏ ngay lúc typecheck.
-      */}
       {renderStatus()}
 
       <WalletScopeNote />
@@ -84,10 +67,6 @@ export function WalletConnectPage() {
             switching={switching}
             error={switchError}
           >
-            {/*
-              R4.1/R4.2: lệch mạng có HAI cách sửa và người dùng được chọn. Hệ thống không tự
-              đổi mạng của ví, cũng không tự đổi mạng của trang.
-            */}
             <UseWalletChainButton walletChainKey={status.walletChainKey} />
           </WrongChainBanner>
         );
@@ -104,10 +83,6 @@ export function WalletConnectPage() {
   }
 }
 
-/**
- * R6.3 — khung chờ có kích thước gần với nội dung thật, để nội dung không nhảy khi hiện ra.
- * Lần kết xuất đầu luôn đi vào đây vì `useIsMounted` trả `false` ở server (R6.1).
- */
 function WalletSkeleton() {
   return (
     <div aria-busy="true" className="grid gap-6 min-[1100px]:grid-cols-12">
@@ -127,7 +102,6 @@ function WalletSkeleton() {
   );
 }
 
-/** R4.3 — chế độ mô phỏng: nói rõ không cần ví, và KHÔNG cảnh báo sai mạng. */
 function MockNotice() {
   return (
     <Card>
@@ -159,10 +133,6 @@ function MockNotice() {
   );
 }
 
-/**
- * Mạng không thuộc họ EVM (Stellar). Ví trình duyệt hiện tại không nói được giao thức đó, nên
- * mời cài ví ở đây là vô nghĩa — nói thẳng là chưa hỗ trợ.
- */
 export function UnsupportedChainNotice({ chainLabel }: { chainLabel: string }) {
   return (
     <Card>
@@ -186,7 +156,6 @@ export function UnsupportedChainNotice({ chainLabel }: { chainLabel: string }) {
   );
 }
 
-/** Có ví nhưng chưa kết nối. Giải thích vì sao cần kết nối trước khi mời bấm. */
 function DisconnectedCard() {
   return (
     <Card>
@@ -208,11 +177,6 @@ function DisconnectedCard() {
           <li>Ngắt kết nối được bất cứ lúc nào.</li>
         </ul>
 
-        {/*
-          Dùng `ConnectButton.Custom` để nút mang đúng kiểu của hệ thống thiết kế và nhãn
-          tiếng Việt, nhưng hộp thoại chọn ví vẫn là của RainbowKit: không dựng lại phần
-          khó (phát hiện ví, deep link, WalletConnect).
-        */}
         <ConnectButton.Custom>
           {({ openConnectModal, connectModalOpen }) => (
             <Button onClick={openConnectModal} disabled={connectModalOpen}>
@@ -226,13 +190,6 @@ function DisconnectedCard() {
   );
 }
 
-/**
- * Lối sửa thứ hai cho trạng thái lệch mạng: giữ nguyên mạng của ví, đổi mạng của TRANG.
- *
- * Chỉ hiện khi mạng đó đang chọn được. Không kiểm điều này thì nút bấm xong không có gì xảy
- * ra — `useSelectedChain` lặng lẽ lùi về mạng mặc định khi lựa chọn không dùng được, và
- * người dùng sẽ tưởng nút bị hỏng.
- */
 function UseWalletChainButton({ walletChainKey }: { walletChainKey: ChainKey }) {
   const config = usePublicConfig();
   const { setChain } = useSelectedChain();
@@ -247,7 +204,6 @@ function UseWalletChainButton({ walletChainKey }: { walletChainKey: ChainKey }) 
   );
 }
 
-/** Ranh giới với thao tác của ngân hàng (R7.1, R7.2) và với AU-01. */
 function WalletScopeNote() {
   return (
     <Alert tone="info" icon={<ShieldCheck className="mt-px size-[18px] shrink-0" aria-hidden="true" />}>

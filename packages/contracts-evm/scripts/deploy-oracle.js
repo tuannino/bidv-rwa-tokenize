@@ -1,8 +1,6 @@
 const { wptSupplyCap } = require("../../shared/src/token-parameters.json");
 const { ethers, network } = require("hardhat");
 
-// Deploy bản CÓ ORACLE: ProjectToken + VND + EnergyOracle + ProfitDistributorOracle + Redemption.
-//   npx hardhat run scripts/deploy-oracle.js --network besu
 async function main() {
   const [admin] = await ethers.getSigners();
   console.log("Mạng:", network.name, "| Admin:", admin.address);
@@ -23,7 +21,6 @@ async function main() {
     admin.address,
   ]);
 
-  // Distributor cần quyền chốt snapshot trên WPT
   await wpt.grantRole(await wpt.SNAPSHOT_ROLE(), await dist.getAddress());
 
   console.log("\n=== ĐỊA CHỈ ===");

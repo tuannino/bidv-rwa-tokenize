@@ -1,15 +1,4 @@
 #![no_std]
-//! Revenue Oracle — Hợp đồng đưa DOANH THU KỲ lên chuỗi.
-//! ---------------------------------------------------------------------------
-//! Tách nguồn doanh thu ra khỏi hợp đồng chia lợi nhuận: một vai `reporter`
-//! (nên là ví multisig hoặc quy trình ký nhiều bên của ngân hàng) báo cáo doanh
-//! thu từng kỳ; admin `finalize` để khóa số liệu trước khi chia. Hợp đồng chia
-//! (profit_distributor_pull) đọc từ đây thay vì để một khóa đơn tự đặt doanh thu.
-//!
-//! Vòng đời một kỳ:
-//!   report(period_id, revenue)   -> reporter ký, ghi/điều chỉnh khi CHƯA finalize
-//!   finalize(period_id)          -> admin ký, khóa số liệu (bất biến sau đó)
-//!   get(period_id) / is_finalized(period_id)  -> hợp đồng chia đọc
 
 use soroban_sdk::{contract, contracterror, contractimpl, contracttype, Address, Env, Symbol};
 
@@ -71,7 +60,6 @@ impl RevenueOracle {
         Ok(())
     }
 
-    /// Đổi vai reporter (ví dụ chuyển sang ví multisig mới). Chỉ admin.
     pub fn set_reporter(env: Env, new_reporter: Address) -> Result<(), Error> {
         admin(&env).require_auth();
         env.storage().instance().set(&OKey::Reporter, &new_reporter);
@@ -81,7 +69,6 @@ impl RevenueOracle {
         Ok(())
     }
 
-    /// Báo cáo doanh thu kỳ. Reporter ký. Ghi hoặc điều chỉnh khi kỳ CHƯA finalize.
     pub fn report(env: Env, period_id: u32, revenue: i128) -> Result<(), Error> {
         reporter(&env).require_auth();
         bump(&env);
@@ -104,7 +91,6 @@ impl RevenueOracle {
         Ok(())
     }
 
-    /// Khóa số liệu kỳ. Sau khi finalize không sửa được nữa. Chỉ admin.
     pub fn finalize(env: Env, period_id: u32) -> Result<(), Error> {
         admin(&env).require_auth();
         bump(&env);
@@ -157,13 +143,11 @@ mod test {
 
         c.report(&1u32, &1_000_000);
         assert_eq!(c.get(&1u32), Some(1_000_000));
-        // Điều chỉnh khi chưa finalize.
         c.report(&1u32, &1_200_000);
         assert_eq!(c.get(&1u32), Some(1_200_000));
 
         c.finalize(&1u32);
         assert!(c.is_finalized(&1u32));
-        // Sau finalize không sửa được.
         assert!(c.try_report(&1u32, &9_999).is_err());
     }
 }

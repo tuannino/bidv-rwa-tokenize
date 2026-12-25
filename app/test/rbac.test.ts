@@ -22,12 +22,6 @@ import {
 } from '@/lib/rbac/demo-payment';
 import { assertCanConfigure, isConfigRole } from '@/lib/rbac/config-role';
 
-/**
- * FE-20 ca 1 — danh sách vai trò là bốn giá trị theo tài liệu yêu cầu.
- *
- * Kiểm CẢ HAI chiều: bốn vai mới có mặt, và hai vai đã gỡ không còn. Chỉ kiểm chiều "có mặt"
- * thì một lần thêm lại `AUDITOR` vào `ROLES` sẽ lọt, tức phân quyền nói khác tài liệu.
- */
 describe('RBAC — bốn vai trò theo tài liệu yêu cầu (FE-20 ca 1)', () => {
   it('đúng bốn vai: INVESTOR, SELLER, TELLER, CONTROLLER', () => {
     expect([...ROLES]).toEqual(['INVESTOR', 'SELLER', 'TELLER', 'CONTROLLER']);
@@ -36,7 +30,6 @@ describe('RBAC — bốn vai trò theo tài liệu yêu cầu (FE-20 ca 1)', () 
   it('hai vai cũ KHÔNG còn trong danh sách', () => {
     for (const removed of ['BANK_ADMIN', 'COMPLIANCE', 'AUDITOR']) {
       expect((ROLES as readonly string[]).includes(removed), `${removed} đã gỡ`).toBe(false);
-      // Và không còn là vai hợp lệ, nên cookie mang giá trị cũ không có quyền nào (BE-13 QĐ-A).
       expect(isRole(removed), `${removed} không còn hợp lệ`).toBe(false);
     }
   });
@@ -49,17 +42,9 @@ describe('RBAC — bốn vai trò theo tài liệu yêu cầu (FE-20 ca 1)', () 
 });
 
 describe('RBAC — can(role, action)', () => {
-  /**
-   * FE-22 ca 9 — đóng đường đi vòng qua lập–duyệt.
-   *
-   * Trước FE-22 Giao dịch viên có `token:mint` / `token:burn`, tức tự tạo và huỷ token được mà
-   * không qua Kiểm soát viên — BE-12 thành hình thức. Đột biến "trả lại `token:mint` cho TELLER"
-   * phải làm ca này đỏ.
-   */
   it('FE-22 ca 9 — Giao dịch viên không còn quyền tạo và huỷ token trực tiếp', () => {
     expect(can('TELLER', 'token:mint')).toBe(false);
     expect(can('TELLER', 'token:burn')).toBe(false);
-    // Và không vai nào khác nhận thay: đường duy nhất là lập (TELLER) rồi duyệt (CONTROLLER).
     for (const role of ROLES) {
       expect(can(role, 'token:mint'), `${role} × token:mint`).toBe(false);
       expect(can(role, 'token:burn'), `${role} × token:burn`).toBe(false);
@@ -89,17 +74,12 @@ describe('RBAC — can(role, action)', () => {
   });
 
   it('ba quyền của vai tuân thủ cũ vẫn có chủ, và chủ đó là TELLER', () => {
-    // Gỡ một vai mà không kiểm chỗ này thì quyền của nó thành VÔ CHỦ: bảng vẫn khai hành
-    // động, số đếm không giảm nên `verify-arch-rules.sh` vẫn xanh, mà không ai làm được
-    // việc đó nữa. Triệu chứng chỉ hiện ra khi có người bấm nút trên giao diện.
     for (const action of ['investor:whitelist', 'kyc:approve', 'token:freeze'] as const) {
       expect(can('TELLER', action), `TELLER phải làm được ${action}`).toBe(true);
     }
   });
 
   it('cổng khu vực nhà đầu tư: CHỈ INVESTOR có portfolio:read', () => {
-    // Đây là điểm FE-01 v1 làm sai: v1 dùng `balance:read` làm cổng kênh, mà quyền đó
-    // nằm trong READ_ONLY nên cả bốn vai đều có -> guard không chặn được ai.
     expect(can('INVESTOR', 'portfolio:read')).toBe(true);
 
     for (const role of ['SELLER', 'TELLER', 'CONTROLLER'] as const) {
@@ -115,8 +95,6 @@ describe('RBAC — can(role, action)', () => {
   });
 
   it('portfolio:read KHÔNG bị lẫn vào nhóm chỉ-đọc dùng chung', () => {
-    // Chốt bằng test để lần sau ai thêm nó vào READ_ONLY là đỏ ngay, không phải phát hiện
-    // bằng cách bấm thử trên giao diện.
     const readOnlyShared = ['balance:read', 'txn:read', 'audit:read'] as const;
     for (const action of readOnlyShared) {
       expect(can('CONTROLLER', action), `CONTROLLER vẫn phải có ${action}`).toBe(true);
@@ -127,22 +105,17 @@ describe('RBAC — can(role, action)', () => {
   });
 
   it('lệnh mua: nhà đầu tư ĐẶT, ngân hàng KHỚP — hai quyền tách rời', () => {
-    // Gộp hai quyền làm một thì ai đặt được lệnh cũng tự khớp được lệnh của mình,
-    // tức tự rút WPT khỏi ví thanh toán SPV theo ý mình.
     expect(can('INVESTOR', 'order:place')).toBe(true);
     expect(can('INVESTOR', 'order:execute')).toBe(false);
 
     expect(can('TELLER', 'order:execute')).toBe(true);
     expect(can('TELLER', 'order:place')).toBe(false);
 
-    // Kiểm soát viên giám sát nhưng không chạm tiền: không đặt, không khớp.
     expect(can('CONTROLLER', 'order:place')).toBe(false);
     expect(can('CONTROLLER', 'order:execute')).toBe(false);
   });
 
   it('order:read:all là thứ phân biệt R5.1 với R5.2, không phải if role', () => {
-    // Cả bốn vai đọc được sổ lệnh, nhưng chỉ nhà đầu tư bị buộc lọc theo ví mình.
-    // BE-14 việc 12: Người bán xem toàn bộ như hai vai vận hành.
     for (const role of ROLES) {
       expect(can(role, 'order:read'), `${role} phải đọc được lệnh`).toBe(true);
     }
@@ -160,11 +133,9 @@ describe('RBAC — can(role, action)', () => {
   });
 
   it('role lạ KHÔNG mặc định cho qua', () => {
-    // Đây là điểm dễ sai nhất: fail-open ở kiểm quyền là lỗ hổng thật.
     for (const value of ['admin', 'ADMIN', '', null, undefined, 42, {}]) {
       expect(can(value, 'token:mint'), `${String(value)} không được mint`).toBe(false);
     }
-    // BE-13 QĐ-A: vai lạ không còn đọc được gì (trước đây mượn quyền đọc của SELLER).
     expect(can('nguoi-la', 'balance:read')).toBe(false);
   });
 
@@ -182,13 +153,6 @@ describe('RBAC — can(role, action)', () => {
   });
 });
 
-/**
- * BE-13 ca 1 (phần RBAC), QĐ-A: vai lạ KHÔNG có quyền nào.
- *
- * Thay cho `FALLBACK_ROLE` của FE-20 (quy vai lạ về `SELLER`). Từ BE-13 cả bốn vai đều có quyền
- * ghi (Người bán có `vault:withdraw`), nên quy vai lạ về BẤT KỲ vai nào cũng là cho một cookie gõ
- * sai một quyền ghi. Đột biến 16a ("`can` quy vai lạ về `SELLER`") phải làm các ca dưới đỏ.
- */
 describe('BE-13 ca 1: RBAC đóng cho vai lạ (QĐ-A)', () => {
   const STRANGE = ['UNKNOWN', 'nguoi-la', 'seller', 'BANK_ADMIN', '', ' ', null, undefined, 42, 0, {}, [], 'SELLER ', '{"role":"SELLER"}'];
 
@@ -234,28 +198,9 @@ describe('BE-13 ca 1: RBAC đóng cho vai lạ (QĐ-A)', () => {
   });
 });
 
-// ===========================================================================
-//  BE-08 — quyền cho ba luồng: khớp lệnh mua, chia lợi nhuận, tất toán
-// ===========================================================================
-
-/**
- * Bảng quyền hiện có TRƯỚC BE-08, chép từ `git show dev:app/src/lib/rbac/permissions.ts`.
- *
- * Dùng làm mốc chống hồi quy: thêm quyền thì không được làm mất quyền cũ. Không có mốc này
- * thì một lần sắp xếp lại `ROLE_PERMISSIONS` là đủ để lặng lẽ gỡ quyền của một vai, và
- * triệu chứng chỉ hiện ra khi có người bấm nút trên giao diện.
- */
 const PERMISSIONS_BEFORE_BE08: Record<Role, readonly Action[]> = {
   INVESTOR: ['token:transfer', 'portfolio:read', 'balance:read', 'txn:read'],
-  /**
-   * FE-20: vai MỚI, không có mốc trước BE-08 nên để rỗng.
-   *
-   * Rỗng ở đây là "chưa có gì phải giữ", KHÔNG phải "không cần kiểm". Để `Record` đủ bốn vai
-   * thay vì `Partial` là để lần sau ai thêm vai thứ năm phải quyết định ở đây, chứ không im
-   * lặng nhận một mốc rỗng mà không ai xem lại.
-   */
   SELLER: [],
-  /** Giao dịch viên = vai ngân hàng cũ đổi tên, nên mốc của nó chép y nguyên. */
   TELLER: [
     'token:mint',
     'token:burn',
@@ -267,15 +212,9 @@ const PERMISSIONS_BEFORE_BE08: Record<Role, readonly Action[]> = {
     'txn:read',
     'audit:read',
   ],
-  /**
-   * FE-20: Kiểm soát viên nhận phần CHỈ ĐỌC của vai kiểm toán cũ, nên mốc lấy đúng ba quyền
-   * đọc đó. Cố ý KHÔNG lấy mốc của vai tuân thủ cũ: ba quyền ghi của vai đó
-   * (`investor:whitelist`, `kyc:approve`, `token:freeze`) chuyển sang `TELLER`, không sang đây.
-   */
   CONTROLLER: ['balance:read', 'txn:read', 'audit:read'],
 };
 
-/** Hành động đã có trước BE-08 — dùng để tính "hành động mới" mà không phải đếm tay. */
 const ACTIONS_BEFORE_BE08: readonly Action[] = [
   'token:mint',
   'token:burn',
@@ -290,12 +229,6 @@ const ACTIONS_BEFORE_BE08: readonly Action[] = [
   'portfolio:read',
 ];
 
-/**
- * Ma trận quyền của 10 hành động BE-08 thêm vào (docs/be-08-rbac-actions/design.md §2).
- *
- * Liệt kê vai ĐƯỢC PHÉP; mọi vai còn lại phải bị chặn. Viết theo hướng này thay vì
- * liệt kê cả hai phía để không có kẽ hở: thêm vai mới vào `ROLES` là test tự kiểm luôn.
- */
 const NEW_ACTIONS: ReadonlyArray<{ action: Action; allowed: readonly Role[]; why: string }> = [
   { action: 'order:place', allowed: ['INVESTOR'], why: 'nhà đầu tư đặt lệnh, ngân hàng không đặt thay' },
   { action: 'order:execute', allowed: ['TELLER'], why: 'chỉ ngân hàng khớp lệnh và chuyển tiền' },
@@ -313,17 +246,6 @@ const NEW_ACTIONS: ReadonlyArray<{ action: Action; allowed: readonly Role[]; why
   { action: 'demo:mint-payment', allowed: ['TELLER'], why: 'chỉ môi trường thử, và còn cần cờ' },
 ];
 
-/**
- * Ba hành động sổ lệnh do BE-02 khai thêm, ngoài hai `order:*` mà BE-08 đã có.
- *
- * Bảng này tách khỏi `NEW_ACTIONS` chứ không nhập chung, vì `NEW_ACTIONS` là ma trận của
- * đúng 10 hành động BE-08 (đối chiếu `docs/be-08-rbac-actions/design.md` §2) và
- * `docs/tech-report.md` 3.3 đang đếm theo con số đó. Nhập chung là làm cả hai chỗ nói sai
- * nguồn gốc của quyền.
- *
- * Cần có mặt ở đây vì phép kiểm "mọi hành động đều có dòng trong bảng test" cộng hai bảng
- * lại rồi đối chiếu với `ACTIONS`.
- */
 const BE02_ACTIONS: ReadonlyArray<{ action: Action; allowed: readonly Role[]; why: string }> = [
   {
     action: 'order:expire',
@@ -342,15 +264,6 @@ const BE02_ACTIONS: ReadonlyArray<{ action: Action; allowed: readonly Role[]; wh
   },
 ];
 
-/**
- * Bốn cổng KHU VỰC do FE-20 khai. Bảng riêng, cùng lý do `BE02_ACTIONS` tách khỏi
- * `NEW_ACTIONS`: `NEW_ACTIONS` là ma trận của đúng 10 hành động BE-08 và
- * `docs/tech-report.md` 3.3 đang đếm theo con số đó.
- *
- * Đây là phần chốt cho ca 3, 4 và 5 của FE-20 ở tầng dữ liệu: mỗi dòng liệt kê vai ĐƯỢC
- * PHÉP, và phép kiểm chạy vòng qua `ROLES` nên chiều ngược lại (vai nào bị chặn) được kiểm
- * tự động, không phải liệt kê tay.
- */
 const FE20_AREA_GATES: ReadonlyArray<{ action: Action; allowed: readonly Role[]; why: string }> = [
   {
     action: 'seller:read',
@@ -384,12 +297,6 @@ const FE20_AREA_GATES: ReadonlyArray<{ action: Action; allowed: readonly Role[];
   },
 ];
 
-/**
- * Hai quyền nghiệp vụ lập–duyệt do BE-12 khai. Bảng riêng, cùng lý do các bảng trên tách nhau.
- *
- * Mỗi quyền đúng MỘT vai, và hai vai khác nhau — ca "không vai nào có cả hai" bên dưới kiểm
- * chiều đó cho mọi vai, kể cả vai thêm về sau.
- */
 const BE12_ACTIONS: ReadonlyArray<{ action: Action; allowed: readonly Role[]; why: string }> = [
   {
     action: 'order:draft',
@@ -403,12 +310,6 @@ const BE12_ACTIONS: ReadonlyArray<{ action: Action; allowed: readonly Role[]; wh
   },
 ];
 
-/**
- * FE-22: hai quyền tạo / huỷ token TRỰC TIẾP không còn chủ, và quyền dữ liệu thử thay chỗ của chúng.
- *
- * `allowed: []` là CỐ Ý — ma trận chạy vòng qua `ROLES`, nên dòng này nói "mọi vai đều bị chặn",
- * kể cả vai thêm về sau.
- */
 const FE22_ACTIONS: ReadonlyArray<{ action: Action; allowed: readonly Role[]; why: string }> = [
   { action: 'token:mint', allowed: [], why: 'tạo token chỉ qua lập–duyệt hoặc đường dữ liệu thử' },
   { action: 'token:burn', allowed: [], why: 'huỷ token chỉ qua lập–duyệt' },
@@ -419,17 +320,12 @@ const FE22_ACTIONS: ReadonlyArray<{ action: Action; allowed: readonly Role[]; wh
   },
 ];
 
-/** BE-13 QĐ-B: ba quyền ghi trên vault thanh toán SPV. */
 const BE13_ACTIONS: ReadonlyArray<{ action: Action; allowed: readonly Role[]; why: string }> = [
   { action: 'vault:configure', allowed: ['CONTROLLER'], why: 'Kiểm soát viên cấu hình khoá và ví nhận' },
   { action: 'vault:withdraw', allowed: ['SELLER'], why: 'Người bán tự rút, không qua duyệt (chốt 07/10)' },
   { action: 'vault:reconcile', allowed: ['CONTROLLER'], why: 'xử lý lệnh rút không xác định được kết cục' },
 ];
 
-/**
- * FE-08 QĐ-A: một quyền ghi mới. Kiểm soát viên duyệt tổng số của kỳ chia rồi chia; Giao dịch viên
- * chỉ xem màn chia.
- */
 const FE08_ACTIONS: ReadonlyArray<{ action: Action; allowed: readonly Role[]; why: string }> = [
   {
     action: 'distribution:approve',
@@ -442,26 +338,18 @@ const BE05_ACTIONS: ReadonlyArray<{ action: Action; allowed: readonly Role[]; wh
   { action: 'settlement:recall', allowed: ['CONTROLLER'], why: 'chỉ Kiểm soát viên đóng băng và thu hồi token' },
 ];
 
-/** FE-23 QĐ-7: Nhà đầu tư rút VNDB từ ví của mình, ví của Nhà đầu tư ký. */
 const FE23_ACTIONS: ReadonlyArray<{ action: Action; allowed: readonly Role[]; why: string }> = [
   { action: 'payment:withdraw', allowed: ['INVESTOR'], why: 'chỉ Nhà đầu tư rút VNDB từ ví đã định danh của mình' },
 ];
 
-/** IN-04 QĐ-5: công tắc Lưu ký Fireblocks, hai vai vận hành bật tắt được, mỗi lần ghi sổ. */
 const IN04_ACTIONS: ReadonlyArray<{ action: Action; allowed: readonly Role[]; why: string }> = [
   { action: 'custody:toggle', allowed: ['TELLER', 'CONTROLLER'], why: 'hai vai vận hành bật tắt Lưu ký Fireblocks' },
 ];
 
-/**
- * Quyền bị gỡ CÓ CHỦ Ý so với mốc trước BE-08, kèm task đã gỡ. Phép kiểm "không vai trò nào mất
- * quyền" bỏ qua đúng các cặp này và KHÔNG gì khác — gỡ thêm mà không ghi vào đây vẫn đỏ.
- */
 const INTENTIONALLY_REMOVED: Partial<Record<Role, readonly Action[]>> = {
-  // FE-22 việc 14: đóng đường đi vòng qua lập–duyệt.
   TELLER: ['token:mint', 'token:burn', 'settlement:initiate'],
 };
 
-/** Mọi hành động GHI — không vai chỉ-đọc nào được có, kể cả vai trò lạ. */
 const ALL_WRITE_ACTIONS: readonly Action[] = [
   'token:mint',
   'token:burn',
@@ -504,8 +392,6 @@ describe('RBAC — ma trận quyền ba luồng (BE-08) + cổng khu vực (FE-2
   );
 
   it('mọi hành động mới đều có dòng trong bảng test (R4.4)', () => {
-    // Chốt bằng test để lần sau ai thêm action mà quên test là đỏ ngay, chứ không phải
-    // trông vào việc người review nhớ ra.
     const covered = new Set<string>([
       ...ACTIONS_BEFORE_BE08,
       ...NEW_ACTIONS.map((row) => row.action),
@@ -527,8 +413,6 @@ describe('RBAC — ma trận quyền ba luồng (BE-08) + cổng khu vực (FE-2
   });
 
   it('TELLER KHÔNG đặt lệnh và KHÔNG xác nhận hoàn vốn thay nhà đầu tư', () => {
-    // Ngân hàng làm thay hai việc này thì mất dấu ai đã đồng ý, và sổ kiểm toán không còn
-    // dùng được để đối chiếu trách nhiệm.
     expect(can('TELLER', 'order:place')).toBe(false);
     expect(can('TELLER', 'settlement:confirm')).toBe(false);
   });
@@ -541,8 +425,6 @@ describe('RBAC — ma trận quyền ba luồng (BE-08) + cổng khu vực (FE-2
   });
 
   it('INVESTOR và SELLER KHÔNG có reconcile:read', () => {
-    // `reconcile:read` nằm trong nhóm READ_ONLY (hai vai vận hành tự nhận), còn hai vai này
-    // không spread nhóm đó. Test này chốt lại để không ai "tiện tay" thêm vào.
     for (const role of ['INVESTOR', 'SELLER'] as const) {
       expect(can(role, 'reconcile:read'), role).toBe(false);
       expect(permissionsOf(role), role).not.toContain('reconcile:read');
@@ -555,19 +437,13 @@ describe('RBAC — ma trận quyền ba luồng (BE-08) + cổng khu vực (FE-2
         expect(can(value, action), `${String(value)} không được ${action}`).toBe(false);
       }
     }
-    // BE-13 QĐ-A: trước đây vai lạ mượn quyền đọc của SELLER; nay không còn.
     expect(can('nguoi-la', 'balance:read')).toBe(false);
     expect(can('nguoi-la', 'txn:read')).toBe(false);
   });
 
   it('SELLER chỉ có đúng một quyền GHI là vault:withdraw; CONTROLLER chỉ duyệt và cấu hình, xử lý vault', () => {
-    // BE-13: Người bán tự rút VNDB từ vault, ngoài ra không có quyền ghi nào.
     expect(ALL_WRITE_ACTIONS.filter((action) => can('SELLER', action))).toEqual(['vault:withdraw']);
-    // Kiểm soát viên duyệt việc của người khác, không tự làm: ngoài quyền duyệt, hai quyền
-    // vault (cấu hình khoá, xử lý lệnh rút cần xem xét) và FE-08 duyệt chia không có quyền ghi
-    // nào, kể cả tự rút hay `distribution:execute` trực tiếp.
     const writes = ALL_WRITE_ACTIONS.filter((action) => can('CONTROLLER', action));
-    // IN-04: thêm công tắc Lưu ký Fireblocks (cấu hình dùng chung, không tự phát hành).
     expect(writes).toEqual(['settlement:initiate', 'settlement:recall', 'order:approve', 'vault:configure', 'vault:reconcile', 'distribution:approve', 'custody:toggle']);
   });
 
@@ -576,7 +452,6 @@ describe('RBAC — ma trận quyền ba luồng (BE-08) + cổng khu vực (FE-2
       const both = can(role, 'order:draft') && can(role, 'order:approve');
       expect(both, `${role} có cả order:draft và order:approve`).toBe(false);
     }
-    // Và mỗi quyền có chủ: thiếu chủ thì luồng lập–duyệt chết mà bảng quyền trông vẫn "an toàn".
     expect(ROLES.filter((role) => can(role, 'order:draft'))).toEqual(['TELLER']);
     expect(ROLES.filter((role) => can(role, 'order:approve'))).toEqual(['CONTROLLER']);
   });
@@ -587,7 +462,6 @@ describe('RBAC — ma trận quyền ba luồng (BE-08) + cổng khu vực (FE-2
       const removed = INTENTIONALLY_REMOVED[role] ?? [];
       for (const action of PERMISSIONS_BEFORE_BE08[role]) {
         if (removed.includes(action)) {
-          // Ngoại lệ phải ĐÚNG là đã gỡ — không để danh sách ngoại lệ thành chỗ giấu quyền còn sót.
           expect(now, `${role} phải đã gỡ ${action}`).not.toContain(action);
         } else {
           expect(now, `${role} vẫn phải có ${action}`).toContain(action);
@@ -596,10 +470,6 @@ describe('RBAC — ma trận quyền ba luồng (BE-08) + cổng khu vực (FE-2
     }
   });
 });
-
-// ===========================================================================
-//  BE-08 — chốt chặn HAI LỚP cho chức năng phát hành VNDB demo
-// ===========================================================================
 
 const setFlag = (value: string | undefined) => {
   if (value === undefined) delete process.env.ENABLE_DEMO_PAYMENT_MINT;
@@ -625,7 +495,6 @@ describe('demo:mint-payment — cờ trước, quyền sau', () => {
   });
 
   it('cờ đặt false thì TELLER bị từ chối dù CÓ quyền RBAC', () => {
-    // Đây là điểm chính của hai lớp: quyền RBAC vẫn có, nhưng cờ tắt là chặn.
     setFlag('false');
     expect(can('TELLER', 'demo:mint-payment')).toBe(true);
     expect(canMintDemoPayment('TELLER')).toBe(false);
@@ -642,8 +511,6 @@ describe('demo:mint-payment — cờ trước, quyền sau', () => {
 
   it('cờ tắt: assert ném lỗi nói đúng nguyên nhân là CỜ, không phải vai', () => {
     setFlag('false');
-    // Người vận hành đọc log phải biết đi bật cờ. Nếu message nói "vai TELLER không có
-    // quyền" thì họ sẽ đi sửa bảng quyền — sai chỗ, và mở rộng quyền một cách vô ích.
     expect(() => assertCanMintDemoPayment('TELLER')).toThrow(DemoPaymentMintDisabledError);
     expect(() => assertCanMintDemoPayment('TELLER')).toThrow(/ENABLE_DEMO_PAYMENT_MINT/);
   });
@@ -654,8 +521,6 @@ describe('demo:mint-payment — cờ trước, quyền sau', () => {
       assertCanMintDemoPayment('TELLER');
       expect.unreachable('phải ném lỗi khi cờ tắt');
     } catch (error) {
-      // Kế thừa ForbiddenError là có chủ ý: `lib/bank/authorize.ts` quy lỗi theo instanceof,
-      // nên không phải sửa bảng quy lỗi để có đúng mã HTTP.
       expect(error).toBeInstanceOf(ForbiddenError);
       expect((error as ForbiddenError).action).toBe('demo:mint-payment');
     }
@@ -680,15 +545,7 @@ describe('demo:mint-payment — cờ trước, quyền sau', () => {
   });
 });
 
-// ===========================================================================
-//  FE-22 việc 17 — đường tạo token trực tiếp cho dữ liệu thử: HAI LỚP chặn
-// ===========================================================================
-
 describe('demo:mint-token — cờ trước, quyền sau (cùng khuôn demo:mint-payment)', () => {
-  /**
-   * Đột biến 2 của FE-22 ("bật cờ ở môi trường thật") làm ca này đỏ: môi trường thật là nơi không
-   * ai đặt cờ, nên mặc định phải là TẮT.
-   */
   it('KHÔNG đặt cờ thì mặc định TẮT: Giao dịch viên bị từ chối dù có quyền', () => {
     setTokenFlag(undefined);
     expect(can('TELLER', 'demo:mint-token')).toBe(true);
@@ -718,10 +575,6 @@ describe('demo:mint-token — cờ trước, quyền sau (cùng khuôn demo:mint
     expect(canMintDemoToken('TELLER')).toBe(true);
   });
 });
-
-// ===========================================================================
-//  BE-16 ca 3, 4 — chỉ Giao dịch viên giữ hai quyền tạo ra tiền / token mô phỏng
-// ===========================================================================
 
 describe('BE-16 — Người bán, Nhà đầu tư, Kiểm soát viên KHÔNG có quyền nạp mô phỏng', () => {
   it.each(['demo:mint-payment', 'demo:mint-token'] as const)(

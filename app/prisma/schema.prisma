@@ -1,18 +1,3 @@
-// Lược đồ Postgres cho PoC BIDV RWA (điện gió).
-//
-// Phase 1 dùng Txn + AuditLog (lưu giao dịch mint + dấu vết kiểm quyền).
-// Investor / Role / Permission khai báo SỚM theo steering để Phase 4 (KYC/RBAC/audit thật)
-// chỉ việc chuyển bảng RBAC in-code sang DB, KHÔNG phải đổi chữ ký `can(role, action)`.
-//
-// Áp lược đồ:  npm run db:push      (cần DATABASE_URL trỏ tới Postgres đang chạy)
-//
-// ⚠️ MỌI cột thời gian PHẢI có `@db.Timestamptz(3)`.
-// Mặc định của Prisma là `timestamp(3)` KHÔNG mang timezone. Khi đó driver `pg` đọc giá trị
-// ra và hiểu nó là giờ ĐỊA PHƯƠNG của tiến trình Node, trong khi Postgres (container) ghi
-// bằng UTC -> mốc thời gian bị lệch đúng bằng offset (vd +07 thì lệch 7 giờ), và trang
-// /mint, /audit hiển thị sai giờ. `timestamptz` lưu kèm offset nên đọc ra luôn đúng mốc,
-// bất kể tiến trình Node và Postgres ở timezone nào.
-
 generator client {
   provider = "prisma-client-js"
   output   = "../src/generated/prisma"
@@ -36,21 +21,16 @@ enum AuditOutcome {
   FAILURE
 }
 
-/// Giao dịch đã gửi lên ledger (mọi chain, kể cả mock).
 model Txn {
   id           String   @id @default(uuid())
-  /// ChainKey: hardhat-local | evm | stellar | mock
   chain        String
-  /// Tên nghiệp vụ: mint | whitelist | burn | transfer | freeze | forcedTransfer
   operation    String
   txHash       String
   status       TxStatus
   fromWallet   String?
   toWallet     String?
-  /// Decimal thay vì BigInt: uint256 vượt tầm int8 của Postgres.
   amount       Decimal? @db.Decimal(78, 0)
   reason       String?
-  /// Vai trò đã thực hiện — phục vụ đối soát trách nhiệm.
   actorRole    String
   actorAddress String?
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
@@ -60,11 +40,9 @@ model Txn {
   @@index([txHash])
 }
 
-/// Dấu vết mọi lần kiểm quyền và mọi thao tác đặc quyền (kênh `(audit)` chỉ đọc bảng này).
 model AuditLog {
   id        String       @id @default(uuid())
   actorRole String
-  /// Action của RBAC, vd token:mint
   action    String
   target    String?
   outcome   AuditOutcome
@@ -76,8 +54,6 @@ model AuditLog {
   @@index([actorRole, action])
 }
 
-/// Nguồn sự thật bền của chain mô phỏng khi USE_MOCK_DB=false (OP-07).
-/// Một dòng/chain để mọi thay đổi được tuần tự hoá bằng SELECT ... FOR UPDATE.
 model MockLedgerState {
   chain     String   @id
   version   Int      @default(0)
@@ -85,141 +61,54 @@ model MockLedgerState {
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
 
-// =============================================================================
-//  BE-09 — LỆNH MUA WPT
-// =============================================================================
-
-/// Lệnh mua WPT của nhà đầu tư.
-///
-/// ⚠️ TRẠNG THÁI lưu dạng `String`, KHÔNG dùng enum của Prisma (design BE-09 QĐ-4).
-/// Danh sách giá trị hợp lệ là `ORDER_STATUSES` ở `app/src/lib/store/order.store.port.ts`,
-/// lấy đúng theo mô hình đã chốt ở BE-02:
-///     PLACED → CHECKING → EXECUTING → COMPLETED
-///                │            └────→ FAILED
-///                └────→ REJECTED
-///     PLACED → EXPIRED
-/// Cổng lưu trữ CHẶN giá trị ngoài danh sách ở CẢ hai bản (bộ nhớ + Postgres), vì cột
-/// `String` thì cơ sở dữ liệu không tự chặn được — xem `assertOrderStatus`.
-///
-/// ⚠️ KHÔNG thêm trạng thái mô tả "đã trả tiền nhưng chưa nhận token": chuyển VNDB và
-/// chuyển WPT nằm trong CÙNG một giao dịch on-chain nên tình huống đó không tồn tại, và
-/// mã viết ra để xử lý nó là mã xử lý tình huống tưởng tượng.
-///
-/// `vndAmount` được CHỐT lúc đặt lệnh, KHÔNG tính lại khi khớp: nhà đầu tư trả đúng giá
-/// đã thấy lúc bấm. Vì vậy nó là một CỘT, không phải giá trị suy ra từ `wptAmount`.
-///
-/// KHÔNG có cột số dư WPT: số dư luôn đọc từ chuỗi. Ghi vào đây là tạo nguồn sự thật thứ
-/// hai, và nó lệch ngay lần đầu có giao dịch không đi qua hệ thống này.
-///
-/// BE-14: bảng chứa CẢ lệnh mua lẫn lệnh bán, phân biệt bằng cột `side`, dùng chung bảy trạng
-/// thái. Giữ tên `PurchaseOrder` để không đổi tên bảng trên cơ sở dữ liệu đang chạy; tách hai
-/// bảng thì mọi truy vấn và đối soát phải làm hai lần.
 model PurchaseOrder {
   id             String   @id @default(uuid())
-  /// ChainKey: hardhat-local | evm | stellar | mock
   chain          String
   investorWallet String
-  /// Khóa chống gửi lặp do client sinh một lần cho mỗi lần xác nhận lệnh.
   clientRequestId String   @default(uuid())
-  /// Chiều lệnh (BE-14). Giá trị hợp lệ: ORDER_SIDES ở lib/store/order.store.port.ts.
-  /// Mặc định `BUY`: mọi lệnh có trước BE-14 là lệnh mua, nên dòng cũ tự mang đúng chiều.
   side           String   @default("BUY")
-  /// Decimal thay vì BigInt: uint256 vượt tầm int8 của Postgres.
   wptAmount      Decimal  @db.Decimal(78, 0)
-  /// Số VNDB, chốt tại thời điểm đặt lệnh: lệnh mua là số phải trả, lệnh bán là số nhận về.
   vndAmount      Decimal  @db.Decimal(78, 0)
   status         String   @default("PLACED")
-  /// R1.4 — DUY NHẤT là ràng buộc chống một giao dịch bị gắn cho hai lệnh khác nhau.
-  /// Postgres coi mỗi NULL là khác nhau, nên lệnh chưa gửi giao dịch không đụng ràng buộc.
   txHash         String?  @unique
-  /// Lý do từ chối / thất bại / hết hạn, hiển thị được cho người dùng.
   reason         String?
-  /// Vai đã đặt lệnh — phục vụ đối soát trách nhiệm.
   actorRole      String
-  /// Mốc NĂM BƯỚC QUYẾT TOÁN (BE-14). Bước 1 "tạo lệnh" dùng `createdAt`; bốn cột dưới là
-  /// bốn bước còn lại, ghi CÙNG câu lệnh chuyển trạng thái nên không lệch với `status`.
-  /// `null` = chưa tới bước đó. Ánh xạ trạng thái -> bước nằm ở lib/bank/settlement-steps.ts.
   checkingAt     DateTime? @db.Timestamptz(3)
   reconciledAt   DateTime? @db.Timestamptz(3)
   settlingAt     DateTime? @db.Timestamptz(3)
   completedAt    DateTime? @db.Timestamptz(3)
-  /// FE-05 QĐ-E: chữ ký permit của nhà đầu tư (token, spender, value, deadline, nonce, v, r, s),
-  /// khuôn JSON cố định ở lib/store/order.store.port.ts. Null với lệnh mock và lệnh trước FE-05.
-  /// Đây là QUYỀN CHI còn hiệu lực: không đưa ra OrderView, API, audit hay log.
   permit         Json?
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
-  /// R1.3 — nhà đầu tư xem lệnh của mình: lọc theo ví, sắp theo thời gian.
   @@index([investorWallet, createdAt])
-  /// BE-17 — cùng một ví gửi lại cùng yêu cầu chỉ được tạo đúng một lệnh.
   @@unique([investorWallet, clientRequestId])
-  /// R1.3 — ngân hàng lọc theo trạng thái; cũng là chỉ mục cho việc dọn lệnh quá hạn.
   @@index([status, createdAt])
-  /// BE-14 — số liệu khớp lệnh trong ngày theo từng chiều: lọc chiều + trạng thái + mốc hoàn tất.
   @@index([side, status, completedAt])
 }
 
-// =============================================================================
-//  BE-09 — CHIA LỢI NHUẬN
-// =============================================================================
-
-/// Một kỳ chia lợi nhuận đã chốt quyền.
-///
-/// `periodKey` DUY NHẤT (R2.2) là chốt chặn "mở cùng một kỳ hai lần". Không dựa vào
-/// kiểm tra trong mã trước khi ghi: hai tiến trình chạy song song có thể cùng vượt qua
-/// kiểm tra rồi cùng ghi, chỉ ràng buộc ở cơ sở dữ liệu mới nguyên tử.
-///
-/// `snapshotId` là mã ảnh chụp số dư trên chuỗi, lấy từ event `Snapshot` trong biên nhận
-/// (`ILedgerSnapshot.takeSnapshot`). KHÔNG tự tăng số đếm và KHÔNG gọi
-/// `getCurrentSnapshotId()` sau khi gửi giao dịch: tx snapshot của người khác chen vào
-/// giữa hai lời gọi là lấy về mã của họ, rồi chia lợi nhuận theo ảnh chụp sai.
-///
-/// `totalSupplyAt` lưu lại thay vì đọc lại từ chuỗi mỗi lần tính: đây là mẫu số của mọi
-/// phép chia trong kỳ, giữ nó cạnh `snapshotId` để hồ sơ đã chốt không đổi theo chuỗi.
 model DistributionPeriod {
   id            String               @id @default(uuid())
-  /// Mã kỳ do nghiệp vụ đặt. Kỳ mới từ SC-06 có tiền tố chain, ví dụ "mock:2026-Q1".
-  /// DUY NHẤT toàn hệ.
   periodKey     String               @unique
-  /// Mã ảnh chụp trên chuỗi. Int vì mã snapshot là số đếm nhỏ, không phải uint256.
-  /// Kỳ `OPENING` (đang mở trên chuỗi) ghi 0 cho tới khi đọc được kỳ từ chuỗi.
   snapshotId    Int
-  /// Tổng VNDB của kỳ.
   totalAmount   Decimal              @db.Decimal(78, 0)
-  /// Tổng cung WPT tại ảnh chụp — mẫu số khi tính phần từng ví.
   totalSupplyAt Decimal              @db.Decimal(78, 0)
-  /// Giá trị hợp lệ: DISTRIBUTION_PERIOD_STATUSES ở lib/store/distribution.store.port.ts
   status        String               @default("OPEN")
-  /// ChainKey: hardhat-local | evm | stellar | mock
   chain         String
-  /// Thời điểm chốt quyền.
   openedAt      DateTime             @default(now()) @db.Timestamptz(3)
   completedAt   DateTime?            @db.Timestamptz(3)
-  /// SC-06: địa chỉ ProfitDistributor giữ kỳ này; đọc kỳ bằng hợp đồng khác thì từ chối.
   distributorAddress String?
-  /// SC-06: mã kỳ trên chuỗi (`distributions(id)`), tra bằng `findDistribution(periodKey)`.
   distributionId     Int?
-  /// SC-06: mã giao dịch mở kỳ, lưu TRƯỚC khi chờ biên nhận để phục hồi được.
   openTxHash         String?
-  /// SC-06 QĐ-G: mã kỳ vault đã giữ chỗ; retry dùng lại đúng số này.
   vaultPeriodRef     Int?
-  /// SC-06 QĐ-G: PENDING | SENT | DONE | CONFLICT; rỗng = chưa đẩy số đã chia vào vault.
   vaultCloseStatus   String?
   vaultCloseTxHash   String?
-  /// FE-08 QĐ-B: APPROVED | AMOUNT_CHANGED; rỗng với kỳ tạo trước FE-08 hoặc kỳ đang chờ so số thực tế.
   approvalStatus     String?
-  /// FE-08: số Kiểm soát viên duyệt lần đầu.
   expectedAmount     Decimal?             @db.Decimal(78, 0)
-  /// FE-08: số được duyệt có hiệu lực (sau duyệt lại thì bằng số trên chuỗi).
   approvedAmount     Decimal?             @db.Decimal(78, 0)
-  /// FE-08: mã tài khoản và thời điểm của lần duyệt có hiệu lực.
   approvedBy         String?
   approvedAt         DateTime?            @db.Timestamptz(3)
-  /// FE-08: số cũ nếu từng phải duyệt lại; rỗng nếu không.
   reapprovedFrom     Decimal?             @db.Decimal(78, 0)
-  /// FE-08: bằng `chain` khi OPENING/OPEN/DISTRIBUTING, NULL khi COMPLETED/EXPIRED/CLOSED (đặt trong
-  /// cùng câu cập nhật). Duy nhất: mỗi chain tối đa một kỳ hoạt động; Postgres cho nhiều dòng NULL.
   activeChain        String?
   payouts       DistributionPayout[]
 
@@ -228,58 +117,29 @@ model DistributionPeriod {
   @@index([chain, openedAt])
 }
 
-/// Phần lợi nhuận của MỘT ví trong MỘT kỳ.
-///
-/// Duy nhất `(periodId, investorWallet)` (R2.4) là chốt chặn chia trùng cho một nhà đầu
-/// tư trong cùng kỳ. Đây là ràng buộc quan trọng nhất của bảng này: chia trùng là mất
-/// tiền thật, và không có cách nào phát hiện muộn ngoài đối soát tay.
-///
-/// `amount` lưu lại thay vì tính lại từ `balanceAt / totalSupplyAt`: số đã chuyển cho
-/// người ta thì không được đổi theo bất cứ thứ gì sửa sau đó.
 model DistributionPayout {
   id             String             @id @default(uuid())
   periodId       String
   period         DistributionPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
   investorWallet String
-  /// Số dư WPT của ví TẠI ảnh chụp của kỳ.
   balanceAt      Decimal            @db.Decimal(78, 0)
-  /// Số VNDB được chia, chốt tại thời điểm lập hồ sơ.
   amount         Decimal            @db.Decimal(78, 0)
-  /// Giá trị hợp lệ: DISTRIBUTION_PAYOUT_STATUSES ở lib/store/distribution.store.port.ts
   status         String             @default("PENDING")
   txHash         String?
-  /// Số thứ tự lô đã gửi. Chia lô là việc của nghiệp vụ (BE-06); ở đây chỉ ghi lại để
-  /// chạy lại đúng lô lỗi thay vì chạy lại cả kỳ.
   batchNo        Int?
   createdAt      DateTime           @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime           @updatedAt @db.Timestamptz(3)
 
-  /// R2.4 — một nhà đầu tư chỉ có MỘT hồ sơ trong một kỳ.
   @@unique([periodId, investorWallet])
-  /// Task 2.3 — nhà đầu tư tra lịch sử lợi nhuận của chính mình.
   @@index([investorWallet, createdAt])
-  /// Lấy các hồ sơ còn phải chi của một kỳ, và chạy lại lô lỗi.
   @@index([periodId, status])
 }
 
-// =============================================================================
-//  BE-09 — TẤT TOÁN
-// =============================================================================
-
-/// Một đợt tất toán (đóng quỹ) đã khởi tạo.
-///
-/// `navRate` lưu ở đây là giá NAV ÁP CHO ĐỢT NÀY, không phải giá đang đặt trên chuỗi.
-/// Chuỗi chỉ giữ một giá trị hiện hành (`ILedgerSettlement.navRate`); sửa nó không được
-/// làm đổi hồ sơ của đợt đã chốt.
 model SettlementRound {
   id          String            @id @default(uuid())
-  /// Mã ảnh chụp số dư dùng để lập danh sách người nắm giữ của đợt.
   snapshotId  Int
-  /// Số VNDB trả cho mỗi 1 WPT, chốt cho đợt này.
   navRate     Decimal           @db.Decimal(78, 0)
-  /// Giá trị hợp lệ: SETTLEMENT_ROUND_STATUSES ở lib/store/settlement.store.port.ts
   status      String            @default("INITIATED")
-  /// ChainKey: hardhat-local | evm | stellar | mock
   chain       String
   initiatedAt DateTime          @default(now()) @db.Timestamptz(3)
   completedAt DateTime?         @db.Timestamptz(3)
@@ -303,34 +163,13 @@ model SettlementRound {
   @@index([chain, initiatedAt])
 }
 
-/// Hồ sơ tất toán của MỘT người nắm giữ trong MỘT đợt.
-///
-/// BỐN trạng thái theo R3.2, mỗi trạng thái một cột thời điểm (R3.3):
-///     NOTIFIED  → notifiedAt   (thông báo, ngoài chuỗi — không có giao dịch)
-///     CONFIRMED → confirmedAt  (nhà đầu tư đồng ý, `settlement:confirm` — không có giao dịch)
-///     PAID      → paidAt   + paidTxHash
-///     BURNED    → burnedAt + burnTxHash
-///
-/// ⚠️ ĐỪNG rút gọn còn hai trạng thái: màn hình FE-10 cần theo dõi đủ bốn, và gộp
-/// "đã chi trả" với "đã đốt" là mất đúng cái mốc phân biệt tiền đã ra khỏi ngân hàng
-/// với token đã bị thu hồi — hai việc không cùng một giao dịch.
-///
-/// Chỉ hai cột mã giao dịch, không phải bốn: R3.3 nói "mã giao dịch tương ứng NẾU CÓ",
-/// và hai bước đầu không sinh giao dịch nào. Thêm hai cột luôn rỗng chỉ để cho cân đối
-/// là mời người đọc sau đi tìm giao dịch không tồn tại.
-///
-/// `payoutAmount` chốt tại thời điểm lập hồ sơ, KHÔNG tính lại từ `navRate` (task 3.4):
-/// nếu giá NAV bị sửa thì hồ sơ đã chốt không đổi theo.
 model SettlementCase {
   id           String          @id @default(uuid())
   roundId      String
   round        SettlementRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
   holderWallet String
-  /// Số WPT phải thu hồi.
   wptAmount    Decimal         @db.Decimal(78, 0)
-  /// Số VNDB phải trả, chốt tại thời điểm lập hồ sơ.
   payoutAmount Decimal         @db.Decimal(78, 0)
-  /// Giá trị hợp lệ: SETTLEMENT_CASE_STATUSES ở lib/store/settlement.store.port.ts
   status       String          @default("NOTIFIED")
   notifiedAt   DateTime?       @db.Timestamptz(3)
   confirmedAt  DateTime?       @db.Timestamptz(3)
@@ -344,51 +183,26 @@ model SettlementCase {
   createdAt    DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime        @updatedAt @db.Timestamptz(3)
 
-  /// R3.4 — chốt chặn chi trả hoặc đốt trùng cho một ví trong cùng đợt.
   @@unique([roundId, holderWallet])
-  /// Nhà đầu tư xem hồ sơ tất toán của chính mình.
   @@index([holderWallet, createdAt])
-  /// Lấy các hồ sơ còn phải xử lý của một đợt.
   @@index([roundId, status])
 }
 
-// =============================================================================
-//  BE-09 — TIẾN TRÌNH HẸN GIỜ
-// =============================================================================
-
-/// Mốc chạy của tiến trình hẹn giờ (BE-07).
-///
-/// Duy nhất `(jobName, periodKey)` (R4.2) là chốt chặn chạy trùng, và nó phải nằm ở cơ
-/// sở dữ liệu chứ không phải ở mã: hai instance web cùng nhận một lịch — chuyện thường
-/// gặp khi chạy nhiều bản sao hoặc khi lịch trước chưa xong đã tới lịch sau — sẽ cùng
-/// đọc thấy "chưa chạy" rồi cùng chạy. Ghi dòng mốc TRƯỚC khi làm việc, thất bại ở
-/// ràng buộc này chính là cách một bản biết bản kia đã nhận việc.
-///
-/// `periodKey` là chuỗi tự do do từng công việc quy ước (kỳ chia "2026-Q1", ngày
-/// "2026-09-18", đợt tất toán...), không phải khóa ngoài: một công việc có thể chạy theo
-/// kỳ không tương ứng bảng nào.
 model KeeperRun {
   id         String    @id @default(uuid())
-  /// Tên công việc, ví dụ "expire-orders".
   jobName    String
-  /// Kỳ mà lần chạy này phụ trách.
   periodKey  String
   startedAt  DateTime  @default(now()) @db.Timestamptz(3)
   finishedAt DateTime? @db.Timestamptz(3)
-  /// Giá trị hợp lệ: KEEPER_RUN_STATUSES ở lib/store/keeper.store.port.ts
   status     String    @default("RUNNING")
-  /// Thông báo lỗi khi thất bại.
   error      String?
-  /// FE-08: MANUAL (Kiểm soát viên bấm) | KEEPER (tiến trình định kỳ). Dòng có trước FE-08 là KEEPER.
   triggerSource String  @default("KEEPER")
 
-  /// R4.2 — một công việc chạy đúng một lần cho một kỳ.
   @@unique([jobName, periodKey])
   @@index([jobName, startedAt])
   @@index([status, startedAt])
 }
 
-/// Nhà đầu tư + trạng thái KYC (Phase 4 nối provider thật).
 model Investor {
   id           String    @id @default(uuid())
   wallet       String    @unique
@@ -401,265 +215,135 @@ model Investor {
   updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
 }
 
-/// RBAC trong DB (Phase 4). Hiện tại bảng role->permission nằm ở
-/// app/src/lib/rbac/permissions.ts; chuyển sang đây KHÔNG đổi chữ ký can().
 model Role {
   id          String           @id @default(uuid())
   name        String           @unique
   description String?
-  /// BE-04 — vai này được đổi THAM SỐ HỆ THỐNG (giá phát hành, ngưỡng) hay không.
-  ///
-  /// Cột RIÊNG, không phải một dòng `Permission`, và đó là chủ đích: đây là lớp thứ HAI
-  /// độc lập với bảng quyền, cùng mô hình với cờ `ENABLE_DEMO_PAYMENT_MINT` ở
-  /// `lib/rbac/demo-payment.ts`. Khai nó thành một quyền thì nó nằm chung một bảng với
-  /// `treasury:manage`, và một lần gán vai sai sẽ mở CẢ HAI lớp cùng lúc — tức là không
-  /// còn hai lớp nữa.
-  ///
-  /// Mặc định `false` (nguyên tắc đóng): vai mới thêm vào không tự nhiên đổi được giá bán.
-  ///
-  /// ⚠️ Nguồn ĐANG CÓ HIỆU LỰC là bảng trong mã `lib/rbac/config-role.ts`, giống cách
-  /// `ROLE_PERMISSIONS` đang là nguồn thật của `permissions` ở bảng này. Cột này là ĐÍCH
-  /// để AU-02 chuyển sang, khai sớm để lược đồ không phải đổi lần nữa.
   isConfig    Boolean          @default(false)
   permissions RolePermission[]
 }
 
-// =============================================================================
-//  BE-04 — THAM SỐ HỆ THỐNG VÀ DỰ ÁN
-// =============================================================================
-
-/// Tham số hệ thống cán bộ ngân hàng cấu hình được (giá phát hành, ngưỡng đổi giá).
-///
-/// `key` là khoá chính, KHÔNG phải `id` riêng kèm `@unique` trên `key`: tra cứu luôn
-/// bằng khoá nghiệp vụ, và một `id` uuid thêm vào chỉ tạo khả năng có hai dòng cùng
-/// `key` bị chặn muộn hơn một bước.
-///
-/// `value` lưu dạng `String` cho MỌI kiểu, kèm cột `type` mô tả cách đọc. Vì sao không
-/// mỗi kiểu một cột: giá phát hành là số 78 chữ số (uint256) nên không vừa `Int`, còn
-/// `Decimal(78,0)` thì không lưu được ngưỡng phần trăm hay cờ bật/tắt sau này. Một cột
-/// chuỗi + một cột kiểu là cách duy nhất giữ bảng này mở mà không sinh cột rỗng.
-///
-/// ⚠️ KHÔNG có cột giá trị mặc định. Mặc định nằm ở `lib/config/issue-terms.ts` — mã
-/// nguồn, đi cùng bản triển khai. Lưu mặc định ở đây là tạo nguồn thứ hai, và nó lệch
-/// ngay lần đổi mã đầu tiên mà không ai chạy lại dữ liệu khởi tạo.
 model SystemConfig {
   key       String   @id
   value     String
-  /// Cách đọc `value`. Giá trị hợp lệ: CONFIG_VALUE_TYPES ở lib/store/config.store.port.ts
   type      String
-  /// Vai đã cập nhật lần cuối — phục vụ đối soát trách nhiệm.
   updatedBy String
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
 
-/// Mọi lần đổi một tham số hệ thống. CHỈ GHI THÊM, không sửa, không xoá.
-///
-/// Tách khỏi `SystemConfig` vì hai bảng trả lời hai câu hỏi khác nhau: bảng kia trả lời
-/// "giá bây giờ là bao nhiêu" (một dòng một khoá), bảng này trả lời "ai đã đổi giá, từ
-/// bao nhiêu sang bao nhiêu, vì sao" (nhiều dòng một khoá). Gộp lại thì phải chọn một
-/// trong hai và mất câu còn lại.
-///
-/// `oldValue` để `null` được: lần đặt ĐẦU TIÊN cho một khoá thì không có giá trị cũ, và
-/// ghi `"0"` hay `""` vào đó là bịa ra một giá trị chưa từng có hiệu lực.
 model SystemConfigHistory {
   id        String   @id @default(uuid())
   key       String
   oldValue  String?
   newValue  String
-  /// Vai đã đổi.
   changedBy String
-  /// Lý do đổi, hiển thị được trong sổ kiểm toán.
   reason    String?
   changedAt DateTime @default(now()) @db.Timestamptz(3)
 
-  /// Lịch sử của một tham số, mới nhất trước.
   @@index([key, changedAt])
 }
 
-/// Dự án điện gió đã token hoá. MỘT dòng cho mỗi token phát hành.
-///
-/// `totalSupply` ở đây là nguồn DUY NHẤT của con số phát hành. Trước BE-04 không nơi nào
-/// trong `app/src` giữ con số này (đã đo: `git grep -nE "20[_.,]?000[_.,]?000" -- app`
-/// không ra kết quả), nên `issueInitialSupply` không có gì để đọc. Viết cứng nó vào mã
-/// sẽ buộc sửa mã + triển khai lại chỉ để đổi quy mô một đợt phát hành.
-///
-/// `issuedAt` là cờ "đã phát hành" ở phía cơ sở dữ liệu, `null` = chưa. Nó KHÔNG thay
-/// `ILedgerPort.isInitialSupplyMinted()` — chuỗi vẫn là nguồn sự thật cuối cùng — nhưng
-/// nó chặn được lần gọi thứ hai TRƯỚC khi tốn một lời gọi mạng, và giữ được mốc thời
-/// gian mà chuỗi không cho đọc lại.
 model Project {
   id              String    @id @default(uuid())
-  /// Mã token, ví dụ "WPT". Duy nhất theo TỪNG CHAIN — xem `@@unique` ở cuối model.
   tokenSymbol     String
   name            String
-  /// Tổng cung phát hành một lần. Decimal thay vì BigInt: uint256 vượt tầm int8.
   totalSupply     Decimal   @db.Decimal(78, 0)
-  /// Giá trị hợp lệ: PROJECT_STATUSES ở lib/store/project.store.port.ts
   status          String    @default("DRAFT")
-  /// ChainKey: hardhat-local | evm | stellar | mock
   chain           String
-  /// Địa chỉ hợp đồng token; `null` khi chưa deploy trên chuỗi đang chọn.
   contractAddress String?
-  /// Thời điểm phát hành nguồn cung ban đầu; `null` = chưa phát hành.
   issuedAt        DateTime? @db.Timestamptz(3)
   createdAt       DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
 
-  /// DUY NHẤT theo `(tokenSymbol, chain)`, KHÔNG phải `tokenSymbol` một mình.
-  ///
-  /// Vì sao có `chain` trong khoá: cùng một token tồn tại độc lập trên từng chuỗi, đúng như mọi
-  /// bảng khác trong lược đồ này đều mang cột `chain` (Txn, PurchaseOrder, DistributionPeriod,
-  /// SettlementRound). Giao diện cho đổi chuỗi, và mỗi chuỗi có trạng thái phát hành riêng: đã
-  /// phát hành trên `hardhat-local` không có nghĩa là đã phát hành trên `mock`.
-  ///
-  /// Duy nhất theo `tokenSymbol` một mình thì toàn hệ chỉ có ĐÚNG MỘT dòng WPT, nằm trên một
-  /// chuỗi; mọi chuỗi còn lại tra ra `null` và `issueInitialSupply` từ chối với lý do "chưa có dự
-  /// án" — trong khi dự án rõ ràng có. Đó là bản demo chạy được ở một chế độ triển khai và chết ở
-  /// chế độ kia, đúng thứ steering đòi tránh khi nói một codebase phục vụ cả free-tier lẫn VPS.
   @@unique([tokenSymbol, chain])
   @@index([chain, status])
 }
 
-/// Yêu cầu Mint / Burn theo mô hình lập–duyệt (BE-12): Giao dịch viên lập, Kiểm soát viên duyệt.
-///
-/// Yêu cầu đang chờ KHÔNG tác động token. Chỉ lần duyệt mới gửi giao dịch, và lần duyệt chiếm
-/// quyền bằng một câu `UPDATE ... WHERE "status" = 'PENDING'` để hai người duyệt cùng lúc thì
-/// chỉ một lần tác động token.
 model TokenRequest {
   id            String    @id @default(uuid())
-  /// ChainKey: hardhat-local | evm | stellar | mock
   chain         String
-  /// Mã token, khớp `Project.tokenSymbol` trên cùng chuỗi.
   tokenSymbol   String
-  /// Giá trị hợp lệ: TOKEN_REQUEST_TYPES ở lib/store/token-request.store.port.ts
   type          String
-  /// Số lượng token. Decimal thay vì BigInt: uint256 vượt tầm int8.
   amount        Decimal   @db.Decimal(78, 0)
-  /// Chỉ Burn: phần chưa phân phối hoặc toàn bộ nguồn cung. Mint để NULL.
-  /// Giá trị hợp lệ: TOKEN_REQUEST_BURN_SOURCES ở lib/store/token-request.store.port.ts
   burnSource    String?
-  /// Ví thanh toán của người bán (ví SPV) mà lần duyệt sẽ tác động.
   wallet        String
   reason        String
-  /// Số hiệu chứng từ đi kèm.
   documentRef   String?
   effectiveDate DateTime? @db.Timestamptz(3)
   note          String?
-  /// Người lập: mã tài khoản + vai tại lúc lập.
   makerId       String
   makerRole     String
-  /// Người duyệt hoặc từ chối; NULL khi còn chờ.
   checkerId     String?
   checkerRole   String?
-  /// Giá trị hợp lệ: TOKEN_REQUEST_STATUSES ở lib/store/token-request.store.port.ts
   status        String    @default("PENDING")
   rejectReason  String?
-  /// Lý do giao dịch thất bại on-chain (trạng thái FAILED).
   failureReason String?
   txHash        String?
-  /// IN-04: cách thực hiện chốt lúc duyệt. Giá trị hợp lệ: TOKEN_REQUEST_CUSTODIES.
   custody       String    @default("SERVER")
-  /// IN-04: mã giao dịch Fireblocks. Có thì đối soát tra bằng mã này, không thì theo externalTxId = id.
   custodyTxId   String?
-  /// IN-04: JSON bối cảnh ký không bí mật chụp lúc duyệt (configRef, vaultId, address, assetId, chain, contract, callDataHash).
   custodyContext String?
   createdAt     DateTime  @default(now()) @db.Timestamptz(3)
-  /// Mốc duyệt hoặc từ chối.
   decidedAt     DateTime? @db.Timestamptz(3)
-  /// Mốc có kết cục on-chain (hoàn tất hoặc thất bại).
   completedAt   DateTime? @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
-  /// Một mã giao dịch không gắn cho hai yêu cầu.
   @@unique([txHash])
   @@index([chain, tokenSymbol, status])
   @@index([status, createdAt])
   @@index([makerId, status])
 }
 
-/// BE-13 QĐ-D: khoá vận hành vault bền theo chain. Một dòng mỗi chain: lấy khoá bằng MỘT câu
-/// INSERT (trùng khoá chính thì thua), nhả bằng DELETE có điều kiện theo `refId`. Mỗi lần lưu cấu
-/// hình (`CONFIG`) và mỗi lệnh rút (`WITHDRAW`) giữ khoá trong suốt các giao dịch của nó.
-/// Khoá `CONFIG` quá thời gian chờ biên nhận thì lần lưu cấu hình kế tiếp tiếp quản; khoá
-/// `WITHDRAW` không tự hết hạn.
 model VaultOperationLock {
   chain      String   @id
-  /// Giá trị hợp lệ: VAULT_OPERATION_KINDS ở lib/store/vault.store.port.ts
   kind       String
-  /// Mã của lần lưu cấu hình hoặc của lệnh rút đang giữ khoá.
   refId      String
-  /// Mã tài khoản đã lấy khoá.
   actor      String
   acquiredAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
-/// BE-13 QĐ-E: lệnh rút VNDB của Người bán từ vault về ví nhận đã đặt trên vault.
-/// ⚠️ App KHÔNG BAO GIỜ tự gửi lại một lệnh: `SENDING` mất mã giao dịch thì đối soát chuyển
-/// `NEEDS_REVIEW` cho Kiểm soát viên, không đoán.
 model WithdrawRequest {
   id              String    @id @default(uuid())
   chain           String
-  /// Mã chống trùng do màn sinh một lần cho mỗi lần xác nhận (như BE-17).
   clientRequestId String
   amount          Decimal   @db.Decimal(78, 0)
   purpose         String
   note            String?
-  /// Ví nhận chụp lúc tạo; sự kiện `Withdrawn` phải chuyển tới đúng ví này.
   payoutWallet    String
-  /// Giá trị hợp lệ: WITHDRAW_STATUSES ở lib/store/vault.store.port.ts
   status          String    @default("SENDING")
-  /// Bằng `chain` khi lệnh chưa kết thúc, NULL khi đã `COMPLETED`/`FAILED` (đặt trong cùng câu cập
-  /// nhật). Duy nhất: mỗi chain một lệnh đang dở; Postgres cho nhiều dòng NULL.
   activeChain     String?
-  /// Block mới nhất lúc tạo lệnh: mốc quét sự kiện ứng viên khi mất mã giao dịch.
   claimedBlock    Decimal?  @db.Decimal(78, 0)
   txHash          String?
-  /// FIX-01: mã giao dịch đặt ví nhận (`setPayoutWallet`) của lệnh, lưu TRƯỚC khi chờ biên nhận.
   payoutTxHash    String?
-  /// Lý do thất bại hoặc lý do chuyển người xem.
   reason          String?
-  /// Mã tài khoản Người bán đã tạo lệnh.
   createdBy       String
   createdAt       DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
-  /// Mốc về trạng thái cuối.
   completedAt     DateTime? @db.Timestamptz(3)
 
   @@unique([chain, clientRequestId])
   @@unique([activeChain])
-  /// Một mã giao dịch không gán cho hai lệnh rút (QĐ-F).
   @@unique([txHash])
   @@index([chain, createdBy, createdAt])
   @@index([chain, status])
 }
 
-/// FE-23: Nhà đầu tư rút VNDB từ ví của mình sang ví nhận đã whitelist. Ví của Nhà đầu tư ký và gửi.
 model PaymentWithdrawRequest {
   id              String    @id
   chain           String
-  /// Mã chống trùng do màn sinh một lần cho mỗi lần xác nhận.
   clientRequestId String
-  /// Mã tài khoản Nhà đầu tư đã tạo lệnh.
   actorId         String
   fromWallet      String
-  /// Ví gửi viết thường.
   fromWalletKey   String
   toWallet        String
   amount          Decimal   @db.Decimal(78, 0)
   purpose         String
   note            String?
-  /// Giá trị hợp lệ: PAYMENT_WITHDRAW_STATUSES ở lib/store/payment-withdraw.store.port.ts
   status          String    @default("CREATED")
-  /// `chain:fromWalletKey` khi đang chờ (CREATED, SENDING, SUBMITTED), NULL khi đã cuối: mỗi ví một lệnh đang dở.
   activeWallet    String?
-  /// Block mới nhất lúc tạo lệnh: mốc quét giao dịch theo nhãn.
   createdBlock    Decimal?  @db.Decimal(78, 0)
-  /// Mã trình duyệt báo; KHÔNG duy nhất (mã người khác báo bừa không được chiếm chỗ của lệnh thật).
   submittedTxHash String?
   submittedAt     DateTime? @db.Timestamptz(3)
-  /// Lúc chuyển SENDING: mốc tính hết hạn.
   sendingAt       DateTime? @db.Timestamptz(3)
-  /// Mã đã chứng minh trên chuỗi; duy nhất theo chain.
   completedTxHash String?
   reason          String?
   createdAt       DateTime  @default(now()) @db.Timestamptz(3)
@@ -672,12 +356,9 @@ model PaymentWithdrawRequest {
   @@index([chain, fromWalletKey, createdAt])
 }
 
-/// FIX-01: ví đã được ngân hàng định danh và gắn cho hồ sơ. Một hồ sơ nhiều ví mỗi chain, một ví một hồ sơ mỗi chain.
 model WalletBinding {
   chain     String
-  /// Địa chỉ viết thường, khoá duy nhất theo chain.
   walletKey String
-  /// Địa chỉ đã chuẩn hoá checksum.
   wallet    String
   actorId   String
   boundBy   String
@@ -688,19 +369,11 @@ model WalletBinding {
   @@index([chain, boundAt])
 }
 
-/// OP-05 QĐ-I: ví người dùng tự liên kết vào hồ sơ của mình, theo chain. FIX-01: bảng giữ trong lược
-/// đồ nhưng mã không còn đọc hay ghi; ví phải được Giao dịch viên gắn lại ở `WalletBinding`. App so ví đang kết nối với
-/// ví này ở điều kiện "Định danh" khi đặt lệnh. ⚠️ Liên kết KHÔNG chứng minh quyền sở hữu ví và KHÔNG
-/// whitelist trên chuỗi (nợ kỹ thuật, AU-01 trả).
 model ProfileWallet {
-  /// Mã hồ sơ của phiên (NDT001, NB001...), lấy từ phiên, không nhận từ trình duyệt.
   actorId   String
   chain     String
-  /// Địa chỉ ví đã chuẩn hoá checksum.
   wallet    String
-  /// `wallet` viết thường: khoá duy nhất theo chain, để một ví không gắn vào hai hồ sơ.
   walletKey String
-  /// Mã tài khoản đã sửa lần cuối.
   updatedBy String
   updatedAt DateTime @default(now()) @db.Timestamptz(3)
 
@@ -710,7 +383,6 @@ model ProfileWallet {
 
 model Permission {
   id     String           @id @default(uuid())
-  /// vd token:mint
   action String           @unique
   roles  RolePermission[]
 }
@@ -724,19 +396,15 @@ model RolePermission {
   @@id([roleId, permissionId])
 }
 
-/// IN-01: bộ nhớ đệm sự kiện chuỗi đã đủ xác nhận. Có thể dựng lại hoàn toàn từ RPC.
 model ChainEvent {
   chain          String
-  /// Hash block triển khai, phân biệt lần triển khai/nút local reset dù địa chỉ giống nhau.
   anchor         String
   contract       String
   eventName      String
   blockNumber    Decimal  @db.Decimal(78, 0)
   logIndex       Int
   txHash         String
-  /// Unix seconds; BigInt tránh giới hạn năm 2038 của Postgres integer.
   blockTimestamp BigInt
-  /// Bigint lưu chuỗi thập phân, địa chỉ EVM đã chuẩn hoá.
   args            Json
   createdAt       DateTime @default(now()) @db.Timestamptz(3)
 
@@ -744,7 +412,6 @@ model ChainEvent {
   @@index([chain, anchor, contract, eventName, blockNumber])
 }
 
-/// IN-01: một cursor và lease đồng bộ theo chain. Phạm vi đổi thì cursor được đặt lại.
 model IndexerCursor {
   chain      String    @id
   anchor     String

@@ -4,15 +4,6 @@ import { useState, useSyncExternalStore } from 'react';
 import { LANDING_VIDEO_ID } from './landing-data';
 import styles from './landing.module.css';
 
-/**
- * FE-UX-07a QĐ-13: khung video ở màn đầu.
- *
- * HTML máy chủ và lượt hydrate luôn là ảnh nền có nút phát (`getServerSnapshot` trả "giảm chuyển
- * động"), không có `iframe`. Sau hydrate, nếu người dùng KHÔNG chọn giảm chuyển động thì dựng `iframe`
- * tự phát, tắt tiếng; chọn giảm chuyển động thì giữ ảnh nền và không gửi yêu cầu nào tới YouTube cho
- * tới khi bấm nút phát. Đọc `prefers-reduced-motion` bằng `useSyncExternalStore` (như
- * `use-is-mounted.ts`), không `setState` trong effect.
- */
 const REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
 const subscribe = (onChange: () => void) => {
   const query = window.matchMedia(REDUCE_QUERY);

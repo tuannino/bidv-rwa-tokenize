@@ -3,19 +3,6 @@ pragma solidity ^0.8.20;
 
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 
-/**
- * @title ERC20Snapshotable
- * @notice Ghi lại (snapshot) số dư của từng tài khoản và tổng cung tại một thời điểm,
- *         để có thể truy vấn `balanceOfAt` / `totalSupplyAt` về sau.
- *
- *         Đây là "xương sống" của việc chia lợi nhuận công bằng: khi chốt một kỳ chia,
- *         ta gọi `_snapshot()` để đóng băng bức tranh sở hữu tại đúng thời điểm đó.
- *         Nhà đầu tư mua/bán WPT sau thời điểm chốt sẽ không ảnh hưởng phần được chia.
- *
- *         Cơ chế được chuyển thể (port) từ OpenZeppelin ERC20Snapshot (v4) sang hook
- *         `_update` của OpenZeppelin v5. Thuật toán tra cứu, semantics ghi "giá trị
- *         TRƯỚC khi biến động dưới id hiện hành" được giữ nguyên và đã kiểm chứng lâu năm.
- */
 abstract contract ERC20Snapshotable is ERC20 {
     struct Snapshots {
         uint256[] ids;
@@ -29,7 +16,6 @@ abstract contract ERC20Snapshotable is ERC20 {
 
     event Snapshot(uint256 id);
 
-    // --- Tạo snapshot ---
     function _snapshot() internal virtual returns (uint256) {
         _currentSnapshotId += 1;
         uint256 currentId = _currentSnapshotId;
@@ -37,12 +23,10 @@ abstract contract ERC20Snapshotable is ERC20 {
         return currentId;
     }
 
-    /// @notice Id của snapshot gần nhất (0 nếu chưa từng chốt).
     function getCurrentSnapshotId() public view returns (uint256) {
         return _currentSnapshotId;
     }
 
-    // --- Truy vấn theo snapshot ---
     function balanceOfAt(address account, uint256 snapshotId) public view returns (uint256) {
         (bool snapshotted, uint256 value) = _valueAt(snapshotId, _accountBalanceSnapshots[account]);
         return snapshotted ? value : balanceOf(account);
@@ -53,25 +37,20 @@ abstract contract ERC20Snapshotable is ERC20 {
         return snapshotted ? value : totalSupply();
     }
 
-    // --- Hook: ghi lại giá trị TRƯỚC biến động, rồi mới cho ERC20 cập nhật ---
     function _update(address from, address to, uint256 value) internal virtual override {
         if (from == address(0)) {
-            // mint
             _updateAccountSnapshot(to);
             _updateTotalSupplySnapshot();
         } else if (to == address(0)) {
-            // burn
             _updateAccountSnapshot(from);
             _updateTotalSupplySnapshot();
         } else {
-            // transfer
             _updateAccountSnapshot(from);
             _updateAccountSnapshot(to);
         }
         super._update(from, to, value);
     }
 
-    // --- Nội bộ ---
     function _valueAt(uint256 snapshotId, Snapshots storage snapshots)
         private
         view
@@ -88,7 +67,6 @@ abstract contract ERC20Snapshotable is ERC20 {
         }
     }
 
-    /// @dev Trả về chỉ số phần tử đầu tiên có ids[i] >= snapshotId (tìm nhị phân).
     function _upperBinaryLookup(uint256[] storage ids, uint256 snapshotId)
         private
         view

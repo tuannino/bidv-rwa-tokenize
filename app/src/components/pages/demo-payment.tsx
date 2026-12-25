@@ -14,13 +14,6 @@ import type { DemoPaymentContext } from '@/lib/bank/demo-payment.service';
 import { useSelectedChain } from '@/lib/chains/use-selected-chain';
 import { formatAmount } from '@/lib/format';
 
-/**
- * Màn Nạp VNDB mô phỏng (BE-16) — Giao dịch viên nạp VNDB cho ví nhà đầu tư hoặc ví người bán.
- *
- * Không gọi chain, không kiểm quyền: mọi thứ qua server action -> `demo-payment.service`, nơi có hai
- * lớp chặn, trần một lần nạp và quy tắc ví đích. Màn chỉ vẽ và gửi.
- */
-
 interface Feedback {
   tone: 'success' | 'error';
   message: string;
@@ -63,7 +56,6 @@ export function DemoPaymentPage() {
 
   const context = loadedContext?.chain === chain ? loadedContext.data : null;
 
-  /** Ví gợi ý cho ô chọn: ví người bán và các ví đã từng được nạp. */
   const knownWallets = [
     ...new Set(
       [context?.spvWallet ?? null, ...(context?.history ?? []).map((h) => h.toWallet)].filter(

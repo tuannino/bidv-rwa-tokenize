@@ -12,16 +12,10 @@ import type { TxnView } from '@/lib/bank/mint.service';
 import type { TokenInfoView } from '@/lib/bank/token-request.service';
 import type { AuditRecord } from '@/lib/store/store.port';
 
-/** Nhóm 5: trang `/audit` dựng thật; khung đọc cookie nên giả thành chỉ trả `children` (design mục 3). */
 vi.mock('@/lib/bank/audit.service', () => ({ listAuditLog: vi.fn() }));
 vi.mock('@/components/layout/app-layout', () => ({
   AppLayout: ({ children }: { children: React.ReactNode }) => children,
 }));
-
-/**
- * FE-UX-06b (design mục 3): `/mint`, `/audit`, hai bảng tách ra (QĐ-2). Ký tự cấm viết bằng escape; mã nguồn so sau khi
- * gộp khoảng trắng.
- */
 
 const read = (file: string) => readFileSync(join(__dirname, '..', 'src', file), 'utf8');
 const flat = (source: string) => source.replace(/\s+/g, ' ');
@@ -32,7 +26,6 @@ const TXN_TABLE = 'components/mint/txn-history-table.tsx';
 const AUDIT_TABLE = 'components/audit/audit-table.tsx';
 const ACCOUNT_PAGE = 'app/(account)/account/page.tsx';
 const TOKEN_INFO = 'components/maker-checker/token-info-block.tsx';
-/** Dòng mã (bỏ dòng chú thích), cùng quy tắc tasks 6e. */
 const codeLines = (source: string) => source.split('\n').filter((line) => !/^\s*(\*|\/\/|\/\*|\{\/\*)/.test(line));
 const NO_DESTRUCTIVE = ['-destructive', "'destructive'", '"destructive"'];
 

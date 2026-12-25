@@ -4,7 +4,6 @@ pragma solidity ^0.8.20;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC3643Module} from "../interfaces/IERC3643Module.sol";
 
-/** @dev Test-only: gắn trước khi mint; deploy.js không triển khai module này. */
 contract HolderCountModule is IERC3643Module {
     IERC20 public immutable token;
     address public immutable compliance;

@@ -1,19 +1,5 @@
 import type { FireblocksClient, FireblocksTx } from '@/lib/custody/fireblocks-client';
 
-/**
- * IN-04 B4: khách Fireblocks GIẢ, cùng giao diện `FireblocksClient` (sau bước đọc HTTP). Không dùng khoá
- * thật. Kịch bản điều khiển được:
- * - `createError`: ném khi tạo; `afterCreate: true` thì giao dịch VẪN được tạo rồi mới ném (lỗi mạng sau
- *   khi Fireblocks đã nhận);
- * - `hold`: tạo xong giữ `SUBMITTED`, không có mã, tới khi gọi `release()` (khách chậm);
- * - `final`: trạng thái cuối khi xử lý (mặc định `COMPLETED` có mã); trạng thái âm thì không có mã;
- * - `lookupError`, `getByIdError`: lần tra ném; `hideFromLookup`: tra theo `externalTxId` trả "chưa có"
- *   (mã 1439) dù đã có giao dịch (mô phỏng chưa đồng bộ);
- * - `beforeGetById`: chạy trước mỗi lần `getById` trả kết quả (lượt khác chen vào).
- *
- * `broadcaster` là cách "phát lên chuỗi": trên mock thì gọi ledger mock; trên nút Hardhat thì gửi
- * `eth_sendTransaction` từ địa chỉ vault giả. Trả mã giao dịch.
- */
 export interface CreateCall {
   externalTxId: string;
   vaultId: string;
@@ -68,14 +54,12 @@ export class FakeFireblocks implements FireblocksClient {
     return { id: tx.id, status: tx.status };
   }
 
-  /** Xử lý giao dịch đang giữ (khách chậm): đưa về trạng thái cuối, phát lên chuỗi nếu có mã. */
   async release(): Promise<void> {
     for (const tx of this.txs.values()) {
       if (!tx.txHash && tx.status === 'SUBMITTED') await this.settle(tx);
     }
   }
 
-  /** Đặt thẳng trạng thái một giao dịch (kịch bản trạng thái cuối âm). */
   setTx(id: string, patch: Partial<FireblocksTx>): void {
     const tx = this.txs.get(id);
     if (!tx) throw new Error(`Không có giao dịch giả ${id}.`);
@@ -99,7 +83,6 @@ export class FakeFireblocks implements FireblocksClient {
     if (this.getByIdError) throw this.getByIdError;
     const found = this.txs.get(id);
     if (!found) throw new Error(`Không có giao dịch giả ${id}.`);
-    // Hook chạy TRƯỚC khi đọc trạng thái: lượt khác chen vào (phát, gắn mã) thì lần đọc này thấy ngay.
     if (this.beforeGetById) await this.beforeGetById(this.view(found));
     return this.view(found);
   }

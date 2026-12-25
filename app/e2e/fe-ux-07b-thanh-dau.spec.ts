@@ -1,11 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * FE-UX-07b: thanh đầu theo bản chốt, nhãn chain "Private Chain" (design mục 3). Chỉ project `mock`; không
- * đổi dữ liệu. Ca cuộn dùng `/vault` của Giao dịch viên: ở 1440 px `/transactions` không cuộn được (nội
- * dung ngắn hơn cửa sổ), `/approvals` chỉ cuộn được khoảng 380 px; `/vault` cuộn được hơn 600 px.
- */
-
 const SCROLL_PAGE = '/vault';
 
 async function actAs(context: BrowserContext, baseURL: string, channel: string, role: string) {
@@ -156,7 +150,6 @@ test.describe('FE-UX-07b thanh đầu', () => {
     const page = await context.newPage();
     await open(page, '/');
     await expect(page.locator('#chain-selector option[value="hardhat-local"]')).toHaveText('Private Chain');
-    // Nhãn cũ ghép từ mảnh để lệnh kiểm tasks 6f (tìm chữ này ở dòng thêm mới) không bắt nhầm phép kiểm.
     const oldLabel = ['Hardhat', 'Local'].join(' ');
     expect(await page.evaluate((text) => document.body.innerHTML.includes(text), oldLabel)).toBe(false);
     await context.close();

@@ -26,21 +26,9 @@ import { Kpi } from "@/components/ui/kpi";
 import { UnverifiedNote } from "@/components/ui/unverified-note";
 import { cn } from "@/lib/utils";
 
-/**
- * Màn TỔNG QUAN của Giao dịch viên, Kiểm soát viên (FIX-05).
- *
- * Số liệu có nguồn thì đọc thật theo chain đang chọn qua MỘT lời gọi `getOpsOverviewAction` (chỉ
- * đọc, không ghi sổ kiểm toán): dự án đã phát hành, tổng cung, hồ sơ nhà đầu tư đã gắn ví, lợi tức
- * các kỳ chia đã hoàn tất. Chưa có nguồn thật (sản lượng, token TCC) thì giữ số mẫu kèm "unverified".
- * Sản lượng (theo tháng) và lợi tức (theo mã kỳ chia) khác trục thời gian nên vẽ thành hai biểu đồ.
- *
- * Màu biểu đồ đi qua theme token (`var(--chart-*)`, `var(--border)`...) để đọc được ở cả hai giao diện.
- */
-
 const nf = (value: number, digits = 0) =>
   value.toLocaleString("vi-VN", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-/** Trục, nhãn dùng màu chữ phụ của theme, không phải hex cố định. */
 const AXIS_TICK = { fill: "var(--muted-foreground)", fontSize: 11 } as const;
 
 const TOOLTIP_STYLE = {
@@ -75,7 +63,6 @@ export function DashboardPage() {
     };
   }, [chain]);
 
-  // "Đang đọc" suy ra từ khoá chain, không đặt state đồng bộ trong effect.
   const fresh = loaded?.key === chain ? loaded : null;
   const data = fresh?.data ?? null;
   const show = <T,>(value: T | null | undefined, render: (value: T) => string) =>
@@ -96,8 +83,6 @@ export function DashboardPage() {
       </div>
       {fresh?.error && <Alert tone="bad">{fresh.error}</Alert>}
 
-      {/* Lưới 12 cột từ 1100 px: ô Tổng cung cố định cột 1 đến 4 trên hai hàng, các ô khác tự xếp theo thứ tự DOM.
-          Mốc 640 px viết bằng px (không dùng `sm:` theo rem) để Tailwind xếp đúng thứ tự với mốc 1100 px. */}
       <div className="grid gap-4 min-[640px]:grid-cols-2 min-[1100px]:grid-cols-12">
         <Kpi
           label="Dự án đang triển khai"
@@ -228,7 +213,6 @@ export function DashboardPage() {
   );
 }
 
-/** Thanh tổng cung theo loại token: hiện chỉ một token đang chạy nên thanh luôn đầy. */
 function SupplyBar({ label, value }: { label: string; value: string | null }) {
   return (
     <div className="space-y-1">

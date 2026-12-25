@@ -4,13 +4,6 @@ import { SAMPLE_WALLETS, type ChainKey } from '@bidv/shared';
 import type { ILedgerPort, VaultStatus } from '@/lib/ledger';
 import type { IVaultStore } from '@/lib/store';
 
-/**
- * BE-13 ca 2 đến 6 (QĐ-C, QĐ-D) và phần cấu hình của ca 1, trên chain mock.
- *
- * `getLedger` được bọc để ghi lại ĐÚNG thứ tự giao dịch cấu hình thực gửi, chụp trạng thái chuỗi
- * sau TỪNG giao dịch, cài lỗi vào một bước, hoặc giữ một giao dịch lại để hai lần lưu chồng lên
- * nhau. Mock xác nhận giao dịch ngay khi gửi, nên trạng thái chụp là trạng thái chuỗi sau giao dịch.
- */
 type Sent = { kind: string; arg: string };
 const hooks: {
   sent: Sent[];
@@ -64,7 +57,6 @@ function actAs(role: string) {
   resetServerEnvCache();
 }
 
-// FIX-01 QĐ-8: cấu hình vault không còn ví nhận; ví nhận do Người bán chọn khi rút.
 const raw = (input: { mode: 'PERCENT' | 'FIXED'; percent?: string; fixedLock?: string }) =>
   saveVaultConfig({ chain: CHAIN, ...input });
 
@@ -103,8 +95,6 @@ afterEach(() => {
 });
 
 describe('BE-13 ca 1 (phần cấu hình): chỉ CONTROLLER lưu được cấu hình khoá', () => {
-  // "UNKNOWN" và "" là giá trị vai hỏng: `currentRole()` đưa về vai mặc định của bản demo (TELLER,
-  // QĐ-A giữ nguyên), vai đó cũng không có `vault:configure`. `can` với vai lạ kiểm ở rbac.test.ts.
   for (const role of ['SELLER', 'TELLER', 'INVESTOR', 'UNKNOWN', '']) {
     it(`vai "${role}": FORBIDDEN, không giao dịch nào, có dòng audit DENIED`, async () => {
       actAs(role);
@@ -132,7 +122,6 @@ describe('BE-13 ca 2: ưu tiên FIXED', () => {
 });
 
 describe('BE-13 ca 3: thứ tự giao dịch theo bảng chuyển tiếp QĐ-C', () => {
-  /** Chế độ hiện hành không bao giờ mang giá trị 0 hay giá trị chưa lên chuỗi. */
   function expectNoZeroMode() {
     for (const { after, status: snapshot } of hooks.snapshots) {
       if (snapshot.lockMode === 'FIXED') expect(snapshot.fixedLockAmount, `sau ${after}`).toBeGreaterThan(0n);
@@ -172,7 +161,6 @@ describe('BE-13 ca 3: thứ tự giao dịch theo bảng chuyển tiếp QĐ-C',
     expect((await status()).fixedLockAmount).toBe(900n);
     expectNoZeroMode();
 
-    // Tỷ lệ trên chuỗi đã đúng thì chỉ đổi chế độ.
     await saveOk({ mode: 'FIXED', fixedLock: '900' });
     hooks.sent = [];
     await saveOk({ mode: 'PERCENT', percent: '30' });
@@ -298,7 +286,6 @@ describe('BE-13 ca 5: tỷ lệ chờ áp sau kỳ đầu', () => {
     expect(overview.ok && overview.data.status).toMatchObject({ percentRateBps: '2000', pendingPercentRateBps: '3000' });
     expect(overview.ok && overview.data.config?.percent).toBe('30');
 
-    // Lưu lại đúng tỷ lệ đang chờ: không gửi thêm.
     hooks.sent = [];
     expect((await saveOk({ mode: 'PERCENT', percent: '30' })).outcome).toBe('NO_CHANGE');
 
@@ -320,7 +307,6 @@ describe('BE-13 ca 5b (QĐ-C1): lịch sử cấu hình', () => {
     await saveOk({ mode: 'PERCENT', percent: '20' });
     await saveOk({ mode: 'PERCENT', percent: '25' });
     await saveOk({ mode: 'FIXED', fixedLock: '500' });
-    // Như chạy `vault-admin.js`: gọi thẳng chuỗi, không qua app nên không có dòng Txn.
     await getLedger(CHAIN).setVaultPercentRate(3_000n);
 
     const history = await getVaultConfigHistory({ chain: CHAIN });
@@ -336,7 +322,6 @@ describe('BE-13 ca 5b (QĐ-C1): lịch sử cấu hình', () => {
       { param: 'LOCK_MODE', oldValue: 'UNSET', newValue: 'PERCENT', actor: app },
       { param: 'PERCENT_RATE', oldValue: '0', newValue: '2000', actor: app },
     ]);
-    // Mới nhất trước theo block; mỗi dòng có mã giao dịch và thời điểm.
     const blocks = history.data.rows.map((row) => BigInt(row.blockNumber));
     expect([...blocks].sort((a, b) => (a < b ? 1 : -1))).toEqual(blocks);
     expect(history.data.rows.every((row) => /^0x[0-9a-f]{64}$/.test(row.txHash) && row.timestamp > 0)).toBe(true);
@@ -405,7 +390,6 @@ describe('BE-13 ca 6: khoá vận hành', () => {
     const early = await raw({ mode: 'PERCENT', percent: '20' });
     expect(early.ok || early.code).toBe('VAULT_BUSY');
 
-    // Quá đúng thời gian chờ biên nhận của chain (mock: 30 giây) thì khoá cũ nằm trước mốc tiếp quản.
     const later = new Date(start.getTime() + 31_000);
     expect(vaultConfigLockTakeOverBefore(CHAIN, later).getTime()).toBeGreaterThan(start.getTime());
     vi.setSystemTime(later);
@@ -414,7 +398,6 @@ describe('BE-13 ca 6: khoá vận hành', () => {
   });
 });
 
-/** Hợp đồng chung của hai bản cổng vault: bản bộ nhớ phải nghiêm ngang bản Postgres. */
 function vaultStoreContract(label: string, makeStore: () => IVaultStore, chain: ChainKey) {
   describe(`BE-13 ca 6: hợp đồng khoá vận hành, ${label}`, () => {
     let store: IVaultStore;

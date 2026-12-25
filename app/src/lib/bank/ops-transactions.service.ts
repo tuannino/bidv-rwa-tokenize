@@ -13,21 +13,8 @@ import type { SettlementStepView } from './settlement-steps';
 import { getOrderDetail, type OrderDetailView } from './trade.service';
 import { chainSchema, walletSchema } from './schemas';
 
-/**
- * PHÉP ĐỌC cho màn Giao dịch của hai vai vận hành (FE-06): sổ lệnh toàn hệ, có lọc và phân trang,
- * kèm số liệu nguồn cung để màn cập nhật sau khi khớp lệnh.
- *
- * Tái dùng, không viết lại: năm bước quyết toán đi qua `toOrderView` (BE-14), khoảng ngày dùng
- * `orderCreatedRange`, nguồn cung qua `readSupplyMetrics`. Cổng lưu trữ làm lọc, đếm và phân trang;
- * không quét một mảng có trần rồi cắt ở bộ nhớ.
- *
- * Cổng `ops:read` kiểm lại ở đây chứ không chỉ ở layout: server action gọi được bằng POST trực tiếp,
- * và Người bán có `order:read:all` nên `listOrders` một mình KHÔNG chặn được Người bán.
- */
-
 const opsOrdersSchema = z.object({
   chain: chainSchema,
-  /** Tìm theo một phần mã lệnh hoặc địa chỉ ví nhà đầu tư, không phân biệt hoa thường. */
   q: z.string().trim().max(100).optional(),
   investorWallet: walletSchema.optional(),
   side: z.enum(ORDER_SIDES).optional(),
@@ -44,20 +31,14 @@ export interface OpsOrderPage {
   page: number;
   pageSize: number;
   totalPages: number;
-  /** Ví đã từng đặt lệnh trên chuỗi này, cho ô chọn nhà đầu tư. */
   investors: string[];
-  /** Vai hiện tại có quyền khớp hay chỉ xem. */
   mayExecute: boolean;
-  /** Nguồn cung của token trên chuỗi; `null` khi chưa có dự án hoặc chuỗi chưa đọc được. */
   supply: SupplyMetrics | null;
 }
 
 export interface OpsOrderRow extends OrderView {
-  /** Bước hiện tại do tầng nghiệp vụ chọn từ ánh xạ năm bước; giao diện chỉ hiển thị. */
   currentStep: SettlementStepView;
-  /** Quyền vai + trạng thái nghiệp vụ đều cho phép khớp. */
   canExecute: boolean;
-  /** Loại can thiệp suy ra từ trạng thái + txHash; không thêm trạng thái lệnh mới. */
   intervention: 'CONTINUE' | 'RECONCILE' | 'MANUAL_RECONCILIATION' | null;
 }
 
@@ -144,7 +125,6 @@ export async function listOpsOrders(input: unknown): Promise<Result<OpsOrderPage
   }
 }
 
-/** Chi tiết dùng lại toàn bộ dữ liệu FE-25 nhưng thêm cổng khu vực vận hành ở phía máy chủ. */
 export async function getOpsOrderDetail(input: unknown): Promise<Result<OrderDetailView>> {
   try {
     assertCan(await currentRole(), 'ops:read');

@@ -5,11 +5,6 @@ import { activeNavHref } from '@/components/layout/active-nav';
 import { NAV_BY_ROLE, withHiddenOps, type NavItem } from '@/components/layout/nav-config';
 import { ROLES } from '@/lib/rbac';
 
-/**
- * FIX-08 (design mục 2): thanh bên sáng đúng một mục, mục khớp đường dẫn dài nhất. Ký tự cấm viết
- * bằng escape.
- */
-
 describe('FIX-08 nhóm 1: activeNavHref', () => {
   const SELLER = ['/seller', '/seller/transactions', '/seller/withdraw', '/wallet', '/account'];
 
@@ -49,7 +44,6 @@ describe('FIX-08 nhóm 1: activeNavHref', () => {
   });
 });
 
-/** Mọi đường dẫn trang có thật: duyệt mọi `page.tsx` dưới `app/src/app` như `four-roles-routes.test.ts`, `[x]` thành `x`. */
 const APP_DIR = path.resolve(__dirname, '../src/app');
 function allRoutes(): string[] {
   const found = new Set<string>();
@@ -67,7 +61,6 @@ function allRoutes(): string[] {
   return [...found].sort();
 }
 
-/** Quy tắc cũ, chép đúng biểu thức `isActive` của `sidebar.tsx` trước FIX-08. */
 const oldIsActive = (item: NavItem, pathname: string) =>
   item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(item.href + '/');
 
@@ -108,8 +101,6 @@ describe('FIX-08 nhóm 2: so với quy tắc cũ trên mọi trang có thật c�
         }
       }
     }
-    // Danh sách chỗ quy tắc cũ sáng từ hai mục, lấy bằng một lần chạy đỏ trên mã cũ (tasks bước 3). Một
-    // đường dẫn mới sáng hai mục theo quy tắc cũ sẽ làm test đỏ, buộc xem lại.
     expect(duplicates.sort()).toEqual(['SELLER /seller/transactions', 'SELLER /seller/withdraw']);
   });
 });
@@ -117,7 +108,6 @@ describe('FIX-08 nhóm 2: so với quy tắc cũ trên mọi trang có thật c�
 const LAYOUT = path.resolve(__dirname, '../src/components/layout');
 const read = (file: string) => readFileSync(path.join(LAYOUT, file), 'utf8');
 const count = (source: string, needle: string) => source.split(needle).length - 1;
-/** Dòng mã (bỏ dòng chú thích), cùng quy tắc tasks 6e. */
 const codeLines = (source: string) => source.split('\n').filter((line) => !/^\s*(\*|\/\/|\/\*|\{\/\*)/.test(line));
 
 describe('FIX-08 nhóm 3: mã nguồn khung', () => {

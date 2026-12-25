@@ -1,11 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * FE-UX-03b: màn Chia lợi nhuận (`/distribution`). Chỉ chạy trên project `mock` (không có trong `testMatch` của
- * project `hardhat`). CHỈ ĐỌC: không nạp quỹ, không duyệt. Tệp chạy theo thứ tự tên, trước
- * `ops-transactions.spec.ts` và `zz-distribution-approval.spec.ts`, nên quỹ mock bằng 0 và lịch sử rỗng.
- * Luồng duyệt, chia, lịch sử, hồ sơ trả có dữ liệu do `zz-distribution-approval.spec.ts` phủ (mock và Hardhat).
- */
 type Role = 'TELLER' | 'CONTROLLER';
 const ROLES: Role[] = ['CONTROLLER', 'TELLER'];
 
@@ -17,17 +11,12 @@ async function actAs(context: BrowserContext, baseURL: string, role: Role) {
   ]);
 }
 
-/** "Tải xong" giống nhau ở mốc và nhánh mới: chờ `networkidle` rồi chờ vùng "Quỹ chia" hiện. */
 async function openDistribution(page: Page) {
   await page.goto('/distribution');
   await page.waitForLoadState('networkidle');
   await expect(page.getByLabel('Quỹ chia')).toBeVisible();
 }
 
-/**
- * Số `role` trong `main` đo trên `release/ui-v2` @ e996915 TRƯỚC khi sửa, bằng chính ca 2 chạy trong lượt e2e
- * mock đầy đủ (spec chép tạm vào bản mốc).
- */
 const ROLE_COUNTS: Record<Role, { status: number; note: number; alert: number }> = {
   CONTROLLER: { status: 0, note: 0, alert: 0 },
   TELLER: { status: 0, note: 0, alert: 0 },

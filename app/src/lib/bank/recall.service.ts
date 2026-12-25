@@ -426,7 +426,6 @@ export interface RecallOverview {
   freezeBlockers: string[];
 }
 
-/** Số đốt hiển thị phải lấy từ giao dịch thật, không lấy số dư chụp lúc lập hồ sơ. */
 export async function burnedAmountFromTxn(
   chain: ChainKey,
   item: Pick<SettlementCaseRecord, 'status' | 'burnTxHash'>,

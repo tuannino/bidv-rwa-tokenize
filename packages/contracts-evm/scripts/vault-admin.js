@@ -1,5 +1,3 @@
-// Cấu hình tạm SpvPaymentVault cho tới FE-07. Mặc định chỉ in kế hoạch;
-// đặt VAULT_ADMIN_CONFIRM=yes mới gửi giao dịch.
 const fs = require("fs");
 const path = require("path");
 const { ethers } = require("hardhat");

@@ -5,17 +5,10 @@ import { isChainKey } from '@bidv/shared';
 import { useSelectedChain } from '@/lib/chains/use-selected-chain';
 import { usePublicConfig } from '@/lib/config/config-context';
 
-/**
- * Dropdown chọn chain: mock (mặc định) · hardhat-local · evm · stellar. **KHÔNG Polygon**.
- *
- * Dùng `<select>` gốc: nhận bàn phím/screen-reader đúng chuẩn sẵn, và `disabled`
- * trên `<option>` diễn đạt được "chain có nhưng chưa dùng được" mà vẫn cho người xem thấy.
- */
 export function ChainSelector({
   collapsed = false,
   onExpand,
 }: {
-  /** FE-UX-01b: thanh bên thu gọn thì chỉ còn nút biểu tượng; `select` vẫn trong DOM (`sr-only`). */
   collapsed?: boolean;
   onExpand?: () => void;
 }) {

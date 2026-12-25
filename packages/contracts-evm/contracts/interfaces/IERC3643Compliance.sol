@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-/**
- * @dev Local implemented subset of T-REX v4.1.6 IModularCompliance.
- * Source: package tokenysolutions/t-rex, contracts/compliance/modular/IModularCompliance.sol.
- */
 interface IERC3643Compliance {
     event TokenBound(address _token);
     event TokenUnbound(address _token);

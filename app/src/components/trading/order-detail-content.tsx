@@ -7,12 +7,6 @@ import { ORDER_STATUS_LABELS, SIDE_LABELS, unitPriceOf } from './gates';
 import { orderStatusTone } from './order-status-tone';
 import { SettlementProgress } from './settlement-progress';
 
-/**
- * Nội dung chi tiết lệnh dùng chung cho FE-25 và FE-06.
- *
- * Thành phần chỉ vẽ `OrderDetailView` máy chủ đã cấp quyền và trả về. Nó không biết ví đang kết
- * nối, vai hiện tại hay đường lấy dữ liệu, nên hai khu vực không thể vô tình dùng sai guard.
- */
 export function OrderDetailContent({ detail }: { detail: OrderDetailView }) {
   const { order, audit } = detail;
   return (

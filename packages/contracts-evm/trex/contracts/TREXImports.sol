@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0
 pragma solidity 0.8.17;
 
-// File "mồi" để Hardhat biên dịch toàn bộ đồ thị hợp đồng T-REX + ONCHAINID,
-// nhờ đó có artifact để script deploy gọi getContractFactory(...).
-// Không deploy file này; chỉ để kéo bytecode các implementation vào build.
 import "@tokenysolutions/t-rex/contracts/token/Token.sol";
 import "@tokenysolutions/t-rex/contracts/factory/TREXFactory.sol";
 import "@tokenysolutions/t-rex/contracts/proxy/authority/TREXImplementationAuthority.sol";

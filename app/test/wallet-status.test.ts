@@ -16,12 +16,10 @@ import {
 
 const HARDHAT_ID = CHAINS['hardhat-local'].chainId!;
 const SEPOLIA_ID = CHAINS.evm.chainId!;
-/** chainId ngoài danh sách được phép — Ethereum mainnet, ví hay để sẵn ở đây. */
 const MAINNET_ID = 1;
 
 const WALLET = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8' as const;
 
-/** Trạng thái "mọi thứ đúng" — mỗi ca chỉ đổi đúng thứ nó muốn thử. */
 function input(overrides: Partial<WalletStatusInput> = {}): WalletStatusInput {
   return {
     mounted: true,
@@ -36,7 +34,6 @@ function input(overrides: Partial<WalletStatusInput> = {}): WalletStatusInput {
 
 describe('resolveWalletStatus — bảy nhánh theo thứ tự ưu tiên (design QĐ-3)', () => {
   it('1. chưa hydrate thì loading, không phụ thuộc trạng thái ví', () => {
-    // R6.1 — lần kết xuất đầu phải giống server. Kể cả khi ví đã kết nối sẵn.
     expect(resolveWalletStatus(input({ mounted: false })).kind).toBe('loading');
     expect(
       resolveWalletStatus(input({ mounted: false, isConnected: false, hasInjectedProvider: false }))
@@ -45,7 +42,6 @@ describe('resolveWalletStatus — bảy nhánh theo thứ tự ưu tiên (design
   });
 
   it('2. chain mock thì mock, KHÔNG đòi ví và KHÔNG cảnh báo sai chain', () => {
-    // R4.3 — đây là chế độ của bản triển khai miễn phí, đa số người xem demo gặp đầu tiên.
     const cases: Partial<WalletStatusInput>[] = [
       { hasInjectedProvider: false, isConnected: false, address: undefined, walletChainId: undefined },
       { walletChainId: MAINNET_ID },
@@ -60,7 +56,6 @@ describe('resolveWalletStatus — bảy nhánh theo thứ tự ưu tiên (design
   });
 
   it('3. chain stellar thì unsupported-chain, không mời cài ví EVM', () => {
-    // Task 1.5. Đặt TRƯỚC no-provider: mời cài MetaMask cho người đang xem Stellar là vô nghĩa.
     const status = resolveWalletStatus(
       input({ appChain: 'stellar', hasInjectedProvider: false, isConnected: false }),
     );
@@ -86,7 +81,6 @@ describe('resolveWalletStatus — bảy nhánh theo thứ tự ưu tiên (design
   });
 
   it('5b. đã kết nối được thì KHÔNG kết luận no-provider dù phép dò không thấy', () => {
-    // Ví chỉ công bố theo EIP-6963 và không đặt `window.ethereum` là trường hợp thật.
     const status = resolveWalletStatus(input({ hasInjectedProvider: false, isConnected: true }));
     expect(status.kind).toBe('ready');
   });
@@ -97,12 +91,10 @@ describe('resolveWalletStatus — bảy nhánh theo thứ tự ưu tiên (design
         .kind,
     ).toBe('disconnected');
 
-    // Đã báo isConnected nhưng chưa có địa chỉ cũng là chưa kết nối — không được coi là ready.
     expect(resolveWalletStatus(input({ address: undefined })).kind).toBe('disconnected');
   });
 
   it('7. chainId ngoài danh sách được phép thì wrong-chain, nêu rõ đang ở đâu cần đi đâu', () => {
-    // R3.1
     const status = resolveWalletStatus(input({ walletChainId: MAINNET_ID }));
 
     expect(status.kind).toBe('wrong-chain');
@@ -113,7 +105,6 @@ describe('resolveWalletStatus — bảy nhánh theo thứ tự ưu tiên (design
   });
 
   it('8. chain được phép nhưng lệch chain đang xem thì chain-mismatch', () => {
-    // R4.1 — ví ở Sepolia, ứng dụng đang xem hardhat-local.
     const status = resolveWalletStatus(input({ walletChainId: SEPOLIA_ID }));
 
     expect(status.kind).toBe('chain-mismatch');
@@ -140,7 +131,6 @@ describe('resolveWalletStatus — bảy nhánh theo thứ tự ưu tiên (design
   });
 
   it('phủ đủ cả tám nhánh của WalletStatus', () => {
-    // Chốt bằng test: thêm nhánh mới mà quên phủ là đỏ ngay, không phải phát hiện lúc chạy thật.
     const seen = new Set<WalletStatusKind>([
       resolveWalletStatus(input({ mounted: false })).kind,
       resolveWalletStatus(input({ appChain: 'mock' })).kind,
@@ -174,7 +164,6 @@ describe('canSign — một chỗ quyết định cho FE-05/FE-09/FE-11', () => 
   });
 
   it('mọi trạng thái còn lại đều chặn ký và nêu được lý do', () => {
-    // R3.5 — chặn thì phải nói vì sao, không được tắt nút im lặng.
     const blocked = [
       input({ mounted: false }),
       input({ appChain: 'stellar' }),
@@ -260,7 +249,6 @@ describe('format — hiển thị địa chỉ và số dư', () => {
   });
 
   it('số dư cắt phần thập phân, KHÔNG làm tròn lên', () => {
-    // 1.999999... ETH: làm tròn lên thành 2 là nói người dùng có nhiều tiền hơn thực tế.
     expect(formatNativeAmount(1_999_999_999_999_999_999n, 18)).toBe('1,9999');
     expect(formatNativeAmount(10_000_000_000_000_000_000_000n, 18)).toBe('10.000');
     expect(formatNativeAmount(0n, 18)).toBe('0');
@@ -276,7 +264,6 @@ describe('switch-error — bóc lỗi của ví theo tầng cause', () => {
 
     expect(isUserRejection(wrapped)).toBe(true);
     expect(describeSwitchError(wrapped, 'Hardhat Local')).toContain('từ chối');
-    // R3.4 — vẫn phải nói rõ là chưa xong, không được trình bày như đã kết nối thành công.
     expect(describeSwitchError(wrapped, 'Hardhat Local')).toContain('Hardhat Local');
   });
 

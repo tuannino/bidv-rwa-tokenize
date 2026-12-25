@@ -3,14 +3,6 @@ const fs = require("fs");
 const path = require("path");
 const { deployFullSuite } = require("./deploy-lib");
 
-// Deploy trọn bộ ERC-3643 (T-REX) lên mạng đang chọn (hardhat/sepolia/besu).
-// Cách chạy:
-//   npx hardhat run scripts/deploy-trex.js --network sepolia
-//   npx hardhat run scripts/deploy-trex.js --network besu
-//
-// Trên testnet/mạng thật chỉ có 1 khóa (deployer). Để demo đủ vai, ta để
-// deployer kiêm luôn tokenIssuer & claimIssuer. Khi lên sản xuất, TÁCH các vai
-// này ra các ví/multisig khác nhau (xem mục 7 tài liệu hướng dẫn).
 async function main() {
   const signers = await ethers.getSigners();
   const deployer = signers[0];

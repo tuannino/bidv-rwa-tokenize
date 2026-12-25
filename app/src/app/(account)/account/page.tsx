@@ -10,7 +10,6 @@ export default async function AccountPage() {
     <AppLayout breadcrumbs={[{ label: 'Thông tin tài khoản' }]}>
       {result.ok ? (
         result.data.kind === 'CUSTOMER' ? (
-          // FIX-01 F3: chỉ vai khách hàng có ví thanh toán; ô ví đọc một action qua provider.
           <AccountWalletProvider>
             <div className="space-y-6">
               <AccountInfoPage profile={result.data} />

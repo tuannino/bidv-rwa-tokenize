@@ -42,153 +42,63 @@ import {
 import type { ErrorCode } from './result';
 import { readRecallPhase } from './recall.service';
 
-/**
- * Nghiệp vụ CHIA LỢI NHUẬN theo sản lượng.
- *
- * Luồng đã chốt (P7): SPV nạp VNDB vào ví chia lợi nhuận -> ngân hàng CHỐT QUYỀN tại một thời
- * điểm -> toàn bộ số dư ví đó chia cho người nắm giữ WPT **theo tỷ lệ tại thời điểm chốt**.
- *
- * ## Hai điều quyết định toàn bộ thiết kế của tệp này
- *
- * **1. Indexer liệt kê mọi ví từng gửi/nhận WPT.** ERC-20 không có lời gọi liệt kê holder, nên
- * IN-01 dựng tập ứng viên từ sự kiện Transfer đã lưu. Giữ cả ví có số dư hiện tại bằng 0: ví đó
- * có thể còn quyền ở snapshot cũ rồi mới chuyển hết token.
- *
- * **2. Số tiền từng ví do CHUỖI tính, không phải do tệp này tính.** `distributeBatch` tự tính
- * `distributable × balanceOfAt / totalSupplyAt` và tự chống chia hai lần bằng cờ đã-nhận của
- * từng ảnh chụp. Tệp này tính LẠI cùng công thức để *ghi sổ*, nên hai bên phải khớp tuyệt đối:
- * cùng thứ tự nhân trước chia sau, cùng phép chia lấy phần nguyên, cùng `totalAmount`. Lệch một
- * đồng là sổ nói một số còn ví nhà đầu tư nhận một số khác, và không phép kiểm nào bắt được vì
- * cả hai đều đúng so với nguồn của chúng.
- *
- * LUẬT #1 chain qua `getLedger()` · LUẬT #2 ký nằm trong adapter · LUẬT #3 quyền qua RBAC.
- *
- * Guard và ghi sổ kiểm toán nằm ở TẦNG NÀY, không ở server action — giữ đúng mẫu của
- * `purchase.service` và `config.service`, vì server action không phải transport duy nhất.
- */
-
-// =============================================================================
-//  GIỚI HẠN
-// =============================================================================
-
-/**
- * Số ví tối đa quét được khi dựng danh sách người nhận.
- *
- * Phải có một con số tường minh vì `listOrders`/`listPayouts` mặc định `limit = 50`: gọi mà không
- * truyền giới hạn thì danh sách bị CẮT ÂM THẦM ở ví thứ 51, và hệ quả không phải một trang thiếu
- * dữ liệu mà là **những nhà đầu tư không bao giờ được chia**, không có thông báo nào.
- *
- * Và phải TỪ CHỐI khi chạm ngưỡng thay vì lặng lẽ lấy 5.000 ví đầu: chia cho một phần người nắm
- * giữ rồi đánh dấu kỳ hoàn tất là sai tệ hơn không chia. Chạm ngưỡng nghĩa là đã tới lúc cần
- * phân trang thật (Indexer), và đó là việc phải làm chứ không phải việc làm tròn.
- */
 export const MAX_RECIPIENT_SCAN = MAX_TOKEN_WALLETS;
 
-/**
- * Chờ biên nhận NGẮN khi đối soát lại một giao dịch đã gửi ở lượt trước: chỉ cần biết nó đã
- * xong hay còn treo, không chờ nó vào khối. Treo thì để lượt sau, không gửi chồng.
- */
 const RECHECK_RECEIPT_TIMEOUT_MS = 1_000;
 
-/** Kỳ còn hồ sơ phải chi: hồ sơ `EXPIRED` không còn gì để chi (phần đó đã về quỹ). */
 export const isPayable = (row: { status: DistributionPayoutStatus }) =>
   row.status !== 'PAID' && row.status !== 'EXPIRED';
 
-// =============================================================================
-//  KHUNG NHÌN
-// =============================================================================
-
 export interface DistributionPeriodView {
   id: string;
-  /** Mã kỳ do nghiệp vụ đặt, ví dụ `2026-Q1`. */
   periodKey: string;
   chain: ChainKey;
   snapshotId: number;
-  /**
-   * Chuỗi thập phân, KHÔNG phải `bigint` và KHÔNG phải `number`: `bigint` không qua được biên
-   * server -> client, `number` mất chính xác từ 2^53.
-   */
   totalAmount: string;
   totalSupplyAt: string;
   status: DistributionPeriodRecord['status'];
   openedAt: string;
   completedAt: string | null;
-  /** SC-06: mã kỳ trên chuỗi; `null` với kỳ trước SC-06 hoặc đang `OPENING`. */
   distributionId: number | null;
-  /** SC-06 QĐ-G: trạng thái đẩy số đã chia vào vault; `null` = chưa đẩy hoặc chain không có vault. */
   vaultCloseStatus: DistributionPeriodRecord['vaultCloseStatus'];
   vaultPeriodRef: number | null;
-  /** Mã giao dịch chốt kỳ vault đang chờ hoặc đã xong; `null` khi chưa gửi. */
   vaultCloseTxHash: string | null;
-  /** Mã giao dịch mở kỳ, lưu trước khi chờ biên nhận (kỳ `OPENING` có mã này là đã gửi lên chuỗi). */
   openTxHash: string | null;
-  /** FE-08 QĐ-B: kết luận duyệt; `null` với kỳ cũ hoặc kỳ đang chờ so số thực tế. */
   approvalStatus: DistributionPeriodRecord['approvalStatus'];
-  /** FE-08: số Kiểm soát viên duyệt lần đầu. */
   expectedAmount: string | null;
-  /** FE-08: số được duyệt có hiệu lực. */
   approvedAmount: string | null;
   approvedBy: string | null;
   approvedAt: string | null;
-  /** FE-08: số cũ nếu từng phải duyệt lại. */
   reapprovedFrom: string | null;
-  /** FE-08: kỳ đang giữ chỗ hoạt động của chain (`OPENING`, `OPEN`, `DISTRIBUTING`). */
   active: boolean;
 }
 
-/** Phần chia của MỘT ví, chốt theo ảnh chụp của kỳ. */
 export interface PayoutAllocation {
   investorWallet: string;
-  /** Số dư WPT của ví TẠI ảnh chụp. 0 nghĩa là ví mua sau thời điểm chốt. */
   balanceAt: string;
-  /** Số VNDB được chia. `"0"` khi `balanceAt` bằng 0 hoặc khi tỷ lệ nhỏ hơn một đồng. */
   amount: string;
 }
 
 export interface DistributionPreviewView {
   period: DistributionPeriodView;
-  /** Mọi ví trong danh sách người nhận, KỂ CẢ ví được chia 0 — xem `allocations` ở mục dưới. */
   allocations: PayoutAllocation[];
-  /** Tổng phần chia của mọi ví. Luôn `<=` `period.totalAmount`. */
   allocated: string;
-  /** `totalAmount - allocated`: phần dư do phép chia lấy phần nguyên. */
   dust: string;
-  /** Ví nhận phần dư; `null` = chưa cấu hình, phần dư nằm lại trong ví chia lợi nhuận. */
   dustWallet: string | null;
 }
 
 export interface DistributionRunView {
   period: DistributionPeriodView;
-  /** Kích thước lô đã dùng, đọc từ tham số hệ thống `distribution.batch_size`. */
   batchSize: number;
-  /**
-   * Số lô tối đa lần chạy này được gửi, đọc từ `distribution.max_batches_per_run`.
-   *
-   * `batches === maxBatches` và `outstanding > 0` nghĩa là lượt chia bị CHẶN vì chạm hạn mức,
-   * không phải vì lỗi — gọi lại sẽ chia tiếp. Đây là thứ phân biệt "còn việc" với "có lỗi",
-   * nên khung nhìn phải mang cả hai con số chứ không chỉ mang `outstanding`.
-   */
   maxBatches: number;
-  /** Số lô đã GỬI trong lần chạy này. `0` khi không còn hồ sơ nào phải chi. */
   batches: number;
-  /** Số hồ sơ chuyển sang `PAID` trong lần chạy này. */
   paid: number;
-  /** Số hồ sơ thất bại trong lần chạy này — chạy lại sẽ nhắm đúng chúng. */
   failed: number;
-  /** Số hồ sơ được chia 0 nên không cần giao dịch nào. */
   zero: number;
-  /** SC-06: số hồ sơ chốt `PAID` nhờ đối soát từ chuỗi (tự nhận, lô đã lên chuỗi mà chưa ghi). */
   reconciled: number;
-  /** SC-06: số hồ sơ chuyển `EXPIRED` trong lần chạy này vì kỳ hết hạn hoặc đã đóng. */
   expired: number;
-  /**
-   * FE-08 QĐ-D: kết quả chốt kỳ vault ở lượt này. Chỉ `DONE` (hoặc `NOT_APPLICABLE` với chain không
-   * có vault) mới có lô được gửi; mọi giá trị khác nghĩa là lượt dừng TRƯỚC lô đầu tiên.
-   */
   vault: VaultSyncOutcome;
-  /** Hồ sơ còn phải chi SAU lần chạy này (không tính `PAID`, `EXPIRED`). `0` = kỳ đã kết thúc. */
   outstanding: number;
-  /** Tổng VNDB đã chi của CẢ KỲ, không chỉ của lần chạy này. */
   paidAmount: string;
   dust: string;
   dustWallet: string | null;
@@ -196,17 +106,10 @@ export interface DistributionRunView {
 
 export interface DistributionStatusView {
   period: DistributionPeriodView;
-  /** Số hồ sơ theo từng trạng thái. Khoá thiếu nghĩa là 0 hồ sơ ở trạng thái đó. */
   payoutCounts: Record<string, number>;
-  /** Tổng số VNDB của các hồ sơ đã ở `PAID`. */
   paidAmount: string;
-  /** Số hồ sơ chưa tới đích: `PENDING` + `SENT` + `FAILED`. */
   outstanding: number;
 }
-
-// =============================================================================
-//  ÁNH XẠ VÀ TÍNH TOÁN — MỘT chỗ duy nhất
-// =============================================================================
 
 function toPeriodView(period: DistributionPeriodRecord): DistributionPeriodView {
   return {
@@ -236,30 +139,10 @@ function toPeriodView(period: DistributionPeriodRecord): DistributionPeriodView 
 
 export { toPeriodView };
 
-/**
- * Phần chia của một ví: `tổng tiền × số dư tại ảnh chụp / tổng cung tại ảnh chụp`.
- *
- * **NHÂN TRƯỚC, CHIA SAU.** Đây không phải sở thích trình bày. `bigint` chia lấy phần nguyên, nên
- * `balanceAt / totalSupplyAt` cho ra `0` với mọi ví nắm dưới 100% tổng cung, và nhân `totalAmount`
- * với 0 thì **mọi người được chia 0** — một lỗi im lặng: hàm chạy xong, không lỗi nào, kỳ đánh dấu
- * hoàn tất, không ai nhận được gì.
- *
- * Phần lẻ bị cắt là CÓ CHỦ Ý và khớp contract: tổng các phần nguyên nhỏ hơn hoặc bằng tổng tiền,
- * nên không bao giờ chia vượt quỹ. Phần cắt ra là `dust`, xử lý ở `allocate`.
- */
 export function shareOf(totalAmount: bigint, balanceAt: bigint, totalSupplyAt: bigint): bigint {
   return (totalAmount * balanceAt) / totalSupplyAt;
 }
 
-/**
- * Phân bổ cho một danh sách ví, đọc số dư TẠI ảnh chụp từ chuỗi.
- *
- * Dùng chung cho xem trước VÀ cho lúc lập hồ sơ chia, và đó là điểm chính: hai đường tính rời
- * nhau sẽ lệch ở lần sửa đầu tiên, rồi màn hình xem trước hiện một số còn hồ sơ ghi số khác —
- * đúng thứ mà màn hình xem trước tồn tại để tránh.
- *
- * @flow distribute:15 | đọc số dư từng ví tại ảnh chụp, tính phần chia nhân trước chia sau
- */
 async function allocate(
   ledger: ILedgerPort,
   period: DistributionPeriodRecord,
@@ -280,19 +163,10 @@ async function allocate(
   return rows;
 }
 
-/** Tổng phần chia của một danh sách phân bổ. */
 function sumAmount(rows: readonly { amount: string }[]): bigint {
   return rows.reduce((total, row) => total + BigInt(row.amount), 0n);
 }
 
-/**
- * Câu mô tả phần dư, dùng cho cả khung nhìn xem trước và bản ghi kiểm toán.
- *
- * Phần dư do phép chia lấy phần nguyên ở lại DỰ TRỮ của kỳ trên chuỗi; khi kỳ đóng sau hạn nhận
- * (`closeDistribution`), nó trở về quỹ chưa phân bổ và được chia ở kỳ sau (SC-06 QĐ-28). Không có
- * đường chuyển phần dư cho ví nào, nên ở đây chỉ GHI NHẬN, không cộng vào `amount` của ví nào.
- * `dustWallet` giữ để hiển thị cấu hình cũ, không còn là đích chuyển tiền.
- */
 function dustNote(dust: bigint, dustWallet: string | null): string {
   if (dust === 0n) return 'không có phần dư';
   return (
@@ -301,35 +175,11 @@ function dustNote(dust: bigint, dustWallet: string | null): string {
   );
 }
 
-// =============================================================================
-//  DANH SÁCH NGƯỜI NHẬN — từ cơ sở dữ liệu, KHÔNG từ chuỗi
-// =============================================================================
-
 export interface Recipients {
-  /** Ví theo thứ tự gặp lần đầu. Giữ nguyên văn cách viết, không hạ hoa thường. */
   wallets: string[];
-  /** Đã chạm `MAX_RECIPIENT_SCAN` ở một nguồn nào đó -> danh sách KHÔNG đầy đủ. */
   truncated: boolean;
 }
 
-/**
- * Bốn nguồn, hợp lại và bỏ trùng: lệnh mua, kỳ trước, ví SPV và Indexer Transfer.
- *
- * Vì sao cần nguồn thứ hai chứ không chỉ lấy lệnh mua: WPT tới tay một ví còn bằng đường
- * `transfer` giữa hai nhà đầu tư, và ví đó không có lệnh mua nào. Ví đã từng nằm trong một kỳ
- * chia là bằng chứng nó đã từng nắm WPT, nên nó phải được xét lại ở kỳ sau. Ví không còn giữ WPT
- * thì `balanceOfAt` trả 0 và phần chia là 0 — có mặt trong danh sách không làm ai nhận sai.
- *
- * Bỏ trùng KHÔNG PHÂN BIỆT HOA THƯỜNG, nhưng GIỮ nguyên văn cách viết gặp lần đầu. Hai điều đó
- * phải đi cùng nhau: ràng buộc duy nhất `(periodId, investorWallet)` của cơ sở dữ liệu so chuỗi
- * CHÍNH XÁC, nên `0xAb…` và `0xab…` lọt được thành hai hồ sơ cho cùng một ví; còn hạ hết về chữ
- * thường thì sai địa chỉ Stellar (base32 CHỮ HOA).
- *
- * SC-06 (CH-3, QĐ-12): cộng thêm ví SPV (`spvWallet()`, trên EVM chính là vault thanh toán) ở mọi
- * chain, để phần của WPT chưa bán được chia vào vault.
- *
- * @flow distribute:5 | dựng danh sách người nhận từ ba nguồn nghiệp vụ cộng mọi ví Transfer do Indexer trả
- */
 export async function collectRecipients(chain: ChainKey, ledger: ILedgerPort): Promise<Recipients> {
   const seen = new Map<string, string>();
   let truncated = false;
@@ -339,7 +189,6 @@ export async function collectRecipients(chain: ChainKey, ledger: ILedgerPort): P
     if (!seen.has(key)) seen.set(key, wallet);
   };
 
-  // --- Nguồn 1: lệnh mua đã hoàn tất trên CHUỖI ĐANG XÉT ---------------------
   const orders = await getOrderStore().listOrders({
     chain,
     status: 'COMPLETED',
@@ -348,9 +197,6 @@ export async function collectRecipients(chain: ChainKey, ledger: ILedgerPort): P
   if (orders.length >= MAX_RECIPIENT_SCAN) truncated = true;
   for (const order of orders) add(order.investorWallet);
 
-  // --- Nguồn 2: ví đã có hồ sơ chia ở các kỳ trước của CHUỖI ĐANG XÉT --------
-  // Đi qua bảng kỳ trước rồi mới tới hồ sơ, chứ không gọi `listPayouts()` trống: hồ sơ chia không
-  // mang cột `chain` (nó thuộc về kỳ), nên lấy trống sẽ trộn ví của chuỗi khác vào.
   const distributionStore = getDistributionStore();
   const periods = await distributionStore.listPeriods({ chain, limit: MAX_RECIPIENT_SCAN });
   if (periods.length >= MAX_RECIPIENT_SCAN) truncated = true;
@@ -363,12 +209,9 @@ export async function collectRecipients(chain: ChainKey, ledger: ILedgerPort): P
     for (const payout of payouts) add(payout.investorWallet);
   }
 
-  // --- Nguồn 3: ví SPV (vault) giữ WPT chưa bán ------------------------------
   const spv = await ledger.spvWallet();
   if (spv) add(spv);
 
-  // --- Nguồn 4: mọi ví từng gửi/nhận WPT ------------------------------------
-  // Không lọc balance hiện tại: quyền chia dùng balanceOfAt(snapshotId), không dùng số dư bây giờ.
   const tokenWallets = await ledger.listTokenWallets();
   if (tokenWallets.truncated) truncated = true;
   for (const entry of tokenWallets.wallets) add(entry.wallet);
@@ -376,7 +219,6 @@ export async function collectRecipients(chain: ChainKey, ledger: ILedgerPort): P
   return { wallets: [...seen.values()], truncated };
 }
 
-/** Thông báo khi danh sách người nhận bị cắt — nói rõ việc phải làm, không chỉ nói đã lỗi. */
 function truncatedError<T>(): Result<T> {
   return err(
     'UNKNOWN',
@@ -386,7 +228,6 @@ function truncatedError<T>(): Result<T> {
   );
 }
 
-/** Tra kỳ và kiểm nó thuộc đúng chuỗi đang xét. */
 export async function findPeriodOnChain(
   store: IDistributionStore,
   chain: ChainKey,
@@ -403,8 +244,6 @@ export async function findPeriodOnChain(
     );
   }
   if (period.chain !== chain) {
-    // Ảnh chụp số dư thuộc về MỘT chuỗi. Đọc `balanceOfAt` của chuỗi khác là tra một sổ khác
-    // hoàn toàn, và con số trả về trông hợp lệ nên không gì báo lỗi.
     return err(
       'PERIOD_STATE',
       `Kỳ "${period.periodKey}" thuộc chain "${period.chain}", không xử lý được trên chain "${chain}".`,
@@ -413,29 +252,21 @@ export async function findPeriodOnChain(
   return period;
 }
 
-/** Phân biệt kỳ tìm được với `Result` lỗi mà `findPeriodOnChain` trả về. */
 export function isPeriod(
   value: DistributionPeriodRecord | Result<never>,
 ): value is DistributionPeriodRecord {
   return 'periodKey' in value;
 }
 
-// =============================================================================
-//  B1: MỞ KỲ: giữ chỗ, mở trên chuỗi, phục hồi (SC-06 QĐ-F)
-// =============================================================================
-
-/** Những thứ mọi bước mở kỳ và đẩy vault cùng dùng, gom lại để không truyền năm tham số. */
 export interface ChainContext {
   chain: ChainKey;
   ledger: ILedgerPort;
   store: IDistributionStore;
   txnStore: ITxnStore;
   role: Role;
-  /** FE-08 QĐ-A: mã tài khoản người thao tác (`currentActorId`), đã kiểm cùng vai. */
   actor: string;
 }
 
-/** Ngữ cảnh chain cho người gọi đã kiểm quyền: vai và người thao tác là tham số, không đọc lại phiên. */
 export function chainContext(chain: ChainKey, role: Role, actor: string): ChainContext {
   return { chain, ledger: getLedger(chain), store: getDistributionStore(), txnStore: getStore(), role, actor };
 }
@@ -456,23 +287,12 @@ async function auditOpening(
   });
 }
 
-/** Mã lỗi cho một lần chuỗi từ chối mở kỳ: tiền và tổng cung có mã riêng như trước SC-06. */
 function openRejectedCode(error: LedgerError): ErrorCode {
   if (/phần chưa phân bổ/.test(error.message)) return 'INSUFFICIENT_PROFIT_POOL';
   if (/Tổng cung WPT/.test(error.message)) return 'NO_CIRCULATING_SUPPLY';
   return 'PERIOD_STATE';
 }
 
-/**
- * FE-08 QĐ-C bước 5, 6: so số THỰC TẾ của kỳ trên chuỗi với số Kiểm soát viên đã duyệt.
- *
- * Chỉ áp cho kỳ đã có số liệu chuỗi, CHƯA có kết luận và CÓ số duyệt (kỳ mở qua
- * `approveDistribution`). Kỳ không có số duyệt (kỳ trước FE-08, kỳ mở bằng đường cũ) để trống
- * kết luận: không được trả cho tới khi duyệt lại. Ghi kết luận là cập nhật có điều kiện, nên hai
- * tiến trình cùng hoàn tất một kỳ chỉ một bên ghi và ghi sổ kiểm toán.
- *
- * @flow distribute:7 | so số thực tế của kỳ trên chuỗi với số đã duyệt: đúng thì APPROVED, khác thì AMOUNT_CHANGED và dừng
- */
 async function decideApproval(
   ctx: ChainContext,
   period: DistributionPeriodRecord,
@@ -504,16 +324,6 @@ async function decideApproval(
   return decided;
 }
 
-/**
- * Ghi kỳ `OPEN` bằng số liệu ĐỌC TỪ CHUỖI rồi so với số đã duyệt (FE-08 QĐ-C).
- *
- * `completeOpening` là cập nhật có điều kiện: tiến trình khác đã hoàn tất trước thì không ghi
- * đè, đọc lại bản đã ghi.
- *
- * FE-08 QĐ-D: KHÔNG còn đẩy vault ở đây. Trước FE-08 bước vault chạy ngay sau khi mở và lỗi của nó
- * bị nuốt (kỳ vẫn chia được); nay chốt kỳ vault là cửa bắt buộc trước lô đầu tiên, chạy trong lõi
- * vòng chia (`runDistributionRound`) và chỉ cho kỳ `APPROVED`. Kỳ `AMOUNT_CHANGED` không chốt vault.
- */
 async function finishOpening(
   ctx: ChainContext,
   period: DistributionPeriodRecord,
@@ -543,20 +353,6 @@ async function finishOpening(
   return decideApproval(ctx, completed);
 }
 
-/**
- * Đưa một kỳ `OPENING` tới `OPEN`, hoặc bỏ bản giữ chỗ khi chuỗi CHẮC CHẮN từ chối.
- *
- * Mọi nhánh đều tra `findDistribution(periodKey)` trước khi kết luận: nhãn kỳ dùng một lần trên
- * chuỗi, nên kỳ đã lên chuỗi (kể cả bởi một lần gửi trước mà ta mất biên nhận) luôn tra được, và
- * gửi lại cùng nhãn không thể tạo kỳ thứ hai.
- *
- * - `recover`: đã có trên chuỗi thì chỉ hoàn tất, không gửi gì; chưa có thì gửi lại.
- * - Không có và giao dịch chắc chắn revert: XOÁ bản giữ chỗ (chọn xoá, không thêm trạng thái lỗi:
- *   mã kỳ được dùng lại khi đủ điều kiện, và sổ kiểm toán đã ghi lần thất bại).
- * - Không có và chưa xác định (hết thời gian chờ, lỗi RPC): GIỮ `OPENING`, trả lỗi.
- *
- * @flow distribute:6 | mở kỳ trên chuỗi bằng nhãn dùng một lần, lưu mã giao dịch trước khi chờ, tra kỳ trên chuỗi để hoàn tất hoặc phục hồi
- */
 export async function driveOpening(
   ctx: ChainContext,
   period: DistributionPeriodRecord,
@@ -592,7 +388,6 @@ export async function driveOpening(
     return err('PERIOD_STATE', reason);
   }
 
-  // Mã giao dịch vào sổ NGAY KHI CÓ, trước khi chờ biên nhận.
   await store.setOpenTxHash({ id: period.id, openTxHash: tx.txHash });
   const savedTxn = await txnStore.saveTxn({
     chain,
@@ -627,19 +422,6 @@ export async function driveOpening(
   return err('PERIOD_STATE', reason);
 }
 
-/**
- * Mở một kỳ chia: giữ chỗ mã kỳ, gửi `openDistribution`, ghi kỳ `OPEN` bằng số trên chuỗi.
- *
- * ## Thứ tự các bước
- *
- * Mọi phép kiểm ĐỌC chạy trước lần ghi đầu tiên: mã kỳ trùng, quỹ chưa phân bổ bằng 0, tổng cung
- * bằng 0 không tốn giao dịch nào. Rồi GIỮ CHỖ ở cơ sở dữ liệu (`OPENING`): ràng buộc duy nhất
- * `periodKey` là trọng tài giữa hai tiến trình cùng mở một mã, nên chỉ một bên gửi giao dịch.
- *
- * Số tiền của kỳ KHÔNG do tệp này đọc rồi ghi: hợp đồng chốt nó bằng phần chưa phân bổ ngay
- * trong giao dịch, và tệp này đọc lại từ chuỗi (`findDistribution`). Phép kiểm "quỹ đổi lúc
- * chốt" của BE-06 vì vậy không còn cần.
- */
 export async function openPeriod(input: unknown): Promise<Result<DistributionPeriodView>> {
   const parsed = openPeriodSchema.safeParse(input);
   if (!parsed.success) {
@@ -651,7 +433,6 @@ export async function openPeriod(input: unknown): Promise<Result<DistributionPer
   const store = getDistributionStore();
 
   try {
-    // `authorize` ghi sổ kiểm toán cho CẢ hai kết cục rồi mới ném.
     const role = await authorize('distribution:snapshot', periodKey, chain);
     const recallPhase = await readRecallPhase(chain);
     if (recallPhase.kind === 'FROZEN' || recallPhase.kind === 'CLOSED') {
@@ -660,7 +441,6 @@ export async function openPeriod(input: unknown): Promise<Result<DistributionPer
     const ledger = getLedger(chain);
     const ctx: ChainContext = { chain, ledger, store, txnStore, role, actor: await currentActorId(role) };
 
-    // --- 1. Mã kỳ đã dùng chưa (đọc; chưa chạm chuỗi) ------------------------
     const existing = await store.findPeriodByKey(periodKey);
     if (existing) {
       const reason =
@@ -671,8 +451,6 @@ export async function openPeriod(input: unknown): Promise<Result<DistributionPer
       return err('PERIOD_STATE', reason);
     }
 
-    // --- 2. Quỹ có phần chưa phân bổ không (đọc) -----------------------------
-    // Phần kỳ trước còn nợ KHÔNG tính: nó đã thuộc kỳ trước (QĐ-A).
     if ((await ledger.unallocatedProfit()) === 0n) {
       const reason =
         `Quỹ chia lợi nhuận không có VNDB chưa phân bổ nên không mở được kỳ "${periodKey}" ` +
@@ -681,7 +459,6 @@ export async function openPeriod(input: unknown): Promise<Result<DistributionPer
       return err('INSUFFICIENT_PROFIT_POOL', reason);
     }
 
-    // --- 3. Có ai đang nắm WPT không (đọc) -----------------------------------
     if ((await ledger.tokenInfo()).totalSupply === 0n) {
       const reason =
         `Tổng cung WPT bằng 0: không có quyền nào để chia, nên kỳ "${periodKey}" không được mở. ` +
@@ -690,7 +467,6 @@ export async function openPeriod(input: unknown): Promise<Result<DistributionPer
       return err('NO_CIRCULATING_SUPPLY', reason);
     }
 
-    // --- 4. GIỮ CHỖ: từ đây mới ghi ------------------------------------------
     let reserved: DistributionPeriodRecord;
     try {
       reserved = await store.reservePeriod({ periodKey, chain });
@@ -705,7 +481,6 @@ export async function openPeriod(input: unknown): Promise<Result<DistributionPer
       throw error;
     }
 
-    // --- 5. Mở trên chuỗi và hoàn tất ----------------------------------------
     const opened = await driveOpening(ctx, reserved, 'send');
     return opened.ok ? ok(toPeriodView(opened.data)) : opened;
   } catch (error) {
@@ -713,10 +488,6 @@ export async function openPeriod(input: unknown): Promise<Result<DistributionPer
   }
 }
 
-/**
- * Hoàn tất một kỳ đang `OPENING` (QĐ-F bước 5): tra kỳ trên chuỗi theo nhãn; có thì ghi `OPEN`,
- * chưa có thì gửi lại `openDistribution`: hợp đồng chặn trùng nhãn nên không thể ra kỳ thứ hai.
- */
 export async function recoverOpeningPeriod(input: unknown): Promise<Result<DistributionPeriodView>> {
   const parsed = openPeriodSchema.safeParse(input);
   if (!parsed.success) {
@@ -737,10 +508,6 @@ export async function recoverOpeningPeriod(input: unknown): Promise<Result<Distr
   }
 }
 
-// =============================================================================
-//  B1b: ĐẨY SỐ ĐÃ CHIA VÀO VAULT, ĐÚNG MỘT LẦN (SC-06 QĐ-G)
-// =============================================================================
-
 export type VaultSyncOutcome = 'NOT_APPLICABLE' | 'WAITING' | 'SENT_PENDING' | 'DONE' | 'CONFLICT';
 
 async function auditVault(
@@ -752,15 +519,6 @@ async function auditVault(
   await auditOpening(ctx, period.periodKey, outcome, `vault kỳ ${period.vaultPeriodRef}: ${detail}`);
 }
 
-/**
- * Đối soát mã kỳ vault đã giữ chỗ với sự kiện `PeriodClosed` trên chuỗi. `null` = chưa có bằng chứng.
- * Có và khớp số của kỳ thì `DONE`; có mà khác số (ví dụ chạy script chen vào) thì `CONFLICT`.
- *
- * HF-04: sự kiện đọc qua RPC đọc log (HF-03) có thể đi sau RPC ghi vài block, nên ngay sau khi giao
- * dịch chốt của CHÍNH kỳ này vào khối, quét log có thể chưa thấy. Khi đó adapter đọc sự kiện từ biên
- * nhận của `vaultCloseTxHash`. Kỳ `CONFLICT` cũng được đối soát lại: chỉ chuyển về `DONE` khi sự kiện
- * đúng mã kỳ có số khớp; xung đột thật (số khác, hoặc không có sự kiện) giữ nguyên.
- */
 async function reconcileVaultClose(
   ctx: ChainContext,
   periodId: string,
@@ -770,8 +528,6 @@ async function reconcileVaultClose(
   if (current.vaultCloseStatus === 'DONE') return 'DONE';
   const wasConflict = current.vaultCloseStatus === 'CONFLICT';
 
-  // Gợi ý mã giao dịch đã lưu: adapter đọc thẳng biên nhận của giao dịch đó (RPC chính, không trễ)
-  // khi quét log chưa thấy, và chỉ nhận sự kiện đúng mã kỳ. Số so sánh là số thật trên chuỗi.
   const close = await ctx.ledger.findVaultPeriodClose(
     BigInt(current.vaultPeriodRef),
     current.vaultCloseTxHash ?? undefined,
@@ -788,7 +544,6 @@ async function reconcileVaultClose(
     txHash: close.txHash,
   });
   if (!moved) {
-    // Tiến trình khác vừa chuyển trạng thái: đọc kết luận của nó.
     const latest = (await ctx.store.findPeriod(periodId))?.vaultCloseStatus;
     return latest === 'DONE' || latest === 'CONFLICT' ? latest : null;
   }
@@ -804,22 +559,6 @@ async function reconcileVaultClose(
   return to;
 }
 
-/**
- * Đẩy tiền ĐÃ DÀNH CHO KỲ (gồm phần SPV) vào `closePeriod` của vault, đúng một lần mỗi kỳ.
- *
- * 1. Giữ chỗ mã kỳ vault `lastPeriodRef + 1` bằng cập nhật có điều kiện, chỉ khi mọi kỳ trước
- *    của chain đã `DONE` (giữ thứ tự).
- * 2. Trước MỌI lần gửi, đối soát sự kiện của đúng mã đã lưu; retry dùng lại mã đó, không đọc
- *    `lastPeriodRef + 1` lần nữa.
- * 3. Giành quyền gửi bằng chuyển trạng thái có điều kiện (trạng thái + mã giao dịch hiện tại):
- *    hai tiến trình cùng thử thì chỉ một bên gửi.
- *
- * Giới hạn còn lại: kỳ `SENT` chưa có mã giao dịch (tiến trình chết giữa lúc giành quyền và lúc
- * lưu mã) có thể được hai tiến trình cùng gửi lại; khi đó hợp đồng chặn lần thứ hai bằng
- * `InvalidPeriodRef`, không có lần chốt thứ hai.
- *
- * @flow distribute:14 | đẩy số đã dành cho kỳ vào closePeriod của vault đúng một lần: giữ chỗ mã kỳ vault, đối soát PeriodClosed trước khi gửi lại
- */
 async function syncVaultClose(
   ctx: ChainContext,
   period: DistributionPeriodRecord,
@@ -827,7 +566,6 @@ async function syncVaultClose(
   const { ledger, store } = ctx;
   if (period.distributionId === null) return 'NOT_APPLICABLE';
   if (period.vaultCloseStatus === 'DONE') return 'DONE';
-  // HF-04: CONFLICT được đối soát lại; chỉ về DONE khi có bằng chứng khớp số.
   if (period.vaultCloseStatus === 'CONFLICT') return (await reconcileVaultClose(ctx, period.id)) ?? 'CONFLICT';
   const vault = await ledger.vaultStatus();
   if (!vault) return 'NOT_APPLICABLE';
@@ -848,8 +586,6 @@ async function syncVaultClose(
   const ref = BigInt(current.vaultPeriodRef!);
   const last = (await ledger.vaultStatus())?.lastPeriodRef ?? 0n;
   if (last !== ref - 1n) {
-    // Tiến trình khác có thể vừa chốt đúng mã này giữa lần đối soát trên và lần đọc vault:
-    // đối soát lại trước khi kết luận CONFLICT.
     const settled = await reconcileVaultClose(ctx, current.id);
     if (settled) return settled;
     const moved = await store.transitionVaultClose({
@@ -868,7 +604,6 @@ async function syncVaultClose(
     return 'CONFLICT';
   }
 
-  // Lượt trước đã gửi: giao dịch còn treo thì chờ lượt sau, không gửi chồng.
   if (current.vaultCloseStatus === 'SENT' && current.vaultCloseTxHash) {
     const prior = await ledger.waitReceipt(current.vaultCloseTxHash, RECHECK_RECEIPT_TIMEOUT_MS);
     if (prior.status !== 'FAILED') {
@@ -917,21 +652,9 @@ async function syncVaultClose(
   return (await reconcileVaultClose(ctx, current.id)) ?? 'SENT_PENDING';
 }
 
-/**
- * Kỳ được phép chốt kỳ vault (FE-08 QĐ-D): kỳ đã `APPROVED`, hoặc kỳ đã ở trạng thái cuối (tiền
- * đã chia xong trước FE-08, vault phải theo kịp để không chặn thứ tự các kỳ sau). Kỳ đang hoạt
- * động mà chưa duyệt hoặc `AMOUNT_CHANGED` thì KHÔNG: chốt vault là cam kết số đã chia.
- */
 const mayCloseVault = (period: DistributionPeriodRecord) =>
   period.approvalStatus === 'APPROVED' || !isActivePeriodStatus(period.status);
 
-/**
- * Việc dọn của mỗi vòng chạy tự động (BE-07, QĐ-F bước 5 và QĐ-G): phục hồi mọi kỳ `OPENING`
- * của chain (FE-08: kèm so số đã duyệt), rồi thử lại phần vault cho các kỳ đã mở mà chưa chốt
- * vault, theo thứ tự mở kỳ, CHỈ với kỳ `mayCloseVault`.
- *
- * KHÔNG kiểm quyền: người gọi (tiến trình tự động, Kiểm soát viên) đã kiểm và truyền vai vào.
- */
 export async function reconcileChainPeriods(
   chain: ChainKey,
   role: Role,
@@ -960,11 +683,11 @@ export async function reconcileChainPeriods(
     .filter((period) => period.vaultCloseStatus !== 'DONE' && period.vaultCloseStatus !== 'CONFLICT')
     .sort((a, b) => a.openedAt.localeCompare(b.openedAt) || a.id.localeCompare(b.id));
   for (const period of pending) {
-    if (!mayCloseVault(period)) break; // giữ thứ tự: kỳ chưa duyệt chặn các kỳ sau nó
+    if (!mayCloseVault(period)) break;
     try {
       const outcome = await syncVaultClose(ctx, period);
       vault.push(outcome);
-      if (outcome !== 'DONE' && outcome !== 'NOT_APPLICABLE') break; // giữ thứ tự: kỳ sau chờ
+      if (outcome !== 'DONE' && outcome !== 'NOT_APPLICABLE') break;
     } catch (error) {
       errors.push(error instanceof Error ? error.message : 'Lỗi không xác định khi đẩy vault.');
       break;
@@ -973,24 +696,6 @@ export async function reconcileChainPeriods(
   return { recovered, stillOpening, vault, errors };
 }
 
-// =============================================================================
-//  B2 — XEM TRƯỚC PHÂN BỔ
-// =============================================================================
-
-/**
- * Phân bổ sẽ chia nếu chạy `distributePeriod` bây giờ. Hàm ĐỌC: không ghi một dòng nào.
- *
- * ⚠️ KIỂM QUYỀN BẰNG `assertCan`, KHÔNG dùng `authorize()`, và đây là chủ đích — cùng lý do đã
- * ghi ở `previewPurchase`. `authorize` ghi một bản ghi kiểm toán, tức là hàm này sẽ ghi vào cơ sở
- * dữ liệu, mà điều kiện hoàn thành của BE-06 đòi xem trước KHÔNG ghi gì. LUẬT #3 vẫn giữ: quyền
- * đi qua bảng RBAC, không so tên vai.
- *
- * Hệ quả cần biết: một lần xem trước BỊ CHẶN không để lại dấu vết. Chấp nhận được vì hàm chỉ đọc;
- * đã ghi thành câu hỏi mở trong checkpoint BE-03 cho cùng tình huống.
- *
- * Kiểm `distribution:execute` chứ không phải một quyền đọc: đây là bản xem trước của đúng hành
- * động đó, nên ai xem trước được thì cũng phải là người được phép chia.
- */
 export async function previewDistribution(
   input: unknown,
 ): Promise<Result<DistributionPreviewView>> {
@@ -1026,24 +731,12 @@ export async function previewDistribution(
   }
 }
 
-// =============================================================================
-//  B3 — CHIA THEO LÔ
-// =============================================================================
-
-/** Cắt một danh sách thành các lô kích thước `size`. Lô cuối có thể ngắn hơn. */
 function chunk<T>(items: readonly T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
   return out;
 }
 
-/**
- * Đổi trạng thái cho mọi hồ sơ trong một lô.
- *
- * Tra theo `(periodId, investorWallet)` lấy NGUYÊN VĂN từ bản ghi đã đọc, không tự chuẩn hoá lại:
- * ràng buộc duy nhất của cơ sở dữ liệu so chuỗi CHÍNH XÁC, nên một lần hạ hoa thường ở đây sẽ
- * không khớp dòng nào và `markPayout` trả `null` trong im lặng.
- */
 async function markBatch(
   store: IDistributionStore,
   periodId: string,
@@ -1055,7 +748,6 @@ async function markBatch(
   }
 }
 
-/** Ghi sổ kiểm toán cho một lần chia — gom lại để không lặp năm chỗ. */
 async function auditDistribution(
   txnStore: ITxnStore,
   period: DistributionPeriodRecord,
@@ -1073,13 +765,6 @@ async function auditDistribution(
   });
 }
 
-/**
- * Kỳ trên chuỗi ứng với một kỳ trong sổ, và kiểm nó đúng là kỳ đó.
- *
- * Kỳ mở trước SC-06 trên mock không có `distributionId`: chuyển đổi trạng thái mock cũ đặt
- * `distributionId = snapshotId` (QĐ-D), nên dùng `snapshotId`. Phép so `snapshotId` bên dưới chặn
- * dùng nhầm khi điều đó không đúng (ví dụ kỳ EVM cũ chưa từng có kỳ trên chuỗi).
- */
 async function readChainPeriod(
   ledger: ILedgerPort,
   period: DistributionPeriodRecord,
@@ -1108,11 +793,6 @@ async function readChainPeriod(
 const isChainPeriod = (value: ChainDistribution | Result<never>): value is ChainDistribution =>
   'distributor' in value;
 
-/**
- * "Đã trả" xác định bằng trạng thái trên chuỗi (QĐ-14): hồ sơ có tiền mà chưa `PAID` (kể cả
- * `FAILED`) được tra `isDistributionPaid`; đã nhận thì chốt `PAID` "đối soát từ chuỗi" và KHÔNG
- * đưa vào lô. Hồ sơ phần 0 không bao giờ tới đây (đã `PAID` không gọi chuỗi). Trả số hồ sơ chốt.
- */
 async function reconcilePaid(
   ledger: ILedgerPort,
   store: IDistributionStore,
@@ -1131,34 +811,6 @@ async function reconcilePaid(
   return count;
 }
 
-/**
- * CHIA LỢI NHUẬN theo lô. Gọi lại được: lần sau chỉ chia cho ví chưa nhận.
- *
- * ## Những điều quyết định thiết kế hàm này
- *
- * **1. Lập ĐỦ hồ sơ ở `PENDING` trước khi gửi giao dịch đầu tiên.** Hồ sơ là thứ duy nhất ghi
- * lại "ai được chia bao nhiêu" — chuỗi không liệt kê được. Gửi trước rồi ghi sau, mà tiến trình
- * chết giữa hai việc, thì tiền đã ra khỏi ví lợi nhuận mà không dòng nào nói nó đi đâu.
- *
- * **2. `PENDING -> SENT -> PAID` là ba trạng thái, không phải hai.** `SENT` nghĩa là đã có mã
- * giao dịch mà chưa biết kết quả.
- *
- * **3. Một lô lỗi KHÔNG dừng các lô còn lại.** Lô lỗi thành `FAILED` và kỳ ở lại `DISTRIBUTING`,
- * nên lần chạy sau nhắm đúng những hồ sơ đó. Trước khi ghi `FAILED`, tra chuỗi từng ví: lô đã lên
- * chuỗi (lỗi chỉ ở phía đọc biên nhận) thì chốt `PAID`, không ghi nhầm thất bại (SC-06 QĐ-H).
- *
- * **4. Một lượt gửi TỐI ĐA `distribution.max_batches_per_run` lô** (BE-07).
- *
- * **5. Vòng đời theo chuỗi (SC-06 QĐ-H).** Kỳ đã đóng trên chuỗi thành `CLOSED`, quá hạn nhận
- * thành `EXPIRED`; hồ sơ chưa trả thành `EXPIRED` và KHÔNG gửi lô nào. Không hồ sơ chưa trả nào
- * được ghi `PAID`.
- *
- * Chống chia hai lần có HAI lớp, và lớp quyết định nằm ở chuỗi: hợp đồng giữ cờ đã-nhận cho từng
- * kỳ, nên một ví đã nhận thì lời gọi sau bỏ qua nó.
- *
- * Đường cũ của Giao dịch viên và kiểm thử: kiểm `distribution:execute` rồi chạy lõi
- * `runDistributionRound`, nên chịu đúng hai chốt chặn FE-08 (kỳ phải `APPROVED`, vault phải `DONE`).
- */
 export async function distributePeriod(input: unknown): Promise<Result<DistributionRunView>> {
   const parsed = distributionPeriodSchema.safeParse(input);
   if (!parsed.success) {
@@ -1173,18 +825,6 @@ export async function distributePeriod(input: unknown): Promise<Result<Distribut
   }
 }
 
-/**
- * LÕI một lượt chia của một kỳ (FE-08 QĐ-A: vai và người thao tác ĐÃ KIỂM là tham số, hàm này không
- * đọc phiên và không kiểm quyền). Người gọi: `distributePeriod`, luồng duyệt và tiếp tục của Kiểm
- * soát viên, tiến trình định kỳ.
- *
- * Hai chốt chặn của FE-08 nằm Ở ĐÂY, không ở người gọi, để không đường nào đi vòng được:
- * - QĐ-C: kỳ phải `APPROVED` (số trên chuỗi đúng số Kiểm soát viên duyệt).
- * - QĐ-D: chốt kỳ vault phải `DONE` trước lô đầu tiên; `PENDING`/`SENT` dừng chờ lượt sau,
- *   `CONFLICT` dừng chờ xử lý tay. Lỗi khi chốt vault nổ ra cho người gọi, không bị nuốt.
- *
- * @flow distribute:13 | lõi một lượt chia: kỳ phải APPROVED, chốt kỳ vault phải DONE rồi mới lập hồ sơ chờ, đối soát đã trả và gửi từng lô
- */
 export async function runDistributionRound(
   ctx: ChainContext,
   periodId: string,
@@ -1192,7 +832,6 @@ export async function runDistributionRound(
   const { chain, ledger, store, txnStore, role } = ctx;
 
   try {
-    // --- 1. Kỳ phải tồn tại, đúng chuỗi, và còn chia được -------------------
     const found = await findPeriodOnChain(store, chain, { periodId });
     if (!isPeriod(found)) return found;
     let period = found;
@@ -1213,7 +852,6 @@ export async function runDistributionRound(
       return err('PERIOD_STATE', stop);
     }
 
-    // --- 1b. FE-08 QĐ-C: chỉ kỳ đã duyệt ĐÚNG SỐ mới đi tiếp ---------------
     if (period.approvalStatus !== 'APPROVED') {
       const reason =
         period.approvalStatus === 'AMOUNT_CHANGED'
@@ -1235,9 +873,6 @@ export async function runDistributionRound(
     const maxBatches = await readDistributionMaxBatchesPerRun();
     const dustWallet = await readDistributionDustWallet();
 
-    // --- 1c. FE-08 QĐ-D: chốt kỳ vault phải XONG trước mọi bước khác --------
-    // Trước lô đầu tiên VÀ trước khi kỳ rời trạng thái hoạt động (hoàn tất, hết hạn): kỳ chỉ kết
-    // thúc khi vault đã ghi đúng số đã dành cho kỳ. Lỗi khi chốt nổ ra cho người gọi.
     const vault = await syncVaultClose(ctx, period);
     if (vault !== 'DONE' && vault !== 'NOT_APPLICABLE') {
       const why =
@@ -1257,7 +892,6 @@ export async function runDistributionRound(
         reconciled: 0,
         expired: 0,
         vault,
-        // Chưa lập hồ sơ thì 0: `vault` khác `DONE` đã nói lượt này dừng trước, không phải đã xong.
         outstanding: rows.filter(isPayable).length,
         paidAmount: sumAmount(rows.filter((row) => row.status === 'PAID')).toString(),
         dust: (BigInt(period.totalAmount) - sumAmount(rows)).toString(),
@@ -1266,7 +900,6 @@ export async function runDistributionRound(
     }
     period = (await store.findPeriod(period.id)) ?? period;
 
-    // --- 2. Lập hồ sơ cho ví chưa có, TRƯỚC khi gửi bất kỳ giao dịch nào -----
     const recipients = await collectRecipients(chain, ledger);
     if (recipients.truncated) return truncatedError();
 
@@ -1276,21 +909,11 @@ export async function runDistributionRound(
 
     if (missing.length > 0) {
       const allocations = await allocate(ledger, period, missing);
-      /**
-       * Chia theo `MAX_BULK_ROWS` vì cổng lưu trữ dồn cả lô vào MỘT câu `INSERT` và giao thức
-       * Postgres chỉ mang được số tham số hữu hạn. Đây là giới hạn của cơ sở dữ liệu, KHÁC hẳn
-       * `batchSize`: giới hạn của một giao dịch on-chain.
-       */
       for (const rows of chunk(allocations, MAX_BULK_ROWS)) {
         await store.createPayouts({ periodId: period.id, rows });
       }
     }
 
-    // --- 3. Phân loại hồ sơ, đối soát "đã trả" từ chuỗi ----------------------
-    /**
-     * Hồ sơ được chia 0 KHÔNG đi vào lô nào và chuyển thẳng sang `PAID` ("phần 0, không gọi
-     * chuỗi"): nó được chia 0 và đã nhận 0, nên KHÔNG còn gì phải chi. `txHash` là `null`.
-     */
     const listed = await store.listPayouts({ periodId: period.id, limit: MAX_RECIPIENT_SCAN });
     const zeroRows = listed.filter((row) => isPayable(row) && BigInt(row.amount) === 0n);
     if (zeroRows.length > 0) {
@@ -1298,7 +921,6 @@ export async function runDistributionRound(
     }
     const reconciled = await reconcilePaid(ledger, store, period.id, distributionId, listed);
 
-    // --- 4. Kỳ đã kết thúc trên chuỗi: không gửi lô, hồ sơ chưa trả EXPIRED ---
     if (chainPeriod.closed || chainPeriod.expired) {
       const rows = await store.listPayouts({ periodId: period.id, limit: MAX_RECIPIENT_SCAN });
       const unpaid = rows.filter(isPayable);
@@ -1343,19 +965,15 @@ export async function runDistributionRound(
     const rows = await store.listPayouts({ periodId: period.id, limit: MAX_RECIPIENT_SCAN });
     const toPay = rows.filter((row) => isPayable(row) && BigInt(row.amount) > 0n);
 
-    // --- 5. Đánh dấu kỳ đang chia TRƯỚC khi gửi lô đầu tiên -----------------
     if (toPay.length > 0 && period.status === 'OPEN') {
       period = (await store.setPeriodStatus({ id: period.id, status: 'DISTRIBUTING' })) ?? period;
     }
 
-    // --- 6. Gửi từng lô ----------------------------------------------------
-    // Số lô tiếp tục từ lô lớn nhất đã gửi, không đếm lại từ 1.
     const lastBatchNo = rows.reduce((max, row) => Math.max(max, row.batchNo ?? 0), 0);
     let paid = 0;
     let failed = 0;
     let batches = 0;
 
-    /** Lô lỗi: ví nào chuỗi nói đã nhận thì `PAID`, còn lại `FAILED`. */
     const settleFailedGroup = async (group: readonly DistributionPayoutRecord[], batchNo: number) => {
       const confirmedPaid: DistributionPayoutRecord[] = [];
       const notPaid: DistributionPayoutRecord[] = [];
@@ -1371,10 +989,6 @@ export async function runDistributionRound(
     };
 
     for (const [index, group] of chunk(toPay, batchSize).entries()) {
-      /**
-       * HẠN MỨC SỐ LÔ MỖI LƯỢT (BE-07): dừng ở đây, không chia nốt. Kỳ ở lại `DISTRIBUTING`,
-       * `outstanding` khác 0, và lần gọi sau nhắm đúng những hồ sơ chưa `PAID`.
-       */
       if (batches >= maxBatches) break;
 
       const batchNo = lastBatchNo + index + 1;
@@ -1388,10 +1002,6 @@ export async function runDistributionRound(
           group.map((row) => row.investorWallet),
         );
       } catch (error) {
-        /**
-         * KHÔNG đánh dấu `PAID` mù, và KHÔNG ghi `FAILED` mù: tra chuỗi từng ví trước (QĐ-H).
-         * `txHash` không truyền, nên mã giao dịch của lần thử trước (nếu có) được giữ lại.
-         */
         const reason = error instanceof Error ? error.message : 'Lỗi không xác định khi gửi lô.';
         const result = await settleFailedGroup(group, batchNo);
         await auditDistribution(
@@ -1405,7 +1015,6 @@ export async function runDistributionRound(
         continue;
       }
 
-      // Mã giao dịch vào hồ sơ NGAY KHI CÓ, trước khi chờ biên nhận.
       await markBatch(store, period.id, group, {
         status: 'SENT',
         txHash: pending.txHash,
@@ -1417,8 +1026,6 @@ export async function runDistributionRound(
         txHash: pending.txHash,
         status: pending.status,
         fromWallet: null,
-        // Một lô có nhiều bên nhận nên không có một ví đích duy nhất; danh sách ví nằm ở
-        // `DistributionPayout`, đúng chỗ của nó.
         toWallet: null,
         amount: groupAmount.toString(),
         reason: `lô ${batchNo} kỳ ${period.periodKey}, ${group.length} ví`,
@@ -1458,16 +1065,10 @@ export async function runDistributionRound(
       paid += group.length;
     }
 
-    // --- 7. Hết hồ sơ phải chi thì kỳ hoàn tất -----------------------------
     const after = await store.listPayouts({ periodId: period.id, limit: MAX_RECIPIENT_SCAN });
     const remaining = after.filter(isPayable);
 
     if (remaining.length === 0) {
-      /**
-       * `completedAt` do NGƯỜI GỌI truyền: "hoàn tất" là kết luận của nghiệp vụ. Đường
-       * `OPEN -> COMPLETED` (không qua `DISTRIBUTING`) hợp lệ khi mọi ví được chia 0 hoặc đã tự
-       * nhận trên chuỗi.
-       */
       period =
         (await store.setPeriodStatus({
           id: period.id,
@@ -1511,21 +1112,6 @@ export async function runDistributionRound(
   }
 }
 
-// =============================================================================
-//  B4 — ĐỌC TRẠNG THÁI KỲ
-// =============================================================================
-
-/**
- * Trạng thái một kỳ và tiến độ chi trả. Hàm ĐỌC.
- *
- * Dùng `assertCan` thay vì `authorize` vì màn hình theo dõi một kỳ đang chia sẽ gọi lại hàm này
- * liên tục: mỗi lời gọi một bản ghi kiểm toán sẽ nhấn chìm sổ bằng hàng trăm dòng "đã cho phép
- * xem" cho một kỳ, và sổ mất khả năng dùng để đối chiếu trách nhiệm.
- *
- * Quyền là `reconcile:read` — dữ liệu toàn hệ, nên hai vai vận hành (Giao dịch viên và Kiểm
- * soát viên) đọc được, còn nhà đầu tư thì không. Nhà đầu tư xem phần của chính mình qua
- * `portfolio.service`, không qua hàm này.
- */
 export async function getDistributionPeriod(
   input: unknown,
 ): Promise<Result<DistributionStatusView>> {

@@ -8,17 +8,6 @@ import type { TokenRequestStatus } from '@/lib/store/token-request.store.port';
 import { approveBlockReason, approveWarningFigures, decisionBlockReason, rejectBlockReason } from './gates';
 import { StatusBadge } from './status-badge';
 
-/**
- * Khối hành động của màn chi tiết yêu cầu (FE-UX-03a QĐ-10), tách khỏi `approval-detail.tsx` để kiểm được
- * bằng dữ liệu giả. Đây là DỜI mã, không thêm logic: `actionBlocks` là đúng các dòng tính khoá của màn
- * (cùng thứ tự, cùng hàm, cùng chuỗi); `ApprovalActions` dựng đúng thẻ "Khối hành động" cũ. State,
- * handler, server action vẫn ở `approval-detail.tsx`.
- *
- * Kiểu (FE-UX-03a QĐ-4): lý do khoá quyết định là `Alert warn` biểu tượng khoá (không `role`); cảnh báo duyệt
- * `Alert warn` giữ `role="alert"`; phản hồi `Alert` theo tone, giữ `role="status"` và `data-tone`; ô lý do
- * `fieldClass`. Từ 1100 px: cột trái (khoá, lý do, cảnh báo), cột phải 3 nút cao 48 px xếp dọc.
- */
-
 export interface Feedback {
   tone: 'success' | 'warning' | 'error';
   message: string;
@@ -28,10 +17,8 @@ const FEEDBACK_TONE = { success: 'ok', warning: 'warn', error: 'bad' } as const;
 
 const ACTION_BUTTON = 'h-12 flex-1 min-[1100px]:w-full min-[1100px]:flex-none';
 
-/** Ba tầng khoá tách riêng (dời nguyên văn từ `approval-detail.tsx`). */
 export function actionBlocks(detail: TokenRequestDetailView | null, working: boolean, rejectReason: string) {
   const decisionBlock = detail ? decisionBlockReason(detail) : 'Đang tải yêu cầu…';
-  // FIX-02 B3: cảnh báo số liệu khoá RIÊNG nút "Chấp nhận"; "Từ chối" vẫn bấm được.
   const approveBlock = working ? 'Đang xử lý…' : detail ? approveBlockReason(detail) : 'Đang tải yêu cầu…';
   const approveWarning = detail?.approveWarning ?? null;
   const rejectBlock = working ? 'Đang xử lý…' : (decisionBlock ?? rejectBlockReason(rejectReason));
@@ -69,8 +56,6 @@ export function ApprovalActions({
 }) {
   return (
     <Card aria-label="Khối hành động">
-      {/* Lưới hai cột: tiêu đề bên trái, nhãn trạng thái góc phải (không dùng CardAction để module thẻ dùng
-          chung không phình ra ở các trang khác). */}
       <CardHeader className="grid-cols-[minmax(0,1fr)_auto] items-center">
         <CardTitle className="flex items-center gap-2.5 text-base">
           <CardTitleIcon>

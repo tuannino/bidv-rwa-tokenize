@@ -19,11 +19,6 @@ import {
   OVERVIEW_PERIOD_LIMIT,
 } from '@/lib/bank/overview.service';
 
-/**
- * FIX-05: số liệu màn Tổng quan (`getOpsOverview`). Chỉ đọc, kiểm bằng `assertCan` (không ghi sổ
- * kiểm toán); mỗi nguồn lỗi thì đúng trường đó `null`. Ca 1 tới 5 trên bộ nhớ, ca 3b trên Postgres
- * thật, ca 5 và 6 quét mã.
- */
 const SRC = path.resolve(__dirname, '../src');
 const read = (file: string) => readFileSync(path.join(SRC, file), 'utf8');
 const CHAIN = 'mock';
@@ -61,7 +56,6 @@ async function bind(wallet: string, actorId: string) {
   await getWalletBindingStore().bind({ chain: CHAIN, wallet, actorId, boundBy: 'TEST' });
 }
 
-/** Kỳ chia cách nhau 1 giây để thứ tự "mới nhất trước" của store ổn định. */
 async function openPeriods(specs: Array<{ key: string; amount: string; status: 'COMPLETED' | 'OPEN' }>) {
   vi.useFakeTimers({ toFake: ['Date'] });
   let at = Date.parse('2026-11-01T00:00:00Z');
@@ -89,7 +83,6 @@ const COMPLETED = Array.from({ length: 7 }, (_, i) => ({
 describe('FIX-05 getOpsOverview (bộ nhớ)', () => {
   it('ca 1: dự án đã phát hành, tổng cung, hồ sơ nhà đầu tư, lợi tức đã chia, 6 kỳ gần nhất', async () => {
     await markSampleProjectIssued();
-    // Một dự án chưa phát hành (DRAFT) không được tính vào "Dự án đang triển khai".
     await getProjectStore().createProject({ tokenSymbol: 'WPT-DRAFT', name: 'Dự án chưa phát hành', totalSupply: '1000', chain: CHAIN });
     expect(await getProjectStore().listProjects({ chain: CHAIN })).toHaveLength(2);
     await bind(W(1), 'NDT001');

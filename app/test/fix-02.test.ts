@@ -4,19 +4,6 @@ import type { TokenRequestDetailView } from '@/lib/bank/token-request.service';
 import { WPT_TOTAL_SUPPLY } from '@/lib/config/issue-terms';
 import { MOCK_VAULT_ADDRESS } from '@bidv/shared';
 
-/**
- * FIX-02: Nhà đầu tư không bán (cờ `ENABLE_INVESTOR_SELL`), nhiều yêu cầu Mint cùng lúc, cảnh báo khi
- * duyệt (`approveWarning`), Burn "Toàn bộ nguồn cung" tự điền tổng cung.
- *
- * Chuỗi `mock`, bộ lưu trữ trong bộ nhớ. `vitest.config.ts` bật cờ bán cho cả bộ test (ca bán cũ chạy
- * như trước); ca nào cần cờ tắt thì tự tắt và `afterEach` bật lại.
- */
-
-/**
- * Vỏ bọc `@/lib/ledger`: `getLedger` dựng adapter mới mỗi lần gọi, nên theo dõi đặt ở vỏ bọc: mỗi lời
- * gọi phương thức của cổng (đọc hay ghi) được ghi tên vào `ledgerSpy.calls` khi `ledgerSpy.on` bật.
- * `tokenInfoThrows` giả lỗi đọc tổng cung như các ca `tokenError` của BE-12.
- */
 const ledgerSpy = vi.hoisted(() => ({ on: false, calls: [] as string[], tokenInfoThrows: false }));
 
 vi.mock('@/lib/ledger', async (importOriginal) => {
@@ -54,9 +41,7 @@ const { approveBlockReason, burnAmountShown, burnSourceEffect } = await import('
 
 const CHAIN = 'mock';
 const ALICE = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
-/** Ví SPV của luồng mua bán, như `purchase-service.test.ts`. */
 const SPV = '0x90F79bf6EB2c4f870365E785982E1f101E93b906';
-/** Ví nhận Mint của luồng lập duyệt (BE-13 QĐ-G), như `token-request.test.ts`. */
 const VAULT = MOCK_VAULT_ADDRESS;
 const CAP = BigInt(WPT_TOTAL_SUPPLY);
 const SELL_MESSAGE = purchase.INVESTOR_SELL_DISABLED_MESSAGE;
@@ -86,7 +71,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  // Trả cờ về giá trị của `vitest.config.ts` để tệp khác không thấy cờ tắt.
   process.env.ENABLE_INVESTOR_SELL = 'true';
   delete process.env.DEMO_ROLE;
   delete process.env.DEMO_ACTOR;
@@ -95,11 +79,6 @@ afterEach(() => {
   resetStoreCache();
 });
 
-// ===========================================================================
-//  A. Nhà đầu tư không bán
-// ===========================================================================
-
-/** SPV có nguồn cung, Nhà đầu tư đã KYC, có VNDB và uỷ quyền (như `seedReadyToBuy`). */
 async function seedReadyToBuy() {
   const ledger = getLedger(CHAIN);
   await ledger.whitelist(SPV);
@@ -108,7 +87,6 @@ async function seedReadyToBuy() {
   seedMockLedger({ paymentBalances: { [ALICE]: 10_000_000n }, paymentAllowances: { [ALICE]: 10_000_000n } });
 }
 
-/** Nhà đầu tư đang giữ `held` WPT: mua qua đúng luồng đặt lệnh. */
 async function holdWpt(held: string) {
   await seedReadyToBuy();
   actAs('INVESTOR');
@@ -116,7 +94,6 @@ async function holdWpt(held: string) {
     chain: CHAIN, investorWallet: ALICE, wptAmount: held, side: 'BUY', clientRequestId: crypto.randomUUID(),
   });
   expect(bought.ok, bought.ok ? '' : bought.error).toBe(true);
-  // Trên `mock`, đặt lệnh khớp ngay trong cùng lời gọi.
   expect(bought.ok && bought.data.status).toBe('COMPLETED');
 }
 
@@ -226,14 +203,9 @@ describe('FIX-02 ca 2: màn /trade đọc cờ qua getTradeContext', () => {
   });
 });
 
-// ===========================================================================
-//  B. Nhiều yêu cầu Mint, cảnh báo khi duyệt
-// ===========================================================================
-
 const teller = () => actAs('TELLER', 'GDV001');
 const controller = () => actAs('CONTROLLER', 'KSV001');
 
-/** Phát hành thẳng một phần trần (dữ liệu thử, bật cờ FE-22 đúng lúc dựng nền). */
 async function issueDirect(amount: bigint) {
   const { issueInitialSupply } = await import('@/lib/bank/issuance.service');
   process.env.ENABLE_DEMO_TOKEN_MINT = 'true';
@@ -378,7 +350,6 @@ describe('FIX-02 ca 6: không còn chờ duyệt, hoặc không đọc được 
     await issueDirect(1_000n);
     const id = await draft(burnInput(600n, 'UNDISTRIBUTED'));
     expect((await reject(id)).ok).toBe(true);
-    // Số liệu vượt (Mint ngoài trần) cũng không còn cảnh báo khi đã rời PENDING.
     expect(tokenRequest.approveWarningOf(
       { status: 'REJECTED', type: 'MINT', amount: '999', burnSource: null }, { remaining: '1', undistributed: '0', totalSupply: '0' },
     )).toBeNull();
@@ -431,10 +402,6 @@ describe('FIX-02 ca 7: Burn toàn bộ nguồn cung phải bằng đúng tổng 
     expect((await getTokenRequestStore().findRequest(burnId))?.status).toBe('PENDING');
   });
 });
-
-// ===========================================================================
-//  Hàm thuần của giao diện
-// ===========================================================================
 
 describe('FIX-02 ca 8: approveBlockReason và burnSourceEffect', () => {
   const pending = { status: 'PENDING' } as TokenRequestDetailView['request'];

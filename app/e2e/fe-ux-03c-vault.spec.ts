@@ -1,12 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * FE-UX-03c: màn Vault thanh toán SPV (`/vault`). Chỉ chạy trên project `mock` (không có trong `testMatch` của
- * project `hardhat`). KHÔNG lưu cấu hình, không đối soát. Trên máy chủ mới, theo thứ tự tên tệp, vault đang
- * `UNSET` và danh sách rỗng; khi chạy cục bộ `reuseExistingServer` có thể dùng lại máy chủ đã qua
- * `vault-withdraw.spec.ts` (vault `FIXED`), nên ca 1 đọc chế độ từ màn và phép đếm `role` ở ca 2 chỉ chạy khi
- * `UNSET`. Luồng lưu cấu hình, rút, lịch sử có dữ liệu do `vault-withdraw.spec.ts` phủ (mock và Hardhat).
- */
 type Role = 'TELLER' | 'CONTROLLER';
 const ROLES: Role[] = ['CONTROLLER', 'TELLER'];
 type Mode = 'UNSET' | 'FIXED' | 'PERCENT';
@@ -19,7 +12,6 @@ async function actAs(context: BrowserContext, baseURL: string, role: Role) {
   ]);
 }
 
-/** "Tải xong" như nhau ở mốc và nhánh mới: chờ `networkidle` rồi chờ ô số liệu (hoặc ô trạng thái cũ) hiện. */
 async function openVault(page: Page) {
   await page.goto('/vault');
   await page.waitForLoadState('networkidle');
@@ -32,7 +24,6 @@ const MODE_TEXT: Record<string, Mode> = {
   'Khoá theo tỷ lệ kỳ': 'PERCENT',
 };
 
-/** Chế độ khoá đang hiện ở ô "Chế độ khoá" của thẻ trạng thái. */
 async function readMode(page: Page): Promise<Mode> {
   const text = (await page.getByRole('main').locator('div:has(> dt)').filter({ has: page.locator('dt', { hasText: /^Chế độ khoá$/ }) }).locator('dd').first().innerText()).trim();
   const mode = MODE_TEXT[text];
@@ -40,11 +31,6 @@ async function readMode(page: Page): Promise<Mode> {
   return mode!;
 }
 
-/**
- * Số `role` trong `main` đo trên `release/ui-v2` @ 1238a54 TRƯỚC khi sửa, bằng chính ca 2 chạy trên máy chủ MỚI
- * trong lượt e2e mock đầy đủ (spec chép tạm vào bản mốc, bỏ dòng chờ `[data-kpi]` vì mốc chưa có `Kpi`; dữ liệu đã
- * chờ bằng ô "Chế độ khoá"), vault `UNSET`. `note` là câu hiệu lực dưới ô của chế độ đang chọn.
- */
 const ROLE_COUNTS: Record<Role, { status: number; note: number; alert: number }> = {
   CONTROLLER: { status: 0, note: 1, alert: 0 },
   TELLER: { status: 0, note: 1, alert: 0 },
@@ -98,7 +84,6 @@ test.describe('FE-UX-03c Vault thanh toán SPV', () => {
     const counts: Partial<Record<Role, Awaited<ReturnType<typeof countRoles>>>> = {};
     let mode: Mode = 'UNSET';
 
-    // Vòng 1: đếm NGAY sau khi tải, trước mọi tương tác (chọn chế độ làm hiện thêm role="note"), hai vai.
     for (const role of ROLES) {
       await actAs(context, baseURL!, role);
       await openVault(page);
@@ -110,7 +95,6 @@ test.describe('FE-UX-03c Vault thanh toán SPV', () => {
       }
     }
 
-    // Vòng 2: tương tác và phân quyền (luôn chạy, kể cả khi bỏ phép đếm).
     for (const role of ROLES) {
       await actAs(context, baseURL!, role);
       await openVault(page);

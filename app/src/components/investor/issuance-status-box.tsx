@@ -11,17 +11,6 @@ import { MOCK_PROJECTS, PROJECT_STATUS_LABELS } from '@/lib/mock-data';
 import { OnChainBadge } from './mock-badge';
 import { useTokenSummary } from './use-token-summary';
 
-/**
- * Hộp 2 — TRẠNG THÁI PHÁT HÀNH VÀ VẬN HÀNH.
- *
- * ⚠️ Cố ý KHÔNG đặt tên là "trạng thái thị trường". Hệ thống chưa có thị trường thứ cấp:
- * không sàn, không khớp lệnh giữa các nhà đầu tư, nên KHÔNG CÓ giá giao dịch. Vì vậy hộp này
- * tuyệt đối không hiển thị biến động giá theo phần trăm, khối lượng giao dịch, hay biểu đồ nến.
- * Người xem là ngân hàng; bày những thứ đó ra là trình bày sai bản chất.
- *
- * Không cần ví — đọc được cả khi chưa kết nối.
- */
-
 const nf = (value: string) => {
   try {
     return BigInt(value).toLocaleString('vi-VN');
@@ -30,12 +19,10 @@ const nf = (value: string) => {
   }
 };
 
-/** Dự án đã lên chuỗi, chỉ để lấy trạng thái vận hành mẫu (chưa có nguồn thật, FIX-04). */
 const ON_CHAIN_PROJECT = MOCK_PROJECTS.find((project) => project.onChain);
 
 export function IssuanceStatusBox() {
   const { chain } = useSelectedChain();
-  // FIX-04 F2: dùng chung một lời gọi `getTokenSummaryAction` với hộp Danh sách token.
   const { data, error, loading } = useTokenSummary(chain);
 
   return (
@@ -81,11 +68,6 @@ export function IssuanceStatusBox() {
               )}
             </dl>
 
-            {/*
-              Nói thẳng giới hạn thay vì để người xem tự suy: thiếu câu này, một cán bộ ngân
-              hàng có thể hiểu "giá phát hành" là giá đang giao dịch.
-              Đặt ngoài `dl` (trong `dl` chỉ có cặp nhãn, giá trị).
-            */}
             <Alert tone="info" className="mt-3">
               Chưa có thị trường thứ cấp nên không có giá giao dịch, biến động giá hay khối
               lượng. Giá phát hành là điều khoản của đợt phát hành, không phải giá thị trường.

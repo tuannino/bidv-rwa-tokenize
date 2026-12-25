@@ -11,11 +11,6 @@ import { recallNoticeText } from '@/components/recall/gates';
 import type { TxnView } from '@/lib/bank/mint.service';
 import type { PortfolioView } from '@/lib/bank/portfolio.service';
 
-/**
- * FE-UX-04a (design mục 4): số lời gọi action và effect của hai màn (QĐ-2), và phần trình bày tách ra (QĐ-5) dựng
- * bằng dữ liệu giả. Trên mock, Tổng quan đòi ví trình duyệt nên không dựng được nhánh có số liệu; kiểm ở đây.
- */
-
 const read = (file: string) => readFileSync(join(__dirname, '..', 'src/components', file), 'utf8');
 const count = (source: string, needle: string) => source.split(needle).length - 1;
 const text = (html: string) => html.replace(/<[^>]+>/g, '');

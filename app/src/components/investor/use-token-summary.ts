@@ -17,7 +17,6 @@ export function useTokenSummary(chain: string) {
     };
   }, [chain]);
 
-  // "Đang tải" suy ra từ khoá, không đặt state đồng bộ trong effect (cùng cách hộp cũ đang làm).
   const fresh = freshFor(chain, loaded);
   return { fresh, data: fresh?.data ?? null, error: fresh?.error ?? null, loading: fresh === null };
 }

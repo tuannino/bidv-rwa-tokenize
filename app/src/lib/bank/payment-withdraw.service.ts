@@ -31,19 +31,7 @@ import { err, ok, type Result } from './result';
 import { chainSchema } from './schemas';
 import { assertSessionWallet } from './wallet-owner';
 
-/**
- * RÚT VNDB CỦA NHÀ ĐẦU TƯ ra ví nhận đã whitelist (FE-23).
- *
- * VNDB nằm trong CHÍNH ví của Nhà đầu tư: máy chủ không chuyển được, nên ví của Nhà đầu tư ký và gửi
- * giao dịch (QĐ-1), trừ chain họ mock nơi máy chủ chuyển thay (QĐ-4). Máy chủ lập lệnh, trả giao dịch
- * cần gửi ĐÚNG MỘT LẦN (QĐ-13), rồi chỉ chốt hoàn tất khi có bằng chứng trên chuỗi (QĐ-9). Giao dịch
- * mang nhãn của lệnh (32 byte nối sau calldata `transfer`, QĐ-12), nên đối soát tìm được giao dịch của
- * lệnh dù trình duyệt mất mã, và hai lệnh giống nhau không nhận nhầm giao dịch của nhau (QĐ-11).
- */
-
-/** Lệnh `SENDING` chưa có mã, hoặc `SUBMITTED` mà chuỗi không biết mã, quá mốc này thì chốt âm. */
 export const PENDING_TTL_MS = 30 * 60_000;
-/** Lệnh cuối âm đã từng `SENDING` được quét lại trong cửa sổ này khi mở màn (QĐ-10). */
 export const RESCAN_WINDOW_MS = 24 * 60 * 60_000;
 export const RESCAN_LIMIT = 5;
 const LIST_LIMIT = 50;
@@ -66,7 +54,6 @@ const createSchema = z.object({
   amount: z.string().trim().max(80),
   purpose: z.string().trim().min(1, 'Nhập mục đích rút.').max(200),
   note: z.string().trim().max(500).optional().default(''),
-  // Không giới hạn dạng ở đây: sai dạng đi qua đúng một câu lỗi riêng, không lộ giá trị.
   otp: z.string().max(20),
   clientRequestId: z.string().uuid('Mã chống trùng phải là UUID.'),
 });
@@ -92,7 +79,6 @@ export interface PaymentWithdrawView {
   completedAt: string | null;
 }
 
-/** Giao dịch trình duyệt gửi qua ví đang kết nối: chuyển VNDB, calldata nối nhãn lệnh. */
 export interface TxRequest {
   chainId: number;
   to: `0x${string}`;
@@ -124,16 +110,10 @@ const toView = (record: PaymentWithdrawRecord): PaymentWithdrawView => ({
 const same = (a: string | null | undefined, b: string | null | undefined) =>
   !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
-// =============================================================================
-//  HÀM THUẦN
-// =============================================================================
-
-/** Nhãn lệnh (QĐ-12): `keccak256` của mã lệnh, 32 byte. */
 export function paymentTag(id: string): `0x${string}` {
   return keccak256(toBytes(id));
 }
 
-/** Calldata `transfer(ví nhận, số lượng)` NỐI THÊM nhãn lệnh; VNDB bỏ qua byte thừa sau tham số. */
 export function paymentTransferCalldata(request: { id: string; toWallet: string; amount: string }): `0x${string}` {
   return concat([
     encodeFunctionData({
@@ -145,11 +125,6 @@ export function paymentTransferCalldata(request: { id: string; toWallet: string;
   ]);
 }
 
-/**
- * Ví nhận theo QĐ-2, QĐ-8: đúng dạng, khác địa chỉ 0, không là ví mẫu công khai trên chain thật
- * (`payoutWalletFormatError`), khác ví gửi, không là địa chỉ hệ thống. `null` khi đạt. Whitelist kiểm
- * riêng vì phải đọc chuỗi.
- */
 export function paymentTargetError(input: {
   chain: ChainKey;
   fromWallet: string;
@@ -166,12 +141,6 @@ export function paymentTargetError(input: {
   return null;
 }
 
-/**
- * Bằng chứng hoàn tất (QĐ-9): người gửi giao dịch là ví gửi, dữ liệu gọi chứa nhãn của lệnh đúng ranh giới
- * byte (calldata có thể bị ví gói lồng, ví dụ EIP-7702; FIX-09),
- * và có ít nhất một log `Transfer` của VNDB khớp đủ ví gửi, ví nhận, số lượng. Log khác không làm hỏng
- * việc khớp. Biên nhận thành công kiểm ở nơi gọi.
- */
 export function matchesTransfer(
   request: { id: string; fromWallet: string; toWallet: string; amount: string },
   evidence: Pick<PaymentTransferEvidence, 'txFrom' | 'input' | 'transfers'>,
@@ -184,7 +153,6 @@ export function matchesTransfer(
   );
 }
 
-/** Địa chỉ hệ thống của chain (QĐ-8), chữ thường, bỏ rỗng. */
 async function systemAddresses(chain: ChainKey, ledger: ILedgerPort): Promise<string[]> {
   const contracts = Object.values(addressBook[chain]?.contracts ?? {});
   const spv = await ledger.spvWallet();
@@ -204,17 +172,12 @@ function txRequestFor(record: PaymentWithdrawRecord): TxRequest {
   };
 }
 
-// =============================================================================
-//  SỔ KIỂM TOÁN, LỆNH CỦA NGƯỜI GỌI
-// =============================================================================
-
 function audit(role: Role, chain: ChainKey, outcome: 'SUCCESS' | 'FAILURE', detail: string, target: string | null = null) {
   return getStore().appendAudit({ actorRole: role, action: 'payment:withdraw', target, outcome, detail, chain });
 }
 
 const NOT_OWNER_MESSAGE = 'Không tìm thấy lệnh rút này trong các lệnh của bạn.';
 
-/** Chỉ người tạo lệnh thao tác được, và đúng chain đang chọn. */
 async function ownRequest(role: Role, chain: ChainKey, id: string): Promise<PaymentWithdrawRecord | null> {
   const record = await getPaymentWithdrawStore().findById(id);
   if (!record || record.chain !== chain) return null;
@@ -231,14 +194,6 @@ const statusLabel: Record<PaymentWithdrawStatus, string> = {
   EXPIRED: 'Hết hạn',
 };
 
-// =============================================================================
-//  ĐỐI SOÁT (A4)
-// =============================================================================
-
-/**
- * Chốt `COMPLETED` bằng mã đã chứng minh. Mã đã là `completedTxHash` của lệnh KHÁC (va ràng buộc duy
- * nhất theo chain) thì giữ trạng thái cũ, ghi lý do, không nổ lỗi (QĐ-11).
- */
 async function complete(record: PaymentWithdrawRecord, txHash: string, role: Role): Promise<PaymentWithdrawRecord> {
   const store = getPaymentWithdrawStore();
   try {
@@ -254,7 +209,6 @@ async function complete(record: PaymentWithdrawRecord, txHash: string, role: Rol
   }
 }
 
-/** Chuyển sang trạng thái cuối âm (hoặc `SUBMITTED`) kèm lý do và một dòng sổ kiểm toán. */
 async function move(
   record: PaymentWithdrawRecord,
   to: PaymentWithdrawStatus,
@@ -269,10 +223,6 @@ async function move(
   return moved;
 }
 
-/**
- * Quét theo nhãn (QĐ-11) từ `createdBlock`. Chỉ loại ứng viên mà mã đã là `completedTxHash` của lệnh
- * KHÁC; mã do trình duyệt báo (`submittedTxHash`) của lệnh khác KHÔNG loại ứng viên.
- */
 async function scanByTag(ledger: ILedgerPort, record: PaymentWithdrawRecord): Promise<string | null> {
   const found = await ledger.findPaymentTransferByTag({
     from: record.fromWallet,
@@ -289,11 +239,9 @@ async function scanByTag(ledger: ILedgerPort, record: PaymentWithdrawRecord): Pr
 
 const elapsedSince = (iso: string | null, now: number) => (iso === null ? 0 : now - Date.parse(iso));
 
-/** Đối soát MỘT lệnh theo bảng requirements mục 4. Trả bản ghi sau đối soát. */
 async function reconcileOne(ledger: ILedgerPort, record: PaymentWithdrawRecord, role: Role): Promise<PaymentWithdrawRecord> {
   const now = Date.now();
   if (record.status === 'SENDING') {
-    // Mọi lần đối soát đều quét: ví có thể đã gửi mà trình duyệt mất mã.
     const txHash = await scanByTag(ledger, record);
     if (txHash) return complete(record, txHash, role);
     if (elapsedSince(record.sendingAt, now) > PENDING_TTL_MS) {
@@ -309,7 +257,6 @@ async function reconcileOne(ledger: ILedgerPort, record: PaymentWithdrawRecord, 
     }
     if (evidence.status === 'PENDING') return record;
     if (evidence.status === 'UNKNOWN' && elapsedSince(record.submittedAt, now) <= PENDING_TTL_MS) return record;
-    // Cần chốt âm: quét theo nhãn trước (giao dịch thay thế bằng "tăng tốc" mang cùng nhãn).
     const txHash = await scanByTag(ledger, record);
     if (txHash) return complete(record, txHash, role);
     const reason =
@@ -327,10 +274,6 @@ async function reconcileOne(ledger: ILedgerPort, record: PaymentWithdrawRecord, 
   }
   return record;
 }
-
-// =============================================================================
-//  A7: KIỂM VÍ NHẬN TRƯỚC HỘP MÃ MỘT LẦN
-// =============================================================================
 
 export async function checkPaymentWithdrawTarget(input: unknown): Promise<Result<{ toWallet: string }>> {
   const parsed = checkSchema.safeParse(input);
@@ -356,15 +299,10 @@ export async function checkPaymentWithdrawTarget(input: unknown): Promise<Result
   }
 }
 
-// =============================================================================
-//  A1: TẠO LỆNH (không trả giao dịch, không chuyển tiền)
-// =============================================================================
-
 export async function createPaymentWithdraw(input: unknown): Promise<Result<PaymentWithdrawView>> {
   const parsed = createSchema.safeParse(input);
   if (!parsed.success) {
     const fieldErrors = parsed.error.flatten().fieldErrors;
-    // Không trả lại gì từ ô mã một lần, kể cả thông báo của zod.
     delete (fieldErrors as Record<string, unknown>).otp;
     return err('VALIDATION', 'Dữ liệu lệnh rút không hợp lệ.', fieldErrors);
   }
@@ -378,7 +316,6 @@ export async function createPaymentWithdraw(input: unknown): Promise<Result<Paym
     return toResult(error);
   }
 
-  // 1. Dạng: mã một lần (không lưu, không vào log, sổ kiểm toán hay câu lỗi), số tiền.
   if (!OTP_PATTERN.test(parsed.data.otp)) {
     return err('VALIDATION', 'Mã một lần phải đúng sáu chữ số.', { otp: ['Mã một lần phải đúng sáu chữ số.'] });
   }
@@ -388,7 +325,6 @@ export async function createPaymentWithdraw(input: unknown): Promise<Result<Paym
   const amount = BigInt(parsed.data.amount);
 
   try {
-    // 2. Ví gửi phải là ví đã định danh của phiên (QĐ-3).
     await assertSessionWallet({ role, chain, wallet: parsed.data.wallet, audit: { action: 'payment:withdraw' } });
     const fromWallet = normalizeEvmAddress(parsed.data.wallet);
     const ledger = getLedger(chain);
@@ -398,7 +334,6 @@ export async function createPaymentWithdraw(input: unknown): Promise<Result<Paym
       return err<PaymentWithdrawView>(code, message, fieldErrors);
     };
 
-    // 3. Ví nhận (QĐ-2, QĐ-8).
     const targetError = paymentTargetError({
       chain,
       fromWallet,
@@ -408,15 +343,12 @@ export async function createPaymentWithdraw(input: unknown): Promise<Result<Paym
     if (targetError) return await fail('VALIDATION', targetError, { toWallet: [targetError] });
     const toWallet = normalizeEvmAddress(parsed.data.toWallet);
 
-    // 4. Chống trùng: cùng nội dung trả lệnh cũ, KHÔNG BAO GIỜ kèm giao dịch cần gửi (QĐ-13).
     const intent = { toWallet, amount: amount.toString(), purpose, note };
     const repeated = await store.findByClientRequest({ chain, wallet: fromWallet, clientRequestId });
     if (repeated) return await repeatedResult(repeated, intent, fail);
 
-    // 5. Mỗi ví một lệnh đang dở (QĐ-5).
     if (await store.findActive(chain, fromWallet)) return await fail('WITHDRAW_STATE', PAYMENT_ACTIVE_MESSAGE);
 
-    // 6. Đọc chuỗi ngay lúc này.
     if (!(await ledger.isWhitelisted(toWallet))) {
       return await fail('VALIDATION', PAYOUT_NOT_WHITELISTED, { toWallet: [PAYOUT_NOT_WHITELISTED] });
     }
@@ -424,7 +356,6 @@ export async function createPaymentWithdraw(input: unknown): Promise<Result<Paym
       return await fail('VALIDATION', PAYMENT_BALANCE_MESSAGE, { amount: [PAYMENT_BALANCE_MESSAGE] });
     }
 
-    // 7. Tạo lệnh; ràng buộc duy nhất là trọng tài cho tranh chấp.
     const createdBlock = await ledger.latestBlockNumber();
     let created: PaymentWithdrawRecord;
     try {
@@ -471,10 +402,6 @@ async function repeatedResult(
   return ok(toView(record));
 }
 
-// =============================================================================
-//  A8: BẮT ĐẦU GỬI (trả giao dịch cần gửi đúng một lần)
-// =============================================================================
-
 export async function beginPaymentSend(
   input: unknown,
 ): Promise<Result<PaymentWithdrawView & { txRequest: TxRequest | null }>> {
@@ -492,7 +419,6 @@ export async function beginPaymentSend(
     const ledger = getLedger(chain);
     const store = getPaymentWithdrawStore();
 
-    // Đọc lại điều kiện; chưa từng trả giao dịch nên huỷ ở đây là an toàn.
     const blocker = !(await ledger.isWhitelisted(record.toWallet))
       ? PAYOUT_NOT_WHITELISTED
       : (await ledger.paymentBalanceOf(record.fromWallet)) < BigInt(record.amount)
@@ -503,14 +429,12 @@ export async function beginPaymentSend(
       return ok({ ...toView(cancelled), txRequest: null });
     }
 
-    // Giữ chỗ lần gửi (QĐ-13): chỉ lần chuyển CREATED sang SENDING thành công mới trả giao dịch.
     const sending = await store.transition({ id, from: 'CREATED', to: 'SENDING' });
     if (!sending) return err('WITHDRAW_STATE', PAYMENT_ALREADY_SENT_MESSAGE);
     await audit(role, chain, 'SUCCESS', `Lệnh rút VNDB ${id} gửi tới ví để ký.`, record.toWallet);
 
     if (chainFamily(chain) === 'mock') {
       if (!ledger.mockTransferPayment) throw new Error('Ledger mock thiếu mockTransferPayment.');
-      // Mock: máy chủ chuyển thay ví, kèm nhãn; lỗi giữa chừng để lại SENDING, đối soát sau tìm theo nhãn.
       await ledger.mockTransferPayment(sending.fromWallet, sending.toWallet, BigInt(sending.amount), paymentTag(sending.id));
       const settled = await reconcileOne(ledger, sending, role);
       return ok({ ...toView(settled), txRequest: null });
@@ -520,10 +444,6 @@ export async function beginPaymentSend(
     return toResult(error);
   }
 }
-
-// =============================================================================
-//  A2: TRÌNH DUYỆT BÁO MÃ GIAO DỊCH
-// =============================================================================
 
 export async function submitPaymentWithdrawTx(input: unknown): Promise<Result<PaymentWithdrawView>> {
   const parsed = submitSchema.safeParse(input);
@@ -536,13 +456,11 @@ export async function submitPaymentWithdrawTx(input: unknown): Promise<Result<Pa
     const role = await authorize('payment:withdraw', id, chain);
     const record = await ownRequest(role, chain, id);
     if (!record) return err('WITHDRAW_STATE', NOT_OWNER_MESSAGE);
-    // Đối soát khi mở màn có thể đã tìm thấy giao dịch trước khi trình duyệt kịp báo.
     if (record.status === 'COMPLETED') return ok(toView(record));
     if (record.status !== 'SENDING') {
       return err('WITHDRAW_STATE', `Lệnh rút đang ở trạng thái "${statusLabel[record.status]}", không nhận mã giao dịch.`);
     }
     const ledger = getLedger(chain);
-    // Đọc được mà người gửi khác ví gửi thì từ chối; nút chưa thấy giao dịch thì vẫn nhận.
     const sender = await ledger.paymentTxSender(txHash);
     if (sender && !same(sender, record.fromWallet)) {
       await audit(role, chain, 'FAILURE', `Lệnh rút VNDB ${id}: mã ${txHash} do ví ${sender} gửi, không phải ví gửi của lệnh.`, record.toWallet);
@@ -561,10 +479,6 @@ export async function submitPaymentWithdrawTx(input: unknown): Promise<Result<Pa
   }
 }
 
-// =============================================================================
-//  A3: HUỶ
-// =============================================================================
-
 export async function cancelPaymentWithdraw(input: unknown): Promise<Result<PaymentWithdrawView>> {
   const parsed = cancelSchema.safeParse(input);
   if (!parsed.success) return err('VALIDATION', 'Dữ liệu không hợp lệ.', parsed.error.flatten().fieldErrors);
@@ -579,7 +493,6 @@ export async function cancelPaymentWithdraw(input: unknown): Promise<Result<Paym
     if (record.status !== 'SENDING') {
       return err('WITHDRAW_STATE', `Lệnh rút đang ở trạng thái "${statusLabel[record.status]}", không huỷ được.`);
     }
-    // Đã trả giao dịch cho ví: quét theo nhãn trước (QĐ-10). Mã 4001 chỉ là lời khai của trình duyệt.
     const ledger = getLedger(chain);
     const txHash = await scanByTag(ledger, record);
     if (txHash) return ok(toView(await complete(record, txHash, role)));
@@ -590,24 +503,18 @@ export async function cancelPaymentWithdraw(input: unknown): Promise<Result<Paym
   }
 }
 
-// =============================================================================
-//  A5, A6: MỘT ACTION KHI MỞ MÀN
-// =============================================================================
-
 export async function getPaymentWithdrawPage(input: unknown): Promise<Result<PaymentWithdrawPageView>> {
   const parsed = pageSchema.safeParse(input);
   if (!parsed.success) return err('VALIDATION', 'Dữ liệu không hợp lệ.', parsed.error.flatten().fieldErrors);
   const { chain } = parsed.data;
   try {
     const role = await currentRole();
-    // Không ghi sổ mỗi lần mở màn; chốt chặn ví thì ghi khi chặn.
     assertCan(role, 'payment:withdraw');
     await assertSessionWallet({ role, chain, wallet: parsed.data.wallet, audit: { action: 'payment:withdraw' } });
     const wallet = normalizeEvmAddress(parsed.data.wallet);
     const ledger = getLedger(chain);
     const store = getPaymentWithdrawStore();
 
-    // Đối soát: lệnh đang dở của ví (tối đa một) và lệnh cuối âm đã từng gửi trong 24 giờ (tối đa 5).
     const active = await store.findActive(chain, wallet);
     const rescan = await store.listByWallet(chain, wallet, {
       statuses: PAYMENT_WITHDRAW_NEGATIVE_STATUSES,

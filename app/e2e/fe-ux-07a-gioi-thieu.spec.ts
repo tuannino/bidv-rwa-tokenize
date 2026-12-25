@@ -1,16 +1,9 @@
 import { gzipSync } from 'node:zlib';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * FE-UX-07a: trang giới thiệu công khai `/gioi-thieu`, nút về đầu trang, liên kết "Giới thiệu dự án" trên
- * thanh bên Nhà đầu tư (design mục 3). Chỉ chạy project `mock`; không đổi dữ liệu nghiệp vụ. Mọi ca chặn
- * video (YouTube) để không phụ thuộc mạng ngoài; lỗi console chỉ tính thông điệp của khung chính.
- */
-
 const NEW_H1 = 'Nền tảng Token hoá dự án điện gió, đầu tư bền vững, lợi tức dài hạn';
 const VIDEO = /youtube|ytimg|googlevideo/;
 
-/** Chặn video, đếm mọi yêu cầu tới YouTube (đếm trước khi chặn, tính cả yêu cầu bị chặn). */
 async function blockVideo(context: BrowserContext) {
   const seen = { count: 0 };
   await context.route(VIDEO, (route) => {
@@ -20,7 +13,6 @@ async function blockVideo(context: BrowserContext) {
   return seen;
 }
 
-/** Lỗi console của khung chính, `pageerror`, và thông điệp nhắc tới hydrate. */
 function watchErrors(page: Page, baseURL: string) {
   const errors = { console: [] as string[], page: [] as string[], hydration: [] as string[] };
   page.on('console', (message) => {
@@ -94,7 +86,6 @@ test.describe('FE-UX-07a trang giới thiệu', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openLanding(page);
     await page.getByRole('navigation', { name: 'Mục trang chủ' }).getByRole('link', { name: 'Dự án' }).click();
-    // Chờ cuộn mượt dừng hẳn.
     let last = -1;
     await expect
       .poll(async () => {
@@ -162,7 +153,6 @@ test.describe('FE-UX-07a trang giới thiệu', () => {
     await openLanding(page);
     await page.evaluate(() => window.scrollTo({ top: window.innerHeight * 0.8 + 300, behavior: 'instant' }));
     await expect.poll(() => button.evaluate((element) => element.hasAttribute('inert'))).toBe(false);
-    // Chờ hết 300 ms dịch lên khi hiện.
     await expect.poll(async () => Math.abs((await button.boundingBox())!.y - 84)).toBeLessThanOrEqual(1);
     const small = (await button.boundingBox())!;
     expect(small.x).toBeGreaterThanOrEqual(0);

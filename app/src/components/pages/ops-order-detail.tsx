@@ -9,7 +9,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { useSelectedChain } from '@/lib/chains/use-selected-chain';
 import type { OrderDetailView } from '@/lib/bank/trade.service';
 
-/** Chi tiết lệnh trong khu vực vận hành; dữ liệu dùng chung FE-25, guard dùng riêng FE-06. */
 export function OpsOrderDetailPage({ orderId }: { orderId: string }) {
   const { chain } = useSelectedChain();
   const [loaded, setLoaded] = useState<{

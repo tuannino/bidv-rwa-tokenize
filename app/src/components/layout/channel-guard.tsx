@@ -4,15 +4,6 @@ import { can, type Action, type Role } from '@/lib/rbac';
 import { currentRole } from '@/lib/rbac/session';
 import { roleHomeHref } from './role-home';
 
-/**
- * Guard RBAC cho một KÊNH (route-group).
- *
- * Đặt ở layout của group nên mọi trang trong group được bảo vệ, kể cả trang thêm sau này.
- * `requireAny`: có MỘT trong các quyền là vào được kênh.
- *
- * Đây là guard hiển thị. Chốt chặn thật vẫn nằm ở service (`assertCan`), vì server action
- * và route handler gọi được trực tiếp mà không đi qua layout nào.
- */
 export async function ChannelGuard({
   requireAny,
   channel,
@@ -39,7 +30,6 @@ export async function ChannelGuard({
         <p className="text-xs text-muted-foreground">
           Bấm &apos;Về trang của vai hiện tại&apos; rồi đổi vai ở đầu thanh bên (chỉ khả dụng trong PoC).
         </p>
-        {/* IN-04 F1: màn này không có thanh trên cùng nên không đổi vai được; cho đường về trang của vai. */}
         <Link
           prefetch={false}
           href={roleHomeHref(role)}

@@ -2,12 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SAMPLE_WALLETS, type ChainKey } from '@bidv/shared';
 import type { ILedgerPort } from '@/lib/ledger';
 
-/**
- * UIUX-01 ca 1 tới 5 (requirements mục 6), chain `mock`, bộ lưu trữ trong bộ nhớ.
- *
- * `getLedger` được bọc để đếm giao dịch cấu hình thực gửi và để cài lỗi vào `vaultConfigEvents`
- * (ca 5), y như cách `be-13-vault-config.test.ts` bọc cổng chuỗi.
- */
 const hooks: { sent: string[]; failConfigEvents: boolean } = { sent: [], failConfigEvents: false };
 const SETTERS = ['setVaultPayoutWallet', 'setVaultFixedLock', 'setVaultPercentRate', 'setVaultLockMode'];
 
@@ -149,8 +143,6 @@ describe('UIUX-01 ca 3: configEffectiveAt', () => {
   });
 
   it('đầu vào lộn thứ tự: chọn theo block rồi logIndex, không theo timestamp', () => {
-    // Mock gán nhiều sự kiện cùng giây; ở đây cố ý cho timestamp ngược thứ tự block để thấy hàm
-    // không dựa vào timestamp.
     const events = [
       event('PERCENT_RATE', 6n, 1, 1_050),
       event('LOCK_MODE', 4n, 0, 1_090),
@@ -192,7 +184,6 @@ describe('UIUX-01 ca 4: lịch sử phê duyệt', () => {
     const pending = await store.createRequest({ ...base, chain: CHAIN });
     const otherChain = await store.createRequest({ ...base, chain: 'hardhat-local' });
 
-    // Quyết định theo thứ tự: second trước, first sau; first mới quyết định nhất.
     vi.setSystemTime(new Date('2026-10-26T02:00:00Z'));
     await store.transitionRequest({
       id: second.id,

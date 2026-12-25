@@ -2,21 +2,6 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { encodeFunctionData } from 'viem';
 import addresses from '../../packages/shared/src/addresses.json';
 
-/**
- * FE-05 ca 14: Nhà đầu tư ký `permit` trên `/trade` (chain `hardhat-local`), project `hardhat`.
- *
- * VÍ GIẢ LẬP (QĐ-J). Chromium của Playwright không có tiện ích ví, nên `window.ethereum` được tiêm
- * vào trang và CHỈ chuyển tiếp ba phương thức sang nút Hardhat thật:
- *   - `eth_accounts` (và `eth_requestAccounts` ánh xạ sang nó): tài khoản của nút, chọn đúng ví mẫu
- *     NDT001 (Hardhat #1) như người dùng chọn tài khoản trong ví;
- *   - `eth_chainId`;
- *   - `eth_signTypedData_v4`: NÚT ký bằng tài khoản mở sẵn, không khoá riêng nào trong mã.
- * Phương thức khác trả lỗi rõ ràng (4200). Chế độ "người dùng huỷ": ký trả lỗi 4001.
- *
- * Lời gọi tới nút đi qua `exposeFunction` (chạy ở phía Node của Playwright), không gọi thẳng từ
- * trang: trang ở `localhost:3200` gọi `127.0.0.1:8545` là lời gọi khác nguồn.
- */
-
 const INVESTOR = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const ADMIN = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const CONTRACTS = addresses.chains['hardhat-local'].contracts;
@@ -58,7 +43,6 @@ async function balanceOf(token: string, owner: string): Promise<bigint> {
   return BigInt(await rpc<string>('eth_call', [{ to: token, data }, 'latest']));
 }
 
-/** Nạp VNDB cho nhà đầu tư từ ví quản trị (tài khoản mở sẵn của nút). */
 async function fundInvestor(amount: bigint) {
   const data = encodeFunctionData({ abi: ERC20, functionName: 'mint', args: [INVESTOR, amount] });
   const hash = await rpc<string>('eth_sendTransaction', [{ from: ADMIN, to: CONTRACTS.VNDToken, data }]);
@@ -78,9 +62,6 @@ async function installWallet(page: Page) {
     type Rpc = (method: string, params: unknown[]) => Promise<unknown>;
     const w = window as unknown as { __hardhatRpc: Rpc; __rejectSign?: boolean };
     const failure = (message: string, code: number) => Object.assign(new Error(message), { code });
-    // Người dùng đã kết nối ví từ trước: wagmi tự kết nối lại khi có cờ này và `eth_accounts` khác
-    // rỗng. Hộp chọn ví của RainbowKit không liệt kê connector `injected` khi chưa có WalletConnect
-    // projectId, nên không đi qua hộp đó.
     window.localStorage.setItem('wagmi.injected.connected', 'true');
     Object.defineProperty(window, 'ethereum', {
       value: {
@@ -138,8 +119,6 @@ test.describe.serial('FE-05 ca 14: ký permit trên /trade', () => {
   test.skip(process.env.E2E_CHAIN !== 'hardhat-local', 'Ca này chỉ chạy trong project hardhat.');
 
   test.beforeAll(async () => {
-    // Nguồn cung đã nằm trong vault do `mint.spec.ts` phát hành qua lập duyệt (chạy trước trong
-    // project hardhat). Thiếu thì dừng với lý do rõ ràng thay vì đỏ ở một bước khó đoán.
     expect(await balanceOf(CONTRACTS.ProjectToken, CONTRACTS.SpvPaymentVault)).toBeGreaterThan(20n);
     await fundInvestor(100_000_000n);
   });

@@ -4,13 +4,9 @@ import { Badge } from '@/components/ui/badge';
 import type { AccountWalletView } from '@/lib/bank/account-profile.service';
 import type { Result } from '@/lib/bank/result';
 
-/** Phần dựng ô "Ví thanh toán" của màn tài khoản, dời nguyên văn từ `account-wallet.tsx` (FE-UX-05b QĐ-3). */
-
 export interface AccountWalletState {
   chain: ChainKey;
-  /** Ví đang kết nối (chain khác `mock`); `undefined` khi chưa kết nối. */
   connected: string | undefined;
-  /** `null` khi đang đọc trạng thái của đúng `chain|ví` hiện tại. */
   result: Result<AccountWalletView> | null;
 }
 

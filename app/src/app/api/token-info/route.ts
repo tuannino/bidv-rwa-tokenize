@@ -2,7 +2,6 @@ import { getTokenInfo } from '@/lib/bank/token-request.service';
 import { httpStatusFor } from '@/lib/bank/result';
 import { traceRead } from '@/lib/diagnostics/read-trace';
 
-/** GET chỉ đọc; service giữ cùng kiểm quyền ops:read và schema như Server Action. */
 export async function GET(request: Request) {
   const url = new URL(request.url);
   return traceRead(request.headers.get('x-read-id'), async (id) => {

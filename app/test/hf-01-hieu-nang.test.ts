@@ -2,12 +2,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-/**
- * HF-01: chặn quay lại ba nguồn lượt Worker thừa đã làm hệ thống chậm (đo ngày 21/10/2026).
- *
- * Kiểm trên mã nguồn vì cả ba là cách gọi, không phải kết quả nghiệp vụ: chạy giao diện thì
- * vẫn đúng số liệu, chỉ chậm, nên không có kiểm thử chức năng nào đỏ khi chúng quay lại.
- */
 const read = (path: string) => readFileSync(join(__dirname, '..', path), 'utf8');
 
 describe('HF-01: hạn chế lượt gọi Worker khi mở trang', () => {

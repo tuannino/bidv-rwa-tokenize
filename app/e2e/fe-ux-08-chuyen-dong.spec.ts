@@ -3,19 +3,8 @@ import path from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { MOCK_PROJECTS, MOCK_WIND_STATS } from '../src/lib/mock-data';
 
-/**
- * FE-UX-08: chuyển động hoàn thiện (design mục 3). Chỉ project `mock`; không đổi dữ liệu. Mọi ca mở
- * `/gioi-thieu` chặn video (YouTube) như `fe-ux-07a-gioi-thieu.spec.ts`. Mẫu theo từng khung hình ghi
- * ngay trong trang (`addInitScript`, `evaluate`), không lấy mẫu qua nhiều lượt `evaluate`.
- */
-
 const VIDEO = /youtube|ytimg|googlevideo/;
 
-/**
- * Sáu giá trị của hàng ô số liệu, tính từ hằng như trang (`landing-page.tsx` `integer`, `oneDecimal`; unit nhóm 3
- * dùng chính hai hàm đó). Lợi tức mục tiêu đọc từ `issue-terms.ts` (tệp đó nhập `@bidv/shared` dạng mã nguồn TS,
- * trình chạy e2e không nạp được).
- */
 const integer = (value: number) => value.toLocaleString('vi-VN');
 const oneDecimal = (value: number) => value.toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const YIELD = Number(
@@ -57,7 +46,6 @@ const frames = (page: Page, count: number) =>
     count,
   );
 
-/** Chờ mọi animation của các ô số liệu chạy xong (kiểu vào CSS dịch ô, đo hình học sau khi xong). */
 const kpisSettled = (page: Page) =>
   expect
     .poll(() =>
@@ -122,7 +110,6 @@ test.describe('FE-UX-08 chuyển động', () => {
     await settle(page);
     const button = page.getByRole('button', { name: 'Về đầu trang' });
 
-    /** Cuộn xuống đáy, chờ nút hiện, gắn bộ ghi `scrollY` mỗi khung và mốc bấm. */
     const prepare = async (p: Page, target: typeof button) => {
       await toBottom(p);
       await expect.poll(() => target.evaluate((el) => el.hasAttribute('inert'))).toBe(false);
@@ -165,7 +152,6 @@ test.describe('FE-UX-08 chuyển động', () => {
     expect(reached.t - click).toBeLessThanOrEqual(1100);
     expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe(LOGO_LABEL);
 
-    // (i) Cuộn bánh xe giữa chừng thì dừng.
     await prepare(page, button);
     await button.click();
     await page.waitForTimeout(150);
@@ -174,7 +160,6 @@ test.describe('FE-UX-08 chuyển động', () => {
     expect(await page.evaluate(() => window.scrollY), 'bánh xe').toBeGreaterThan(0);
     await record(page);
 
-    // (ii) Bấm chuột ngoài nút (như kéo thanh cuộn) thì dừng.
     await prepare(page, button);
     await button.click();
     await page.waitForTimeout(150);
@@ -186,7 +171,6 @@ test.describe('FE-UX-08 chuyển động', () => {
     await record(page);
     await context.close();
 
-    // Giảm chuyển động: về đầu ngay, không vị trí trung gian.
     const reduced = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     await blockVideo(reduced);
     const quiet = await reduced.newPage();
@@ -203,12 +187,6 @@ test.describe('FE-UX-08 chuyển động', () => {
     await reduced.close();
   });
 
-  /**
-   * Bộ ghi số lăn (gắn bằng `addInitScript`): mỗi khung lấy chữ, `data-roll`, hình học và vị trí cột của sáu ô;
-   * `MutationObserver` ghi mốc hydrate (lần đầu thấy `data-roll`, không có thì `load` cộng một khung), lúc gắn
-   * `run` và lúc gỡ `data-roll` của từng ô. `events` giữ cả lịch sử theo ô (`data-roll`, `data-reveal-state`,
-   * sự kiện chuyển tiếp của chữ số) để thông báo lỗi chỉ ra đúng trình tự khi ca đỏ.
-   */
   const rollRecorder = (windowMs: number) => {
     type Kpi = { roll: string; h: number; off: number; d: { y: number; lh: number; digit: number }[] };
     const w = window as unknown as {
@@ -292,7 +270,6 @@ test.describe('FE-UX-08 chuyển động', () => {
     };
     requestAnimationFrame(tick);
   };
-  /** `[ms, ô, loại, trước, sau]`: loại `roll`, `reveal` (thuộc tính) hoặc tên sự kiện chuyển tiếp. */
   type RollEvent = [number, number, string, string | null, string | null];
   type RollLog = {
     samples: { t: number; texts: string[]; run: number; any: number; kpis: { roll: string; h: number; off: number; d: { y: number; lh: number; digit: number }[] }[] }[];
@@ -302,9 +279,7 @@ test.describe('FE-UX-08 chuyển động', () => {
     events: RollEvent[];
   };
 
-  /** Kỳ vọng chung của ca 3 cho một lượt ghi. */
   const checkRoll = (raw: RollLog, label: string) => {
-    // Bỏ các khung trước khi HTML có hàng ô (ghi từ lúc bắt đầu tải).
     const log = { ...raw, samples: raw.samples.filter((sample) => sample.texts.length > 0) };
     expect(log.samples.length, `${label} số mẫu`).toBeGreaterThan(60);
     for (const sample of log.samples) expect(sample.texts, `${label} chữ luôn đúng số cuối`).toEqual(KPI_TEXTS);
@@ -363,9 +338,6 @@ test.describe('FE-UX-08 chuyển động', () => {
     baseURL,
   }) => {
     test.setTimeout(120_000);
-    // (a) 1440 x 1300: hàng ô nằm trong khung nhìn lúc tải, lăn theo kiểu vào CSS của ô (QĐ-3, ô đang thấy).
-    // (b) 1440 x 900: màn đầu cao hơn cửa sổ nên hàng ô nằm dưới mép lúc tải; cuộn tới thì lăn (ô dưới mép).
-    // (c) 390 x 844: cuộn tới hàng ô cuối.
     for (const [label, width, height, scroll] of [
       ['1440x1300', 1440, 1300, 0],
       ['1440x900', 1440, 900, 700],
@@ -393,8 +365,6 @@ test.describe('FE-UX-08 chuyển động', () => {
       await context.close();
     }
 
-    // Hồi quy CI: Chromium trên CI bắn thêm `transitionend` `elapsedTime` 0 ngay sau khi cột chạy (nhật ký lượt
-    // CI đầu của PR). Bơm đúng sự kiện đó 30 ms sau `run` của mỗi ô: `data-roll` vẫn chỉ gỡ khi cột dừng thật.
     const early = await browser.newContext({ baseURL, viewport: { width: 1440, height: 1300 } });
     await blockVideo(early);
     await early.addInitScript(rollRecorder, 5000);
@@ -433,7 +403,6 @@ test.describe('FE-UX-08 chuyển động', () => {
     await reduced.close();
   });
 
-  /** Ghi mọi lần một phần tử nhận `pending` (kèm `top`, `innerHeight`) và mẫu mỗi khung của các đích đang `in`. */
   const revealRecorder = () => {
     const w = window as unknown as {
       __reveal: { pending: { top: number; vh: number; id: string }[]; frames: { opacity: number; translate: string }[]; rec: boolean };
@@ -459,14 +428,12 @@ test.describe('FE-UX-08 chuyển động', () => {
   };
   type RevealLog = { pending: { top: number; vh: number; id: string }[]; frames: { opacity: number; translate: string }[] };
 
-  /** Cuộn dần tới đáy bằng bánh xe, chờ mọi đích xong; trả nhật ký. */
   const revealAll = async (page: Page, width: number, height: number) => {
     await page.mouse.move(width / 2, height / 2);
     for (let step = 0; step < 80; step++) {
       await page.mouse.wheel(0, 180);
       await page.waitForTimeout(40);
       const atEnd = await page.evaluate(() => {
-        // Màn có khung cuộn trong cha của `header`; trang giới thiệu cuộn cả tài liệu.
         const inner = document.querySelector('[data-page-enter]')
           ? document.querySelector('[data-page-enter]')!.closest('main')!.parentElement!
           : document.scrollingElement!;
@@ -515,7 +482,6 @@ test.describe('FE-UX-08 chuyển động', () => {
     baseURL,
   }) => {
     test.setTimeout(120_000);
-    // (a) /gioi-thieu 1440 x 900
     const landing = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
     await blockVideo(landing);
     await landing.addInitScript(revealRecorder);
@@ -525,7 +491,6 @@ test.describe('FE-UX-08 chuyển động', () => {
     checkReveal(await revealAll(page, 1440, 900), '/gioi-thieu 1440', 3);
     await landing.close();
 
-    // (b) /portfolio (Nhà đầu tư) 390 x 844
     const investor = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
     await actAs(investor, baseURL!, 'investor', 'INVESTOR');
     await investor.addInitScript(revealRecorder);
@@ -541,7 +506,6 @@ test.describe('FE-UX-08 chuyển động', () => {
     checkReveal(await revealAll(portfolio, 390, 844), '/portfolio 390', 1);
     await investor.close();
 
-    // (c) Bàn phím: đưa tiêu điểm vào phần tử bấm được đầu tiên trong đích đang chờ đầu tiên.
     const keyboard = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
     await blockVideo(keyboard);
     const kb = await keyboard.newPage();
@@ -565,7 +529,6 @@ test.describe('FE-UX-08 chuyển động', () => {
     expect(state).toEqual({ state: 'done', opacity: 1 });
     await keyboard.close();
 
-    // Giảm chuyển động: không lần ẩn nào.
     for (const [path, width, height, who] of [
       ['/gioi-thieu', 1440, 900, null],
       ['/portfolio', 390, 844, 'investor'],
@@ -583,7 +546,6 @@ test.describe('FE-UX-08 chuyển động', () => {
     }
   });
 
-  /** Màn có khung: chờ thanh đầu, vùng cuộn là cha của `header` (FE-UX-07b). */
   const openShell = async (page: Page, target: string) => {
     await page.goto(target);
     await page.waitForLoadState('networkidle');
@@ -651,7 +613,6 @@ test.describe('FE-UX-08 chuyển động', () => {
     await context.close();
   });
 
-  /** Bọc `document.startViewTransition` để đếm lần gọi và ghi các hoạt ảnh lúc chuyển trang sẵn sàng. */
   const vtRecorder = () => {
     const w = window as unknown as { __vt: { calls: number; anims: { pe: string; dur: number }[][]; errors: string[] } };
     w.__vt = { calls: 0, anims: [], errors: [] };
@@ -675,7 +636,6 @@ test.describe('FE-UX-08 chuyển động', () => {
   };
   type VtLog = { calls: number; anims: { pe: string; dur: number }[][]; errors: string[] };
   const vtLog = (page: Page) => page.evaluate(() => (window as unknown as { __vt: VtLog }).__vt);
-  /** Chờ chuyển trang sẵn sàng; không có thì báo kèm nhật ký (số lần gọi, lỗi `ready`). */
   const waitAnims = async (page: Page, count: number, label: string) => {
     try {
       await expect.poll(async () => (await vtLog(page)).anims.length).toBeGreaterThan(count);
@@ -714,7 +674,6 @@ test.describe('FE-UX-08 chuyển động', () => {
       await expect.poll(() => page.locator('[data-page-enter]').evaluate((el) => getComputedStyle(el).opacity), { message: url }).toBe('1');
     }
 
-    // Đổi trang từ trạng thái đã cuộn: thanh đầu có nhóm chụp riêng.
     await openShell(page, '/vault');
     await scrollShell(page, 500);
     const before = await vtLog(page);
@@ -724,11 +683,8 @@ test.describe('FE-UX-08 chuyển động', () => {
     const anims = (await vtLog(page)).anims.slice(before.anims.length).flat();
     expect(anims.some((a) => /^::view-transition-(group|old|new)\(shell-header\)$/.test(a.pe)), 'thanh đầu chụp riêng').toBe(true);
 
-    // Rê chuột trên mục menu đủ 3 giây (bong bóng gợi ý HoverHint mở) rồi bấm: chuyển trang vẫn chạy, không bị
-    // bỏ vì bong bóng đóng bằng `flushSync` giữa chuyển trang (hover-hint.tsx).
     await openShell(page, '/vault');
     const draftLink = page.getByRole('complementary').getByRole('link', { name: /Lập lệnh/ }).first();
-    // Chuột có thể đang nằm sẵn trên mục này từ lần bấm trước: đưa ra vùng nội dung rồi rê vào lại.
     await page.mouse.move(900, 600);
     await draftLink.hover();
     await expect(page.locator('[data-slot="tooltip-content"]')).toBeVisible({ timeout: 6000 });
@@ -739,7 +695,6 @@ test.describe('FE-UX-08 chuyển động', () => {
     expect((await vtLog(page)).errors, 'không chuyển trang nào bị bỏ').toEqual([]);
     await context.close();
 
-    // Giảm chuyển động: không hoạt ảnh chuyển trang nào có thời lượng.
     const reduced = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     await actAs(reduced, baseURL!, 'teller', 'TELLER');
     await reduced.addInitScript(vtRecorder);

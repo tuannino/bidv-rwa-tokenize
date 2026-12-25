@@ -13,14 +13,6 @@ import { getLedger, LedgerError, normalizeEvmAddress } from '@/lib/ledger';
 import type { PermitDomain, PermitToken, SettlementPermit } from '@/lib/ledger';
 import type { OrderSide } from './purchase.state';
 
-/**
- * Domain EIP-712 của token nhận chữ ký permit (FE-05 QĐ-B).
- *
- * Đọc từ `eip712Domain()` (ERC-5267) trên chuỗi rồi KIỂM KHUÔN, không đoán. Một domain sai là chữ
- * ký hợp lệ về mặt mật mã nhưng hợp đồng không nhận: `permit` thất bại im lặng trong
- * `OrderSettlement._permit` và lệnh trượt ở bước chuyển tiền. Chặn ở đây thì lỗi hiện ra trước khi
- * nhà đầu tư ký, kèm nguyên nhân.
- */
 export interface VerifiedPermitDomain {
   name: string;
   version: string;
@@ -28,18 +20,15 @@ export interface VerifiedPermitDomain {
   verifyingContract: `0x${string}`;
 }
 
-/** `fields = 0x0f`: name, version, chainId, verifyingContract. Không salt, không extension. */
 const SUPPORTED_FIELDS = 0x0f;
 
 const ZERO_SALT = `0x${'0'.repeat(64)}`;
 
-/** Hợp đồng token theo chiều lệnh: VNDB cho lệnh mua, WPT cho lệnh bán. */
 export const PERMIT_TOKEN_CONTRACT: Record<PermitToken, ContractName> = {
   payment: 'VNDToken',
   project: 'ProjectToken',
 };
 
-/** Địa chỉ token trong address book; thiếu thì lỗi cấu hình, không dựng typed data. */
 export function permitTokenAddress(chain: ChainKey, token: PermitToken): `0x${string}` {
   const address = findContractAddress(chain, PERMIT_TOKEN_CONTRACT[token]);
   if (!address) {
@@ -53,10 +42,6 @@ export function permitTokenAddress(chain: ChainKey, token: PermitToken): `0x${st
   return normalizeEvmAddress(address) as `0x${string}`;
 }
 
-/**
- * Kiểm một domain thô theo khuôn hỗ trợ. Thuần, tách khỏi phép đọc chuỗi để kiểm thử được từng
- * điều kiện bằng domain giả (ca 1b).
- */
 export function assertSupportedPermitDomain(
   chain: ChainKey,
   token: PermitToken,
@@ -95,7 +80,6 @@ export function assertSupportedPermitDomain(
   };
 }
 
-/** Đọc domain từ chuỗi rồi kiểm khuôn (FE-05 QĐ-B). */
 export async function readPermitDomain(
   chain: ChainKey,
   token: PermitToken,
@@ -103,18 +87,12 @@ export async function readPermitDomain(
   return assertSupportedPermitDomain(chain, token, await getLedger(chain).permitDomain(token));
 }
 
-/**
- * Chain dùng chữ ký permit khi đặt lệnh (FE-05): chuỗi EVM thật (`hardhat-local`, `evm`). Mock giữ
- * hành vi cũ (không ký); stellar chưa có cơ chế tương đương.
- */
 export function isPermitChain(chain: ChainKey): boolean {
   return CHAINS[chain].family === 'evm';
 }
 
-/** Token được ủy quyền theo chiều lệnh: lệnh mua chi VNDB, lệnh bán chi WPT. */
 export const permitTokenOf = (side: OrderSide): PermitToken => (side === 'BUY' ? 'payment' : 'project');
 
-/** Bên được chi (`spender`): địa chỉ `OrderSettlement` trong address book, không nhận từ trình duyệt. */
 export function settlementSpender(chain: ChainKey): `0x${string}` {
   const address = findContractAddress(chain, 'OrderSettlement');
   if (!address) {
@@ -137,11 +115,6 @@ export interface OrderPermitMessage {
   deadline: bigint;
 }
 
-/**
- * Typed data ERC-2612 của một lệnh: domain đọc và kiểm từ chuỗi, `token`/`spender` theo chiều lệnh
- * và address book. Dùng CHUNG cho lúc chuẩn bị (trả cho ví ký) và lúc kiểm (dựng lại để so), nên
- * hai bên không thể dựng hai bản khác nhau.
- */
 export async function buildOrderPermitTypedData(message: OrderPermitMessage): Promise<{
   token: `0x${string}`;
   spender: `0x${string}`;
@@ -164,10 +137,6 @@ export async function buildOrderPermitTypedData(message: OrderPermitMessage): Pr
   return { token: domain.verifyingContract, spender, typedData };
 }
 
-/**
- * Kiểm chữ ký với typed data dựng lại (FE-05 QĐ-D bước 3): địa chỉ khôi phục phải đúng
- * `typedData.message.owner`. Chữ ký sai khuôn (không khôi phục được) cũng là "không khớp".
- */
 export async function verifyOrderPermitSignature(
   typedData: PermitTypedData,
   signature: `0x${string}`,
@@ -186,7 +155,6 @@ export async function verifyOrderPermitSignature(
   }
 }
 
-/** Tách chữ ký 65 byte thành `v, r, s` cho `OrderSettlement.buyWithPermit`. */
 export function splitPermitSignature(signature: `0x${string}`): Pick<SettlementPermit, 'v' | 'r' | 's'> {
   const { r, s, v, yParity } = parseSignature(signature);
   return { r, s, v: v === undefined ? yParity + 27 : Number(v) };

@@ -2,22 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG_KEYS, WPT_ISSUE_PRICE_VND } from '@/lib/config/issue-terms';
 import type { ILedgerPort, TxResult } from '@/lib/ledger/ledger.port';
 
-/**
- * SC-06 trên chain `mock`: mở kỳ có giữ chỗ và phục hồi (ca 15), đối soát "đã trả" (ca 17), vòng
- * đời EXPIRED/CLOSED (ca 18), BE-07 theo phần chưa phân bổ (ca 19), mã kỳ theo chain (ca 20).
- *
- * Mock mô phỏng đúng quỹ một chiều của `ProfitDistributor` (ca 13), nên các ca chạy trên adapter
- * thật; vỏ bọc dưới đây chỉ chen lỗi khi một ca bật cờ.
- */
-
 const fault = vi.hoisted(() => ({
   openCalls: 0,
   batchCalls: 0,
-  /** `findDistribution` trả `null` thêm bấy nhiêu lần (giả lập đọc chậm một nhịp). */
   hideFind: 0,
-  /** Lô thứ mấy chạy THẬT trên chuỗi rồi ném lỗi như mất biên nhận. */
   batchLandsThenThrows: null as null | number,
-  /** Ví đã được tra `isDistributionPaid`, theo thứ tự. */
   paidChecks: [] as string[],
 }));
 
@@ -89,7 +78,6 @@ async function seedHolder(wallet: string, wpt: bigint) {
   });
 }
 
-/** A 60 WPT, B 40 WPT. */
 async function holders() {
   await seedHolder(A, 60n);
   await seedHolder(B, 40n);
@@ -103,10 +91,6 @@ async function setConfig(key: string, value: string, type: 'bigint' | 'number') 
   await getConfigStore().setConfig({ key, value, type, changedBy: 'TELLER' });
 }
 
-/**
- * Mở kỳ bằng đường cũ rồi ghi kỳ đã duyệt đúng số trên chuỗi ở cổng lưu trữ (FE-08: lõi chia đòi
- * `APPROVED`). Các ca SC-06 ở đây kiểm phần mở, đối soát và vòng đời; luồng duyệt kiểm ở FE-08.
- */
 async function openOk(periodKey: string) {
   const result = await openPeriod({ chain: CHAIN, periodKey });
   expect(result.ok, result.ok ? '' : result.error).toBe(true);
@@ -123,7 +107,6 @@ async function openOk(periodKey: string) {
   return result.data;
 }
 
-/** FE-08 QĐ-E: kỳ mới chỉ mở bằng lần duyệt của Kiểm soát viên (một lượt chia đi kèm). */
 async function approveOk() {
   const amount = await getLedger(CHAIN).unallocatedProfit();
   process.env.DEMO_ROLE = 'CONTROLLER';
@@ -215,10 +198,10 @@ describe('SC-06 ca 15: mở kỳ có giữ chỗ và phục hồi', () => {
   it('(b) gửi lại cùng mã khi kỳ đã có: hợp đồng chặn, ứng dụng hoàn tất từ findDistribution', async () => {
     await holders();
     await deposit(1_000_000n);
-    await getLedger(CHAIN).openDistribution('mock:Q1'); // lần gửi trước, mất hết dấu vết
+    await getLedger(CHAIN).openDistribution('mock:Q1');
     await getDistributionStore().reservePeriod({ periodKey: 'mock:Q1', chain: CHAIN });
     await deposit(500_000n);
-    fault.hideFind = 1; // phục hồi đọc trượt một nhịp nên gửi lại
+    fault.hideFind = 1;
 
     const recovered = await recoverOpeningPeriod({ chain: CHAIN, periodKey: 'mock:Q1' });
 
@@ -263,7 +246,7 @@ describe('SC-06 ca 15: mở kỳ có giữ chỗ và phục hồi', () => {
     await holders();
     await deposit(1_000_000n);
     const reserved = await getDistributionStore().reservePeriod({ periodKey: 'mock:Q1', chain: CHAIN });
-    await getLedger(CHAIN).openDistribution('mock:other'); // kỳ khác giữ hết quỹ
+    await getLedger(CHAIN).openDistribution('mock:other');
     seedMockLedger({ profitPool: 1_000_000n });
 
     const recovered = await recoverOpeningPeriod({ chain: CHAIN, periodKey: 'mock:Q1' });
@@ -280,13 +263,12 @@ describe('SC-06 ca 17: đối soát "đã trả" từ chuỗi', () => {
     const C = '0x90F79bf6EB2c4f870365E785982E1f101E93b906';
     await holders();
     await seedHolder(C, 1n);
-    await deposit(1_010_000n); // tổng cung 101: A 600.000, B 400.000, C 10.000
+    await deposit(1_010_000n);
     const period = await openOk('mock:Q1');
     await setConfig(CONFIG_KEYS.distributionBatchSize, '1', 'number');
     await setConfig(CONFIG_KEYS.distributionMaxBatchesPerRun, '1', 'number');
     const ledger = getLedger(CHAIN);
 
-    // 1) Lô đầu lên chuỗi rồi mất biên nhận: không ghi FAILED mù.
     fault.batchLandsThenThrows = 1;
     const first = await distributeOk(period.id);
     expect(first.paid).toBe(1);
@@ -295,9 +277,7 @@ describe('SC-06 ca 17: đối soát "đã trả" từ chuỗi', () => {
     const landed = [A, B, C].find((wallet) => afterFirst.get(wallet.toLowerCase())?.status === 'PAID')!;
     const [selfClaimer, lateFailed] = [A, B, C].filter((wallet) => wallet !== landed);
 
-    // 2) Một ví tự nhận ngoài ứng dụng giữa hai vòng.
     await ledger.distributeBatch(period.distributionId!, [selfClaimer]);
-    // 3) Một hồ sơ bị ghi FAILED, nhưng giao dịch của nó lên chuỗi muộn.
     await getDistributionStore().markPayout({
       periodId: period.id,
       investorWallet: afterFirst.get(lateFailed.toLowerCase())!.investorWallet,
@@ -326,7 +306,7 @@ describe('SC-06 ca 17: đối soát "đã trả" từ chuỗi', () => {
     await deposit(1_000_000n);
     const period = await openOk('mock:Q1');
     const LATE = '0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65';
-    await seedHolder(LATE, 5n); // mua sau ảnh chụp: phần 0
+    await seedHolder(LATE, 5n);
 
     const run = await distributeOk(period.id);
 
@@ -344,7 +324,7 @@ describe('SC-06 ca 18: vòng đời kỳ hết hạn và đã đóng', () => {
     const period = await openOk('mock:Q1');
     await setConfig(CONFIG_KEYS.distributionBatchSize, '1', 'number');
     await setConfig(CONFIG_KEYS.distributionMaxBatchesPerRun, '1', 'number');
-    await distributeOk(period.id); // chỉ một ví nhận
+    await distributeOk(period.id);
     vi.setSystemTime(START.getTime() + MOCK_CLAIM_WINDOW_MS);
     const calls = fault.batchCalls;
 
@@ -392,14 +372,12 @@ describe('SC-06 ca 19: BE-07 theo phần chưa phân bổ', () => {
     const totals: bigint[] = [];
     for (const [index, amount] of [1_000_001n, 2_000_002n, 3_000_001n].entries()) {
       await deposit(amount);
-      // Đồng hồ giả đứng yên: nhích một giây để khoá vòng rỗng `idle#<mốc>` không trùng vòng trước.
       vi.setSystemTime(START.getTime() + (index + 1) * 1_000);
       expect((await cycleOk()).outcome).toBe('AWAITING_APPROVAL');
       const run = await approveOk();
       expect(run.outcome).toBe('DISTRIBUTED');
       totals.push(BigInt((await getDistributionStore().findPeriod(run.period.id))!.totalAmount));
     }
-    // Mỗi kỳ lấy đúng số vừa nạp, không lấy lại phần lẻ đang nằm trong dự trữ của kỳ trước.
     expect(totals).toEqual([1_000_001n, 2_000_002n, 3_000_001n]);
     const paid = (await ledger.paymentBalanceOf(A)) + (await ledger.paymentBalanceOf(B));
     const pool = await ledger.profitPoolBalance();
@@ -414,9 +392,9 @@ describe('SC-06 ca 19: BE-07 theo phần chưa phân bổ', () => {
     await deposit(1_000_000n);
     await setConfig(CONFIG_KEYS.distributionBatchSize, '1', 'number');
     await setConfig(CONFIG_KEYS.distributionMaxBatchesPerRun, '1', 'number');
-    const first = await approveOk(); // một ví nhận, ví kia chưa
+    const first = await approveOk();
     vi.setSystemTime(START.getTime() + MOCK_CLAIM_WINDOW_MS);
-    await cycleOk(); // kỳ EXPIRED
+    await cycleOk();
     const period = (await getDistributionStore().findPeriod(first.period.id))!;
     const state = await getLedger(CHAIN).distributionState(period.distributionId!);
     const released = state.amount - state.claimed;
@@ -437,7 +415,7 @@ describe('SC-06 ca 19: BE-07 theo phần chưa phân bổ', () => {
     await setConfig(CONFIG_KEYS.distributionMaxBatchesPerRun, '1', 'number');
     const first = await approveOk();
     vi.setSystemTime(START.getTime() + MOCK_CLAIM_WINDOW_MS);
-    await cycleOk(); // EXPIRED, phần chưa trả còn trong dự trữ, chưa đóng
+    await cycleOk();
     const period = (await getDistributionStore().findPeriod(first.period.id))!;
     const state = await getLedger(CHAIN).distributionState(period.distributionId!);
 
@@ -460,7 +438,6 @@ describe('SC-06 ca 20: mã kỳ theo chain', () => {
     const wrongChain = await openPeriod({ chain: CHAIN, periodKey: 'evm:2026-Q1' });
     expect(wrongChain.ok).toBe(false);
 
-    // FE-08: mã của lần duyệt là `<chain>:<ngày UTC>-NN`.
     const approved = await approveOk();
     expect(approved.period.periodKey).toMatch(/^mock:\d{4}-\d{2}-\d{2}-01$/);
 
@@ -482,7 +459,6 @@ describe('BE-13 QĐ-G: SC-06 QĐ-G nay áp cả chain mock', () => {
     await holders();
     await deposit(1_000_000n);
     const first = await openOk('mock:Q1');
-    // FE-08 QĐ-D: chốt kỳ vault là cửa trước lô đầu tiên, không còn chạy lúc mở kỳ.
     expect(first.vaultCloseStatus).toBeNull();
     const firstRun = await distributeOk(first.id);
     expect(firstRun.period).toMatchObject({ vaultCloseStatus: 'DONE', vaultPeriodRef: 1 });

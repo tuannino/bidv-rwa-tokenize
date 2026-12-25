@@ -1,21 +1,9 @@
-// Kiểm nút hardhat cục bộ so với addresses.json và bản biên dịch hiện tại. KHÔNG gửi giao dịch.
-// Do scripts/evm-local.sh gọi; mã thoát là kết luận:
-//
-//   0   bytecode ở mọi địa chỉ khớp bản biên dịch   -> không cần triển khai
-//   10  chưa có hợp đồng nào và nút còn mới (khối 0) -> triển khai được
-//   20  lệch bản biên dịch, thiếu một phần, hoặc nút đã có giao dịch lạ -> phải `reset`
-//
-//   npx hardhat run scripts/local-state.js --network localhost
 const fs = require("fs");
 const path = require("path");
 const { ethers, artifacts } = require("hardhat");
 
 const ADDRESSES_FILE = path.resolve(__dirname, "../../shared/src/addresses.json");
 
-/**
- * Bytecode trên chuỗi, với các vùng `immutable` đặt về 0 như trong artifact.
- * Giá trị immutable (decimals, địa chỉ token) chỉ có sau constructor nên artifact để trống.
- */
 async function maskedOnchainCode(name, code) {
   const artifact = await artifacts.readArtifact(name);
   const buildInfo = await artifacts.getBuildInfo(`${artifact.sourceName}:${artifact.contractName}`);

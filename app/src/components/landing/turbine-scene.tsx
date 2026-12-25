@@ -1,13 +1,6 @@
 import { cn } from '@/lib/utils';
 import styles from './landing.module.css';
 
-/**
- * FE-UX-07a: cánh đồng gió minh hoạ (bản chốt `assets/ui.js:119-139`, hàm `scene()`), dựng ở server.
- * Nét vẽ theo `currentColor` (nơi dùng đặt `text-(--tile-hl-ink)`), mặt trời và chấm trục theo
- * `--tile-hl-bar`; cánh quay bằng `animate-spin` với thời lượng riêng từng tua-bin.
- */
-
-/** Mỗi tua-bin: [x, đáy, cao] theo tỷ lệ khung 800 x 300, độ mờ, giây mỗi vòng quay. */
 const SEED: readonly (readonly [number, number, number, number, number])[] = [
   [0.08, 0.78, 0.34, 0.45, 7],
   [0.2, 0.7, 0.5, 0.6, 5.5],

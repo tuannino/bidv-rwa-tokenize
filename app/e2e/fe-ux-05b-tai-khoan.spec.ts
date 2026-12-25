@@ -1,11 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
-/**
- * FE-UX-05b: Thông tin tài khoản (`/account`). Chỉ chạy trên project `mock` (không có trong `testMatch` của project
- * `hardhat`); KHÔNG đổi dữ liệu. Vai đặt bằng cookie như `account-info.spec.ts`. Nội dung từng vai, ví mock
- * "Đã định danh", màn chỉ đọc do `account-info.spec.ts` phủ.
- */
-
 type AccountRole = 'INVESTOR' | 'SELLER' | 'TELLER' | 'CONTROLLER';
 const CHANNEL: Record<AccountRole, string> = {
   INVESTOR: 'investor',
@@ -22,17 +16,12 @@ async function actAs(context: BrowserContext, baseURL: string, role: AccountRole
   ]);
 }
 
-/** "Tải xong" như nhau ở mốc và nhánh mới: `networkidle`; vai khách hàng chờ thêm ô ví hiện. */
 async function openAccount(page: Page, role: AccountRole) {
   await page.goto('/account');
   await page.waitForLoadState('networkidle');
   if (CUSTOMER[role]) await expect(page.locator('[data-payment-wallet]')).toBeVisible();
 }
 
-/**
- * Số `role` trong `main` đo trên `release/ui-v2` @ d5e6b0e TRƯỚC khi sửa, bằng chính ca 1, ca 2 chạy trên máy chủ MỚI
- * trong lượt e2e mock đầy đủ (spec chép vào bản mốc).
- */
 type RoleCount = { status: number; note: number; alert: number };
 const ROLE_COUNTS: Record<'INVESTOR' | 'SELLER' | 'TELLER', RoleCount> = {
   INVESTOR: { status: 0, note: 0, alert: 0 },
@@ -55,7 +44,6 @@ const cardWithHeading = (page: Page, name: string, level = 2) =>
     .locator('[data-slot="card"]')
     .filter({ has: page.getByRole('heading', { name, level }) });
 
-/** Hai khối cùng hàng: lệch đỉnh dưới 4 px, khối trái nằm bên trái, chiều cao lệch dưới 2 px. */
 async function sameRow(left: Locator, right: Locator, what: string) {
   const a = (await left.boundingBox())!;
   const b = (await right.boundingBox())!;
@@ -106,7 +94,6 @@ test.describe('FE-UX-05b Thông tin tài khoản', () => {
     browser,
     baseURL,
   }) => {
-    // Đếm `role` của cả hai vai trước mọi phép kiểm, để bản mốc (chưa có ô xanh) vẫn đo được cả hai.
     const seller = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await actAs(seller, baseURL!, 'SELLER');
     const s = await seller.newPage();
@@ -163,7 +150,6 @@ test.describe('FE-UX-05b Thông tin tài khoản', () => {
     }
   });
 
-  /** Số action khi mở màn (QĐ-2), cách đếm như `fix-04-noi-du-lieu-that.spec.ts`, thêm chờ 1 giây. */
   test('ca 4: số action khi mở /account theo vai', async ({ browser, baseURL }) => {
     const expected: [AccountRole, number][] = [
       ['INVESTOR', 1],

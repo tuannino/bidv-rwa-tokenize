@@ -1,12 +1,4 @@
 const { wptIssuePriceVnd, wptSupplyCap } = require("../../shared/src/token-parameters.json");
-// Kiểm bản deploy trên chain đã đủ điều kiện cho P4/P7/P12 chưa: role on-chain, liên kết
-// giữa các contract, và tham số. KHÔNG gửi giao dịch nào — chỉ đọc.
-//
-//   npx hardhat run scripts/verify-deployment.js --network sepolia
-//
-// Vì sao cần: deploy "thành công" vẫn có thể thiếu role (vd distributor không có
-// SNAPSHOT_ROLE thì P7 chết ở bước chốt kỳ), hoặc contract trỏ sai token. Những lỗi đó chỉ
-// lộ ra giữa lúc demo nếu không kiểm trước.
 const fs = require("fs");
 const path = require("path");
 const { ethers, network } = require("hardhat");
@@ -88,7 +80,6 @@ async function main() {
   const vault = await ethers.getContractAt("SpvPaymentVault", addr.SpvPaymentVault);
   const settlement = await ethers.getContractAt("OrderSettlement", addr.OrderSettlement);
 
-  // ---- Token ----
   section("1. Token");
   const [symbol, name, decimals, supply] = await Promise.all([
     spt.symbol(), spt.name(), spt.decimals(), spt.totalSupply(),
@@ -121,7 +112,6 @@ async function main() {
   if (await vnd.DOMAIN_SEPARATOR() !== ethers.ZeroHash) ok("VNDToken ERC-2612 domain đã khởi tạo");
   else bad("VNDToken ERC-2612 domain bằng 0");
 
-  // ---- Role của ví ngân hàng ----
   section("2. Role on-chain của ví ngân hàng (deployer)");
   const bank = record.deployer;
   for (const roleName of ["MINTER_ROLE", "AGENT_ROLE", "SNAPSHOT_ROLE", "PAUSER_ROLE"]) {
@@ -133,7 +123,6 @@ async function main() {
   if (await registry.hasRole(registryAgentRole, bank)) ok(`IdentityRegistry.AGENT_ROLE -> ${bank}`);
   else bad("ví ngân hàng THIẾU AGENT_ROLE trên IdentityRegistry");
 
-  // ---- Liên kết contract ----
   section("3. Liên kết giữa các contract");
   const distToken = await dist.projectToken();
   const distPayout = await dist.payoutToken();
@@ -165,7 +154,6 @@ async function main() {
   if (await compliance.isModuleBound(addr.AllowAllModule)) ok("AllowAllModule đã gắn vào ModularCompliance");
   else bad("AllowAllModule chưa gắn vào ModularCompliance");
 
-  // ---- Điều kiện cho P7 ----
   section("4. Điều kiện cho P7 (chia lợi tức)");
   const snapshotRole = await spt.SNAPSHOT_ROLE();
   if (await spt.hasRole(snapshotRole, addr.ProfitDistributor)) {
@@ -173,7 +161,6 @@ async function main() {
   } else {
     bad("ProfitDistributor THIẾU SNAPSHOT_ROLE -> P7 sẽ chết ở bước chốt snapshot");
   }
-  // SC-06: quỹ chia một chiều. Bản trước SC-06 không có hai hàm này (revert khi gọi).
   try {
     const reserved = await dist.totalReserved();
     const unallocated = await dist.unallocatedBalance();
@@ -184,7 +171,6 @@ async function main() {
     bad(`ProfitDistributor là bản trước SC-06 (không đọc được totalReserved/unallocatedBalance): ${error.shortMessage ?? error.message}`);
   }
 
-  // ---- Vault SC-07 (tùy chọn để bộ Sepolia cũ vẫn kiểm được trước OP-05) ----
   if (vault) {
     section("5. Vault thanh toán SPV (SC-07)");
     const code = await ethers.provider.getCode(addr.SpvPaymentVault);

@@ -1,5 +1,3 @@
-/** Định dạng và nhãn dùng chung của màn Chia lợi nhuận (FE-UX-03b QĐ-10: dời nguyên văn từ `distribution-approval.tsx`). */
-
 export const amount = (value: string) => BigInt(value).toLocaleString('vi-VN');
 export const short = (value: string) => `${value.slice(0, 10)}…${value.slice(-6)}`;
 

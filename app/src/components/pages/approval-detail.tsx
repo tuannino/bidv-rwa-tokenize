@@ -22,33 +22,12 @@ import type { TokenRequestRecord } from '@/lib/store/token-request.store.port';
 import { useSelectedChain } from '@/lib/chains/use-selected-chain';
 import { formatAmount, formatDateTime } from '@/lib/format';
 
-/**
- * Màn **chi tiết yêu cầu** — vai Kiểm soát viên (FE-22 việc 10–13).
- *
- * Bốn khối: hành động (chấp nhận / từ chối), thông tin token, nội dung yêu cầu, nhật ký. Mọi thứ
- * đọc từ `getTokenRequestDetailAction`; sau mỗi quyết định thì đọc LẠI toàn bộ, nên trạng thái,
- * số liệu nguồn cung và nhật ký trên màn hình là của máy chủ chứ không phải của form.
- *
- * Nút bị khoá TRƯỚC khi bấm khi người xem chính là người lập (`selfApprovalReason` do máy chủ
- * tính bằng cùng phép so mà lần duyệt dùng), và nút từ chối khoá khi chưa nhập lý do. Chốt chặn
- * thật vẫn ở service.
- *
- * HF-05: duyệt mà chưa có biên nhận thì yêu cầu giữ "Đang thực hiện": màn báo vàng, không nói
- * "đã thực hiện xong". Nút "Đối soát" hiện khi máy chủ báo `canReconcile` (đọc cùng lần mở màn,
- * không thêm action); đối soát chỉ chạy khi bấm.
- *
- * FE-UX-03a: khối hành động ở `maker-checker/approval-actions.tsx` (dời nguyên văn, QĐ-10); thông tin token và
- * nội dung yêu cầu cạnh nhau từ 1100 px; nhật ký dạng dòng thời gian (chấm tròn một sắc, đường nối).
- */
-
-/** Câu báo theo trạng thái yêu cầu SAU khi duyệt hoặc đối soát. */
 export function outcomeFeedback(
   result: Result<TokenRequestRecord & { notice?: string }>,
   after: 'approve' | 'reconcile',
 ): Feedback {
   if (!result.ok) return { tone: 'error', message: describeInvalid(result.error, result.fieldErrors) };
   const request = result.data;
-  // IN-04: máy chủ nêu sẵn câu khi yêu cầu giữ Đang thực hiện vì chưa rõ (Fireblocks, lượt khác, không khớp).
   if (request.notice && request.status === 'EXECUTING') return { tone: 'warning', message: request.notice };
   switch (request.status) {
     case 'COMPLETED':
@@ -110,7 +89,6 @@ export function ApprovalDetailPage({ requestId }: { requestId: string }) {
 
   const reload = useCallback(() => {
     setRevision((value) => value + 1);
-    // Số việc chờ cạnh menu do `AppLayout` (Server Component) dựng — làm mới để nó đọc lại.
     router.refresh();
   }, [router]);
 

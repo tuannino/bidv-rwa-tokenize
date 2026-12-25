@@ -1,11 +1,3 @@
-// IN-04 G1: cấp, thu hồi MINTER_ROLE và AGENT_ROLE trên ProjectToken cho vault Fireblocks của ngân hàng.
-// Mặc định chỉ in kế hoạch; đặt FIREBLOCKS_ROLES_CONFIRM=yes mới gửi giao dịch.
-//
-// LƯU Ý: AGENT_ROLE ngoài Burn còn cho phép đóng băng ví và chuyển cưỡng bức (forcedTransfer). Chỉ cấp cho
-// vault dùng cho luồng lập và duyệt; THU HỒI ngay khi thôi dùng Fireblocks (FIREBLOCKS_ROLES_ACTION=revoke).
-//
-// Dùng: FIREBLOCKS_VAULT_ADDRESS=0x... [FIREBLOCKS_ROLES_ACTION=status|grant|revoke] \
-//       npx hardhat run scripts/fireblocks-roles.js --network sepolia
 const fs = require("fs");
 const path = require("path");
 const { ethers } = require("hardhat");
@@ -37,7 +29,6 @@ async function printStatus(token, vault, ids) {
   for (const name of ROLES) console.log(`${name}=${await token.hasRole(ids[name], vault)}`);
 }
 
-/** Lời gọi cần gửi: chỉ vai chưa đúng trạng thái mong muốn. */
 async function plannedCalls(token, vault, ids, action) {
   const calls = [];
   for (const name of ROLES) {

@@ -1,14 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { MOCK_VAULT_ADDRESS } from '../../packages/shared/src/mock-vault';
 
-/**
- * FE-UX-03a: 2 màn Kiểm soát duyệt yêu cầu (`/approvals`, `/approvals/[id]`). Chain mock, máy chủ bản
- * build.
- *
- * Tệp có 2 `test`: ca 1 (ô số liệu), và ca 2 gộp ca 3 (design mục 3). Ca 2 TỰ lập một yêu cầu tạo token
- * (chép bước của `fe-ux-01c-chuyen-dong.spec.ts`, không import spec cũ), kiểm rồi Kiểm soát viên TỪ CHỐI
- * đúng yêu cầu đó trong `finally`, để số việc chờ trở lại như trước ca và spec chạy sau không đổi kết quả.
- */
 const SPV = MOCK_VAULT_ADDRESS;
 type Role = 'TELLER' | 'CONTROLLER';
 
@@ -19,7 +11,6 @@ async function actAs(context: BrowserContext, baseURL: string, role: Role) {
   ]);
 }
 
-/** Nút theme chỉ hiện sau khi hydrate: mốc "trang đã chạy JS". */
 async function open(page: Page, path: string) {
   await page.goto(path);
   await expect(page.locator('button[title^="Chuyển sang"]')).toBeVisible();
@@ -27,10 +18,6 @@ async function open(page: Page, path: string) {
 
 const KPI_LABELS = ['Đang chờ duyệt', 'Đã duyệt hôm nay', 'Đã từ chối hôm nay'];
 
-/**
- * Số `role` trong `main` đo trên `release/ui-v2` @ 7b3216d TRƯỚC khi sửa, bằng chính ca này chạy trong
- * lượt e2e mock đầy đủ (spec chép tạm vào bản mốc).
- */
 const ROLE_COUNTS = {
   approvals: { status: 0, note: 0, alert: 0 },
   detail: { status: 0, note: 0, alert: 0 },
@@ -42,7 +29,6 @@ async function countRoles(page: Page) {
   return { status: await count('status'), note: await count('note'), alert: await count('alert') };
 }
 
-/** "Tải xong" giống nhau ở mốc và nhánh mới (không dựa vào `[data-loading]`, mốc không có). */
 async function openApprovals(page: Page, requestId: string) {
   await open(page, '/approvals');
   await page.waitForLoadState('networkidle');
@@ -61,7 +47,6 @@ test.describe('FE-UX-03a Kiểm soát duyệt yêu cầu', () => {
     await actAs(context, baseURL!, 'CONTROLLER');
     await open(page, '/approvals');
     const main = page.getByRole('main');
-    // Chờ số liệu đọc xong trước khi kiểm (thay mốc chờ cũ ở maker-checker.spec.ts:142).
     for (const label of KPI_LABELS) {
       await expect
         .poll(async () => (await main.getByLabel(label, { exact: true }).locator('.tabular-nums').first().innerText()).trim(), {
@@ -86,7 +71,6 @@ test.describe('FE-UX-03a Kiểm soát duyệt yêu cầu', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await actAs(context, baseURL!, 'TELLER');
 
-    // Giao dịch viên lập một yêu cầu tạo token (chép fe-ux-01c-chuyen-dong.spec.ts fillMint).
     await page.goto('/mint');
     await page.getByLabel('Ví nhà đầu tư').fill(SPV);
     await page.getByRole('button', { name: /KYC \+ Whitelist/i }).click();
@@ -111,7 +95,6 @@ test.describe('FE-UX-03a Kiểm soát duyệt yêu cầu', () => {
     expect(requestId).toMatch(/^[0-9a-f-]{36}$/);
 
     try {
-      // Ca 2: Kiểm soát viên mở /approvals, rồi chi tiết từ hàng chờ tạo token; đếm role trong main.
       await actAs(context, baseURL!, 'CONTROLLER');
       await openApprovals(page, requestId!);
       const approvalsRoles = await countRoles(page);
@@ -128,7 +111,6 @@ test.describe('FE-UX-03a Kiểm soát duyệt yêu cầu', () => {
       expect(approvalsRoles, '/approvals').toEqual(ROLE_COUNTS.approvals);
       expect(detailRoles, '/approvals/[id]').toEqual(ROLE_COUNTS.detail);
 
-      // Ca 3: 1440 và 390 px, mỗi màn trên một ngữ cảnh mới để bắt lỗi console từ lúc tải.
       for (const width of [1440, 390]) {
         for (const kind of ['approvals', 'detail'] as const) {
           const ctx = await browser.newContext({ viewport: { width, height: 900 } });
@@ -150,7 +132,6 @@ test.describe('FE-UX-03a Kiểm soát duyệt yêu cầu', () => {
         }
       }
     } finally {
-      // Dọn dữ liệu: Kiểm soát viên từ chối đúng yêu cầu vừa lập.
       await actAs(context, baseURL!, 'CONTROLLER');
       await open(page, `/approvals/${requestId}`);
       const actions = page.getByLabel('Khối hành động');

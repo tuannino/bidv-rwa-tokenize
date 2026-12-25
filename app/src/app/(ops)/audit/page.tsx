@@ -7,10 +7,6 @@ import { listAuditLog } from '@/lib/bank/audit.service';
 import { HoverHint } from '@/components/layout/hover-hint';
 import { AuditTable } from '@/components/audit/audit-table';
 
-/**
- * Sổ kiểm toán — chỉ đọc. Server Component: đọc thẳng qua service, không có action nào.
- * Ghi cả lần ALLOWED và DENIED nên thấy được cả những thao tác đã bị RBAC chặn.
- */
 export default async function AuditPage() {
   const result = await listAuditLog(100);
 

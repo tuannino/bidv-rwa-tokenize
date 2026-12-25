@@ -12,33 +12,6 @@ import {
 } from '../../scripts/scan-pending.mjs';
 import { checkFlowDoc, orphanFlowDocs } from '../../scripts/gen-flow-diagram.mjs';
 
-/**
- * Chốt an toàn cho cơ chế điểm cắm (`.kiro/steering/make-control.md`).
- *
- * Marker `@pending` / `@blocked` là thứ CON NGƯỜI khai, nên nó lệch mã nguồn được.
- * Lệch kiểu nguy hiểm nhất là marker chờ một task ĐÃ XONG: nó nói với người đọc
- * "chỗ này còn dở" trong khi chỗ đó đã được cắm xong từ lâu. Sai kiểu đó không làm
- * gì đổ vỡ, nên không ai phát hiện — tới lúc bảng điểm cắm đầy rác thì không ai còn
- * tin nó, và cả cơ chế thành vô dụng.
- *
- * Test này biến việc DỌN MARKER thành việc bắt buộc khi hoàn thành task, thay vì
- * việc nhớ được thì làm. Cùng tinh thần với `abi-contract-sync.test.ts`: chốt một
- * quyết định viết tay bằng một phép đối chiếu tự động.
- *
- * Hai tầng, và cần cả hai:
- *
- *  - Tầng 1 kiểm REPO THẬT. Đây là cái chặn thật, nhưng hiện nó xanh — mà một test
- *    luôn xanh thì không phân biệt được "cơ chế đúng" với "cơ chế không chạy".
- *  - Tầng 2 kiểm CHÍNH PHÉP KIỂM, bằng repo giả dựng trong thư mục tạm. Nó chứng
- *    minh tầng 1 có răng: đưa marker sai vào thì `scan()` phải báo đúng mã lỗi.
- *
- * Cú pháp marker và mọi ngưỡng đều NHẬP từ `scripts/scan-pending.mjs`, không khai
- * lại ở đây. Hai bản quy ước sẽ lệch nhau, và lúc đó test bảo vệ một quy ước không
- * còn tồn tại.
- */
-
-// Bốn ca có tên theo design.md mục 3. Mã lỗi nào không thuộc bốn ca này thì rơi vào
-// phép kiểm chốt chặn cuối, nên thêm mã lỗi mới vào script không tạo lỗ hổng im lặng.
 const CACH_SUA: Record<string, string> = {
   BAD_SYNTAX:
     'Cú pháp đúng, chọn một trong ba dạng:\n' +
@@ -76,7 +49,6 @@ const CA_CO_TEN = new Set(Object.keys(CACH_SUA));
 
 const report = scan();
 
-/** `app/src/x.ts:12  thông báo` — dán được vào terminal để mở đúng dòng */
 function viTri(loi: { file: string; line: number; message: string }): string {
   const where = loi.line > 0 ? `${loi.file}:${loi.line}` : loi.file;
   return `${where}\n      ${loi.message}`;
@@ -91,8 +63,6 @@ function thongBao(code: string): string {
 }
 
 describe('Marker điểm cắm trong repo thật', () => {
-  // Chống rỗng ruột: bốn ca dưới đây đều là "không có lỗi loại X". Nếu phạm vi quét
-  // rỗng thì cả bốn xanh mà không kiểm gì. Khẳng định này làm chỗ đó lộ ra.
   it('phạm vi quét đọc được mã nguồn thật, không rỗng', () => {
     const files = listScannedFiles();
     expect(files.length, 'không quét được tệp nào — kiểm SCAN_ROOTS trong scripts/scan-pending.mjs').toBeGreaterThan(0);
@@ -115,8 +85,6 @@ describe('Marker điểm cắm trong repo thật', () => {
   });
 
   it('ca 4 — mô tả marker không rỗng và không chung chung', () => {
-    // Mô tả RỖNG không tới được đây: script báo nó là BAD_SYNTAX (ca 1). Ở đây là
-    // phần còn lại của yêu cầu: mô tả có chữ nhưng không nói được gì.
     expect(loiTheoMa('VAGUE_NOTE'), thongBao('VAGUE_NOTE')).toEqual([]);
   });
 
@@ -135,10 +103,6 @@ describe('Marker điểm cắm trong repo thật', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-//  TẦNG 2 — kiểm chính phép kiểm, bằng repo giả trong thư mục tạm
-// ---------------------------------------------------------------------------
-
 const daTao: string[] = [];
 
 afterAll(() => {
@@ -151,10 +115,6 @@ const TRANG_THAI_GIA = JSON.stringify({
   planned: ['FE-05'],
 });
 
-/**
- * Repo giả: `.kiro/task-status.json` + một tệp mã trong phạm vi quét.
- * Không chạm repo thật, nên đột biến không thể lọt vào commit.
- */
 function repoGia(noiDung: string, trangThai: string = TRANG_THAI_GIA): string {
   const root = mkdtempSync(path.join(tmpdir(), 'mc01-marker-'));
   daTao.push(root);
@@ -179,13 +139,6 @@ interface DotBien {
   soLoi?: number;
 }
 
-// Thêm ca mới = thêm một dòng vào bảng này.
-//
-// Ba ca BAD_FLOW_STEP ở cuối bảng có một ràng buộc không hiển nhiên: `validateFlowSteps`
-// báo lỗi nhảy cách và lỗi "không bắt đầu từ 1" TẠI marker của bước LỚN HƠN, nên muốn lỗi
-// đầu tiên nằm ở dòng 1 (phép kiểm chung của bảng này khẳng định thế) thì marker bước lớn
-// phải viết TRƯỚC trong tệp giả. Thứ tự marker trong tệp không liên quan tới thứ tự bước —
-// đó cũng chính là lý do số bước phải khai tường minh chứ không suy từ vị trí dòng.
 const DOT_BIEN: DotBien[] = [
   {
     ten: 'thiếu dấu | sau mã task',
@@ -212,12 +165,10 @@ const DOT_BIEN: DotBien[] = [
     than: '// @pending FE-05 | chờ làm\nexport function probe() { return 1; }\n',
   },
   {
-    // Hai bước 2, một bước 1: chuỗi vẫn bắt đầu từ 1 và không có khoảng trống, nên lỗi DUY
-    // NHẤT là lỗi trùng — cô lập đúng một triệu chứng thay vì kéo theo hai lỗi khác.
     ten: 'hai bước cùng số trong một luồng',
     ca: 'ca 5',
     code: 'BAD_FLOW_STEP',
-    soLoi: 2, // một lỗi cho MỖI marker trong nhóm trùng, để cả hai chỗ đều chỉ ra được
+    soLoi: 2,
     than:
       '// @flow purchase:2 | validate rồi lưu lệnh PLACED\nexport function mot() { return 1; }\n\n' +
       '// @flow purchase:2 | chốt số VNDB phải trả\nexport function hai() { return 2; }\n\n' +
@@ -252,10 +203,6 @@ describe('Phép kiểm có răng — đột biến trên repo giả', () => {
   });
 
   it('nhiều điểm cắm cũng không phải lỗi', () => {
-    // Chốt lại điều steering nhấn mạnh: điểm cắm là TRẠNG THÁI CÔNG VIỆC, không phải
-    // lỗi. Kiểm trên repo giả chứ không trên repo thật, vì trên repo thật thì khẳng
-    // định "không có lỗi" chỉ lặp lại bốn ca ở tầng 1 dưới một cái tên nói sai việc
-    // nó làm — đột biến ca 3 sẽ kéo nó đỏ theo với thông báo vô dụng.
     const root = repoGia(
       `// @pending FE-05 | ${MO_TA_DU}\nexport function mot() { return 1; }\n\n` +
         `// @blocked SC-02 | thiếu hợp đồng phát hành một lần, chưa contract nào giữ cờ\n` +
@@ -284,8 +231,6 @@ describe('Phép kiểm có răng — đột biến trên repo giả', () => {
   });
 
   it('nguồn trạng thái task hỏng thì báo đỏ, không im lặng bỏ qua', () => {
-    // Khi một mã nằm ở hai danh sách thì ca 2 và ca 3 cho kết quả tùy thứ tự đọc —
-    // nền của cả bốn ca sụp. Im lặng đi qua thì test xanh mà vô nghĩa.
     const root = repoGia(
       `// @pending FE-05 | ${MO_TA_DU}\nexport function probe() { return 1; }\n`,
       JSON.stringify({ done: ['FE-05'], inProgress: ['MC-01'], planned: ['FE-05'] }),
@@ -295,25 +240,10 @@ describe('Phép kiểm có răng — đột biến trên repo giả', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-//  SƠ ĐỒ LUỒNG TRONG docs/flows/ PHẢI KHỚP MARKER
-// ---------------------------------------------------------------------------
-//  Cùng một loại sai với ca 3 (marker lạc hậu), chỉ đổi chỗ: tệp sinh ra được COMMIT, nên
-//  nó lệch mã ÂM THẦM khi ai đó sửa marker rồi quên sinh lại. Không có gì đổ vỡ nên không
-//  ai phát hiện, và sơ đồ nói một đằng còn mã làm một nẻo.
-//
-//  Phép kiểm nằm ở đây thay vì thành một mục mới trong scripts/run-local-all.sh: nó cùng
-//  họ với các ca trên, và người sửa marker thấy cả hai nghĩa vụ trong một lần chạy.
-//
-//  Danh sách luồng lấy TỪ MARKER, không gõ tay: gắn thêm một luồng mới thì ca này tự phủ
-//  luôn luồng đó, không phải nhớ sửa test.
-
 describe('Sơ đồ luồng sinh ra khớp marker trong mã', () => {
   const tenLuong = [...new Set(report.flows.map((f) => f.flow))].sort();
 
   it('có ít nhất một luồng đã gắn marker để sơ đồ có thứ mà mô tả', () => {
-    // Chống rỗng ruột, cùng lý do như ca "phạm vi quét không rỗng": nếu chưa luồng nào gắn
-    // marker thì ca dưới chạy zero lần và xanh mà không kiểm gì.
     expect(
       tenLuong,
       'chưa luồng nào có marker @flow — xem .kiro/steering/make-control.md mục 4',
@@ -341,20 +271,6 @@ describe('Sơ đồ luồng sinh ra khớp marker trong mã', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-//  MỤC ĐIỂM CẮM TRONG docs/tech-report.md PHẢI KHỚP MARKER
-// ---------------------------------------------------------------------------
-//  Cùng một loại sai với hai nhóm trên, chỉ đổi chỗ lần thứ ba: R10.2 đòi mục điểm cắm trong báo
-//  cáo công nghệ phải SINH TỰ ĐỘNG, và tệp sinh ra được COMMIT — nên nó lệch mã ÂM THẦM khi ai
-//  đó sửa marker rồi quên sinh lại.
-//
-//  Ở đây hại hơn ở docs/flows/: báo cáo công nghệ là tài liệu tham chiếu ĐẦU TIÊN của dev mới
-//  (nó nói thế ngay ở đầu tệp). Một bảng điểm cắm lạc hậu trong đó nói với người vào sau rằng
-//  chỗ nào còn dở, mà nói sai.
-//
-//  Phép kiểm nằm ở đây thay vì thành mục thứ tám của scripts/run-local-all.sh: cùng lý do đã ghi
-//  cho phép kiểm sơ đồ luồng — người sửa marker thấy mọi nghĩa vụ trong một lần chạy.
-
 describe('Mục điểm cắm trong báo cáo công nghệ khớp marker', () => {
   it(`${REPORT_FILE} có mục điểm cắm và mục đó khớp marker hiện tại`, () => {
     const kq = checkReportSection(report);
@@ -369,9 +285,6 @@ describe('Mục điểm cắm trong báo cáo công nghệ khớp marker', () =>
   });
 
   it('phép kiểm có răng: báo cáo lệch marker thì phải báo đỏ', () => {
-    // Ca trên là "không có lỗi", nên nó xanh cả khi checkReportSection hỏng và luôn trả ok.
-    // Đột biến ở đây làm trên BÁO CÁO ĐANG CÓ THẬT nhưng với dữ liệu marker đã bớt một dòng —
-    // không chạm đĩa, nên không có đường nào lọt vào commit.
     expect(report.markers.length, 'cần ít nhất một marker để bớt đi').toBeGreaterThan(0);
     const thieuMotDong = {
       ...report,

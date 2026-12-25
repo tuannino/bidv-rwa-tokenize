@@ -18,13 +18,6 @@ import { nf } from '@/components/seller/format';
 import { WITHDRAW_STATUS_LABELS, WITHDRAW_STATUS_TONES } from '@/components/seller/labels';
 import { orderStatusTone } from '@/components/trading/order-status-tone';
 
-/**
- * Màn DANH SÁCH GIAO DỊCH NGƯỜI BÁN (FE-21 việc 8 đến 9, BE-13 QĐ-I): CHỈ ĐỌC.
- *
- * Lệnh mua bán của nhà đầu tư gộp với lệnh rút của Người bán. Lọc và phân trang làm ở
- * `listSellerTransactions`, màn này chỉ gửi bộ lọc và hiển thị.
- */
-
 const PAGE_SIZE = 20;
 
 const STATUS_LABELS: Record<OrderStatus, string> = {
@@ -37,7 +30,6 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
   EXPIRED: 'Hết hạn',
 };
 
-/** Bước nghiệp vụ hiện tại của lệnh mua, theo mô hình trạng thái BE-02. */
 const STEP_LABELS: Record<OrderStatus, string> = {
   PLACED: '1. Đặt lệnh',
   CHECKING: '2. Kiểm tra điều kiện',
@@ -50,7 +42,6 @@ const STEP_LABELS: Record<OrderStatus, string> = {
 
 const TYPE_LABELS: Record<SellerTxnRow['type'], string> = { BUY: 'Mua', SELL: 'Bán', WITHDRAW: 'Rút' };
 
-/** Bộ lọc trạng thái nhận đúng tập trạng thái của loại đang lọc. */
 const statusOptions = (type: string): Array<[string, string]> => {
   const orders = ORDER_STATUSES.map((s): [string, string] => [s, STATUS_LABELS[s]]);
   const withdrawals = WITHDRAW_STATUSES.map((s): [string, string] => [s, `${WITHDRAW_STATUS_LABELS[s]} (rút)`]);
@@ -102,7 +93,6 @@ export function SellerTransactionsPage() {
     const value = event.target.value;
     setFilters((prev) => {
       const next = { ...prev, [name]: value };
-      // Đổi loại thì bỏ trạng thái không thuộc loại mới.
       if (name === 'type' && next.status && !statusOptions(value).some(([s]) => s === next.status)) next.status = '';
       return next;
     });

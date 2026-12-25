@@ -25,17 +25,6 @@ import {
   mapPgConstraintError,
 } from './store.errors';
 
-/**
- * Kỳ chia + hồ sơ chia trong Postgres (`USE_MOCK_DB=false`).
- *
- * Mọi GIÁ TRỊ là tham số `$n`; chỉ tên cột được nội suy, và tên cột đến từ hằng số trong
- * mã nguồn này.
- */
-
-/**
- * FE-08 QĐ-B: biểu thức `activeChain` theo trạng thái trong cùng câu cập nhật. Danh sách trạng
- * thái hoạt động lấy từ hằng số của cổng, không phải từ input.
- */
 const ACTIVE_STATUS_SQL = ACTIVE_PERIOD_STATUSES.map((status) => `'${status}'`).join(',');
 const activeChainSql = (statusExpr: string) =>
   `CASE WHEN ${statusExpr} IN (${ACTIVE_STATUS_SQL}) THEN "chain" ELSE NULL END`;
@@ -198,7 +187,6 @@ export function createPostgresDistributionStore(query: PgQuery = pgQuery): IDist
     },
 
     async reserveVaultClose({ id, vaultPeriodRef }) {
-      // Một câu UPDATE: điều kiện thứ tự và điều kiện "chưa giữ chỗ" cùng được kiểm nguyên tử.
       const rows = await query<PeriodRow>(
         `UPDATE "DistributionPeriod" p
             SET "vaultPeriodRef" = $2, "vaultCloseStatus" = 'PENDING'
@@ -300,7 +288,6 @@ export function createPostgresDistributionStore(query: PgQuery = pgQuery): IDist
         params.push(input.approvedAt);
         sets.push(`"approvedAt" = $${params.length}::timestamptz`);
       }
-      // Điều kiện và cập nhật trong MỘT câu: hai bên cùng ghi kết luận thì chỉ một bên khớp.
       const rows = await query<PeriodRow>(
         `UPDATE "DistributionPeriod" SET ${sets.join(', ')}
           WHERE "id" = $1 AND "activeChain" IS NOT NULL
@@ -313,7 +300,6 @@ export function createPostgresDistributionStore(query: PgQuery = pgQuery): IDist
 
     async setPeriodStatus({ id, status, completedAt }) {
       const params: unknown[] = [id, assertDistributionPeriodStatus(status)];
-      // FE-08: `activeChain` đổi trong CÙNG câu với trạng thái.
       const sets = ['"status" = $2', `"activeChain" = ${activeChainSql('$2::text')}`];
       if (completedAt !== undefined) {
         params.push(completedAt);
@@ -337,8 +323,6 @@ export function createPostgresDistributionStore(query: PgQuery = pgQuery): IDist
         rows.map((row) => row.investorWallet),
       );
 
-      // MỘT câu INSERT cho cả lô. Một câu lệnh là một đơn vị nguyên tử của Postgres, nên
-      // một dòng vi phạm ràng buộc là CẢ LÔ không vào — đúng hợp đồng "tất cả hoặc không".
       const params: unknown[] = [];
       const tuples = rows.map((row) => {
         const at = params.length;
@@ -366,8 +350,6 @@ export function createPostgresDistributionStore(query: PgQuery = pgQuery): IDist
         ),
       );
 
-      // Trả về theo ĐÚNG thứ tự đầu vào: `INSERT ... RETURNING` nhiều dòng không cam kết
-      // thứ tự, và bản bộ nhớ thì trả theo thứ tự đầu vào. Hai bản phải giống nhau.
       const byWallet = new Map(inserted.map((row) => [row.investorWallet, toPayout(row)]));
       return rows.map((row) => {
         const record = byWallet.get(row.investorWallet);
@@ -392,9 +374,6 @@ export function createPostgresDistributionStore(query: PgQuery = pgQuery): IDist
         sets.push(`"batchNo" = $${params.length}::integer`);
       }
 
-      // So khớp CHÍNH XÁC, không `lower()`: cặp cột này mang ràng buộc duy nhất, và ràng
-      // buộc đó so chuỗi chính xác. Tra lỏng hơn ở đây là cập nhật một dòng mà ràng buộc
-      // coi là dòng khác.
       const updated = await query<PayoutRow>(
         `UPDATE "DistributionPayout" SET ${sets.join(', ')}
           WHERE "periodId" = $1 AND "investorWallet" = $2

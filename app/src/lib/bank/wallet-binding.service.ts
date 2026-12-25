@@ -14,12 +14,6 @@ import { err, ok, type Result } from './result';
 import { chainSchema } from './schemas';
 import { isPublicSampleWallet, usesSampleWallets } from './wallet-owner';
 
-/**
- * ĐỊNH DANH VÀ GẮN VÍ CHO HỒ SƠ (FIX-01 A1, A2): Giao dịch viên là bên DUY NHẤT gắn ví cho hồ sơ
- * khách hàng, và định danh trên chuỗi (whitelist) cùng một thao tác. Ví chỉ được ghi vào bảng gắn
- * khi whitelist đã có biên nhận `CONFIRMED` (hoặc đã whitelist từ trước).
- */
-
 const bindWalletSchema = z.object({
   chain: chainSchema,
   actorId: z.string().trim().max(40),
@@ -28,7 +22,6 @@ const bindWalletSchema = z.object({
 
 const listWalletBindingsSchema = z.object({ chain: chainSchema });
 
-/** Số dòng tối đa của bảng "Ví đã định danh". */
 export const WALLET_BINDING_LIST_LIMIT = 200;
 
 const TAKEN_MESSAGE = 'Ví đã được định danh cho hồ sơ khác.';
@@ -51,17 +44,13 @@ export interface CustomerProfileOption {
 
 export interface BindWalletView {
   binding: WalletBindingView;
-  /** Mã giao dịch whitelist; `null` khi ví đã whitelist từ trước, không gửi giao dịch. */
   txHash: string | null;
-  /** `false` khi ví đã gắn đúng hồ sơ này từ trước. */
   created: boolean;
 }
 
 export interface WalletBindingListView {
   rows: WalletBindingView[];
-  /** Đủ `WALLET_BINDING_LIST_LIMIT` dòng: có thể còn ví cũ hơn không hiện. */
   truncated: boolean;
-  /** Hồ sơ khách hàng cho ô chọn ở màn, để màn chỉ cần một action khi mở. */
   profiles: CustomerProfileOption[];
 }
 
@@ -77,7 +66,6 @@ function toView(record: WalletBindingRecord): WalletBindingView {
   };
 }
 
-/** Ví thuộc hồ sơ khác: ví đã gắn cho hồ sơ khác, hoặc (chain thử nghiệm) là ví mẫu của hồ sơ khác. */
 async function ownedByOtherProfile(chain: ChainKey, wallet: string, actorId: string): Promise<boolean> {
   const binding = await getWalletBindingStore().findByWallet(chain, wallet);
   if (binding) return binding.actorId !== actorId;
@@ -86,11 +74,6 @@ async function ownedByOtherProfile(chain: ChainKey, wallet: string, actorId: str
   return listCustomerProfiles().some((profile) => profile.actorId !== actorId && profile.wallet.toLowerCase() === key);
 }
 
-/**
- * Giao dịch viên định danh ví trên chuỗi và gắn ví cho hồ sơ khách hàng (A1). Thứ tự:
- * quyền, dạng ví, hồ sơ, ví mẫu công khai, ví thuộc hồ sơ khác, KYC, whitelist chờ biên nhận, ghi gắn.
- * Mọi kết cục từ bước kiểm hồ sơ trở đi vào sổ `profile:wallet:bind`.
- */
 export async function bindProfileWallet(input: unknown): Promise<Result<BindWalletView>> {
   const parsed = bindWalletSchema.safeParse(input);
   if (!parsed.success) return err('VALIDATION', 'Dữ liệu không hợp lệ.', parsed.error.flatten().fieldErrors);
@@ -98,7 +81,6 @@ export async function bindProfileWallet(input: unknown): Promise<Result<BindWall
 
   let role: Role;
   try {
-    // Hai quyền như `onboardInvestor`; một lần ghi sổ cho cả hai (DENIED khi thiếu một trong hai).
     role = await authorize('investor:whitelist', parsed.data.wallet, chain, (r, action) => {
       assertCan(r, action);
       assertCan(r, 'kyc:approve');
@@ -168,7 +150,6 @@ export async function bindProfileWallet(input: unknown): Promise<Result<BindWall
         detail: `KYC ${kyc.reference} (${kyc.provider}); tx ${receipt.txHash} ${receipt.status}`,
         chain,
       });
-      // Chỉ gắn khi whitelist đã chắc chắn lên chuỗi: chưa có biên nhận cũng không gắn.
       if (receipt.status !== 'CONFIRMED') {
         return await fail(
           'LEDGER',
@@ -184,7 +165,6 @@ export async function bindProfileWallet(input: unknown): Promise<Result<BindWall
     try {
       ({ record, created } = await getWalletBindingStore().bind({ chain, wallet, actorId, boundBy }));
     } catch (error) {
-      // Khoá chính là trọng tài khi hai lần gắn tranh nhau.
       if (error instanceof UniqueConstraintError) return await fail('VALIDATION', TAKEN_MESSAGE, 'wallet');
       throw error;
     }
@@ -200,10 +180,6 @@ export async function bindProfileWallet(input: unknown): Promise<Result<BindWall
   }
 }
 
-/**
- * Danh sách ví đã gắn trên chain (A2). Chỉ đọc database, không đọc trạng thái whitelist trên chuỗi
- * cho từng dòng; không ghi sổ kiểm toán mỗi lần mở màn.
- */
 export async function listWalletBindings(input: unknown): Promise<Result<WalletBindingListView>> {
   const parsed = listWalletBindingsSchema.safeParse(input);
   if (!parsed.success) return err('VALIDATION', 'Dữ liệu không hợp lệ.', parsed.error.flatten().fieldErrors);

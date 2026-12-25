@@ -12,28 +12,6 @@ import {
 import { NAV_BY_ROLE, type NavItem } from '@/components/layout/nav-config';
 import { NO_PENDING_WORK, pendingWorkCounts } from '@/lib/nav/pending-work';
 
-/**
- * FE-20 — khung bốn vai trò: menu, khu vực, điều hướng.
- *
- * Cổng khu vực (ca 3, 4, 5) nằm ở `rbac.test.ts` (bảng `FE20_AREA_GATES`) và
- * `four-roles-routes.test.ts` (đối chiếu gate với layout thật).
- */
-
-// ===========================================================================
-//  Ca 2 — menu của mỗi vai đúng tài liệu yêu cầu
-// ===========================================================================
-
-/**
- * Bảng menu CHÉP TỪ `docs/fe-20-four-roles/requirements.md` mục "Menu theo tài liệu yêu cầu".
- *
- * Chép lại ở đây thay vì đọc tệp tài liệu là có chủ ý: đọc tệp thì test chỉ kiểm mã khớp
- * tài liệu tại thời điểm chạy, nên một lần ai sửa tài liệu là test tự xanh theo và không ai
- * biết giao diện đã lệch bản đã chốt. Chép vào test làm bản đã chốt thành thứ phải sửa TƯỜNG
- * MINH, và diff của lần sửa đó là chỗ người review nhìn vào.
- *
- * `label` so sánh nguyên văn, kể cả phần "(chỉ xem)" — đó là phần nói cho người dùng biết vai
- * này không bấm được nút nào ở trang đó.
- */
 const URD_MENU: Record<Role, ReadonlyArray<{ group: string | null; labels: readonly string[] }>> = {
   INVESTOR: [
     {
@@ -90,16 +68,12 @@ describe('FE-20 ca 2 — bốn nhóm menu đúng tài liệu yêu cầu', () => 
   });
 
   it('mỗi vai có menu, không vai nào bị bỏ sót', () => {
-    // `Record<Role, ...>` đã buộc điều này lúc biên dịch; test chốt thêm ở thời điểm chạy để
-    // một lần ai đổi sang kiểu thưa (`Partial`) không lặng lẽ đi qua.
     for (const role of ROLES) {
       expect(NAV_BY_ROLE[role].groups.length, role).toBeGreaterThan(0);
     }
   });
 
   it('phím tắt KHÔNG trùng nhau trong cùng một menu', () => {
-    // Trùng phím tắt thì hai mục cùng nhận một lần bấm, và mục nào thắng phụ thuộc thứ tự
-    // duyệt — một lỗi chỉ hiện ra khi có người dùng bàn phím.
     for (const role of ROLES) {
       const shortcuts = itemsOf(role).map((item) => item.shortcut);
       expect(new Set(shortcuts).size, `${role}: ${shortcuts.join(', ')}`).toBe(shortcuts.length);
@@ -114,8 +88,6 @@ describe('FE-20 ca 2 — bốn nhóm menu đúng tài liệu yêu cầu', () => 
   });
 
   it('menu của hai vai khách hàng KHÔNG lẫn mục vận hành, và ngược lại', () => {
-    // Đây là ca 3 ở tầng hiển thị: guard chặn được nhưng menu vẫn bày ra thì người dùng bấm
-    // vào rồi nhận màn từ chối — chặn đúng mà trải nghiệm thì như hệ thống lỗi.
     const opsOnly = ['/draft', '/transactions', '/distribution', '/vault', '/config', '/recall', '/approvals'];
     for (const role of ['INVESTOR', 'SELLER'] as const) {
       const hrefs = itemsOf(role).map((item) => item.href);
@@ -134,10 +106,6 @@ describe('FE-20 ca 2 — bốn nhóm menu đúng tài liệu yêu cầu', () => 
   });
 });
 
-// ===========================================================================
-//  Ca 6 — đổi vai trò thì về trang mặc định của vai đó
-// ===========================================================================
-
 describe('FE-20 ca 6 — khu vực ↔ vai trò và trang mặc định', () => {
   it('đúng bốn khu vực, một-một với bốn vai', () => {
     expect([...CHANNELS]).toEqual(['investor', 'seller', 'teller', 'controller']);
@@ -145,9 +113,6 @@ describe('FE-20 ca 6 — khu vực ↔ vai trò và trang mặc định', () => 
   });
 
   it('CHANNEL_ROLE và ROLE_CHANNEL là hai chiều của cùng một quan hệ', () => {
-    // Suy ROLE_CHANNEL từ CHANNEL_ROLE nên phép kiểm này không thể đỏ vì lệch bảng — nó chốt
-    // rằng cách suy KHÔNG làm mất khoá nào (ví dụ hai khu vực trỏ về cùng một vai thì một
-    // khoá bị ghi đè, và vai còn lại biến mất khỏi ROLE_CHANNEL).
     for (const channel of CHANNELS) {
       expect(ROLE_CHANNEL[CHANNEL_ROLE[channel]], channel).toBe(channel);
     }
@@ -163,16 +128,12 @@ describe('FE-20 ca 6 — khu vực ↔ vai trò và trang mặc định', () => 
   });
 
   it('trang mặc định của vai trùng trang mặc định của khu vực tương ứng', () => {
-    // `homeForRole` là thứ guard và trang chủ dùng; lệch với `CHANNEL_HOME` thì đổi vai và
-    // vào trực tiếp cho ra hai trang khác nhau cho cùng một vai.
     for (const role of ROLES) {
       expect(homeForRole(role), role).toBe(CHANNEL_HOME[ROLE_CHANNEL[role]]);
     }
   });
 
   it('trang mặc định của mỗi vai nằm TRONG menu của vai đó', () => {
-    // Đổi vai rồi hạ cánh vào một trang không có trong menu của mình là trạng thái không chỉ
-    // ra được đường về: menu không có mục nào đang sáng.
     for (const role of ROLES) {
       const hrefs = itemsOf(role).map((item) => item.href);
       expect(hrefs, `${role} phải có mục ${homeForRole(role)}`).toContain(homeForRole(role));
@@ -199,10 +160,6 @@ describe('FE-20 ca 6 — khu vực ↔ vai trò và trang mặc định', () => 
   });
 });
 
-// ===========================================================================
-//  Yêu cầu 10 — số việc đang chờ
-// ===========================================================================
-
 describe('FE-20 — số việc đang chờ cạnh mục menu', () => {
   it('đúng hai mục mang số việc chờ, và là hai mục tài liệu chỉ định', () => {
     const withBadge = ROLES.flatMap((role) =>
@@ -219,7 +176,6 @@ describe('FE-20 — số việc đang chờ cạnh mục menu', () => {
   });
 
   it('mọi khoá pendingWork đều có số tương ứng trong nguồn số', async () => {
-    // Chốt để một mục menu mới mang khoá lạ là đỏ ngay, chứ không lặng lẽ hiển thị `undefined`.
     const counts = await pendingWorkCounts();
     for (const role of ROLES) {
       for (const item of itemsOf(role)) {

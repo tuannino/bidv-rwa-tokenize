@@ -9,13 +9,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ORDER_STATUSES, type OrderStatus } from '@/lib/bank/purchase.state';
 import type { SettlementStepView, SettlementView } from '@/lib/bank/settlement-steps';
 
-/**
- * FE-UX-02a (design mục 4): ánh xạ sắc trạng thái lệnh, `Alert` và `EmptyState` không tự đặt `role`,
- * `SettlementProgress` giữ `data-step`, `data-state`, nhãn trạng thái bước và thêm `data-tone`.
- */
-
 describe('FE-UX-02a orderStatusTone', () => {
-  // Bảng QĐ-3. `Record<OrderStatus, ...>` nên thêm trạng thái mới mà quên dòng ở đây là lỗi typecheck.
   const EXPECTED: Record<OrderStatus, ReturnType<typeof orderStatusTone>> = {
     PLACED: 'warn',
     CHECKING: 'warn',
@@ -39,7 +33,6 @@ describe('FE-UX-02a orderStatusTone', () => {
   });
 });
 
-/** Thẻ mở đầu tiên của HTML, tức phần tử gốc của thành phần. */
 const rootTag = (html: string) => html.slice(0, html.indexOf('>') + 1);
 
 describe('FE-UX-02a Alert và EmptyState không tự đặt role', () => {
@@ -105,7 +98,6 @@ describe('FE-UX-02a SettlementProgress', () => {
       expect(match[4]).toContain(STEP_STATE_LABELS[step.state]);
     });
     expect(items.map((match) => match[3])).toEqual(['ok', 'ok', 'warn', 'bad', 'muted']);
-    // "Kết cục: …" nằm trọn một phần tử (QĐ-7).
     expect(html).toMatch(/<p[^>]*>Kết cục: cả bốn bút toán đã ghi\.<\/p>/);
   });
 });

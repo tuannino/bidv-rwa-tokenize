@@ -11,7 +11,6 @@ import type { AuditRecord } from '@/lib/store/store.port';
 
 type BadgeVariant = NonNullable<React.ComponentProps<typeof Badge>['variant']>;
 
-/** FE-UX-06b QĐ-5: sắc nhãn kết quả kiểm toán, chữ nhãn giữ mã kết quả. */
 const OUTCOME_TONES: Record<AuditRecord['outcome'], BadgeVariant> = {
   ALLOWED: 'ok',
   SUCCESS: 'ok',
@@ -19,7 +18,6 @@ const OUTCOME_TONES: Record<AuditRecord['outcome'], BadgeVariant> = {
   FAILURE: 'bad',
 };
 
-/** Bảng Sổ kiểm toán (FE-UX-06b QĐ-2: dời nguyên văn từ `app/(ops)/audit/page.tsx`). */
 export function AuditTable({ entries }: { entries: AuditRecord[] }) {
   return (
     <Table>

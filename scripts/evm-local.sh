@@ -1,39 +1,16 @@
 #!/usr/bin/env bash
-# =============================================================================
-#  CHUỖI HARDHAT CỤC BỘ BẰNG MỘT LỆNH (OP-03)
-#
-#  Chạy từ GỐC repo:
-#      bash scripts/evm-local.sh up      # dựng nút nếu chưa chạy, triển khai nếu cần, nạp ví mẫu
-#      bash scripts/evm-local.sh down    # dừng nút do script này dựng
-#      bash scripts/evm-local.sh reset   # down rồi up từ trạng thái trống
-#
-#  `up` KHÔNG BAO GIỜ triển khai đè. Kết luận lấy từ packages/contracts-evm/scripts/local-state.js:
-#    - hợp đồng ở các địa chỉ trong addresses.json có và khớp bản biên dịch -> giữ nguyên
-#    - chưa có hợp đồng và nút còn mới (khối 0)                             -> triển khai
-#    - lệch bản biên dịch, thiếu một phần, hoặc nút đã có giao dịch lạ      -> dừng, báo `reset`
-#  Lý do: địa chỉ hardhat chỉ tất định trên nút mới (cùng người triển khai, nonce từ 0), và
-#  addresses.json được commit dựa trên điều đó.
-#
-#  Nhật ký và PID của nút nằm ở $EVM_LOCAL_DIR (mặc định thư mục tạm), không ở cây làm việc.
-#  Cổng mặc định 8545; đặt EVM_LOCAL_PORT để chạy song song với một nút khác (worktree khác).
-#
-#  ⚠️ App giữ dữ liệu nghiệp vụ trong bộ nhớ (USE_MOCK_DB=true). Sau `reset` phải khởi động
-#  lại app, nếu không cơ sở dữ liệu và chuỗi lệch nhau. Hướng dẫn: docs/EVM_LOCAL.md
-# =============================================================================
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONTRACTS="$ROOT/packages/contracts-evm"
 PORT="${EVM_LOCAL_PORT:-8545}"
 RPC="http://127.0.0.1:$PORT"
-HARDHAT_CHAIN_ID=0x7a69 # 31337
+HARDHAT_CHAIN_ID=0x7a69
 READY_TIMEOUT_S=60
 STATE_DIR="${EVM_LOCAL_DIR:-${TMPDIR:-/tmp}/bidv-evm-local-$PORT}"
 PID_FILE="$STATE_DIR/node.pid"
 LOG_FILE="$STATE_DIR/node.log"
 
-# Khoá CÔNG KHAI của Hardhat account #0 (ai cũng biết, chỉ dùng cho chuỗi cục bộ). Cùng giá trị
-# với app/playwright.config.ts.
 HARDHAT_ACCOUNT0_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
 
 say() { printf '[evm-local] %s\n' "$1"; }
@@ -42,7 +19,7 @@ die() { printf '[evm-local] LỖI: %s\n' "$1" >&2; exit 1; }
 chain_id() {
   curl -s --max-time 2 -H 'Content-Type: application/json' \
     -d '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' "$RPC" 2>/dev/null |
-    sed -n 's/.*"result":"\([^"]*\)".*/\1/p' || true # chưa có nút = chuỗi rỗng, không phải lỗi
+    sed -n 's/.*"result":"\([^"]*\)".*/\1/p' || true
 }
 
 our_pid() {
@@ -52,7 +29,6 @@ our_pid() {
   kill -0 "$pid" 2>/dev/null && echo "$pid"
 }
 
-# hardhat.config.js đọc LOCAL_RPC_URL cho mạng `localhost`.
 hardhat() { (cd "$CONTRACTS" && LOCAL_RPC_URL="$RPC" npx hardhat "$@"); }
 
 start_node() {
@@ -60,8 +36,6 @@ start_node() {
     die "chưa cài phụ thuộc: (cd packages/contracts-evm && npm ci)"
   mkdir -p "$STATE_DIR"
   say "dựng nút hardhat ở $RPC (nhật ký: $LOG_FILE)"
-  # Gọi thẳng tệp chạy của hardhat, không qua npx: PID ghi lại là chính tiến trình nút, nên
-  # `down` dừng đúng nó chứ không để sót một tiến trình con.
   (cd "$CONTRACTS" && exec node_modules/.bin/hardhat node --port "$PORT" >"$LOG_FILE" 2>&1) &
   echo $! >"$PID_FILE"
   local i=0

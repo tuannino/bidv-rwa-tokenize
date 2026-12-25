@@ -1,13 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * E2E màn "Giá và phát hành" (FE-07), chain `mock`, lưu trong bộ nhớ.
- *
- * Một chuỗi nối tiếp trên cùng máy chủ e2e: Giao dịch viên đổi giá (hộp xác nhận), đổi vượt ngưỡng
- * (đánh dấu "đã kiểm"), Kiểm soát viên chỉ xem, Nhà đầu tư thấy giá mới ở `/trade` và `/portfolio`.
- * Bước cuối trả lại giá ban đầu: các tệp e2e chạy sau dùng chung máy chủ và chốt số tiền theo giá.
- */
-
 type Role = 'TELLER' | 'CONTROLLER' | 'INVESTOR';
 const CHANNEL: Record<Role, string> = { TELLER: 'teller', CONTROLLER: 'controller', INVESTOR: 'investor' };
 
@@ -22,7 +14,6 @@ const vnd = (value: bigint) => value.toLocaleString('vi-VN');
 const effectivePrice = (page: Page) => page.getByTestId('effective-price');
 const readPrice = async (page: Page) => BigInt((await effectivePrice(page).innerText()).replace(/\D/g, ''));
 
-/** Gõ giá và lý do, bấm "Đổi giá", qua hộp xác nhận thứ nhất. */
 async function requestChange(page: Page, from: bigint, to: bigint, reason: string) {
   const card = page.getByLabel('Đổi giá', { exact: true });
   await card.getByLabel('Giá mới (VNDB cho 1 WPT)').fill(to.toString());
@@ -35,7 +26,6 @@ async function requestChange(page: Page, from: bigint, to: bigint, reason: strin
   await dialog.getByRole('button', { name: 'Xác nhận đổi giá' }).click();
 }
 
-/** Hộp xác nhận thứ hai khi vượt ngưỡng: nút khoá cho tới khi đánh dấu "đã kiểm". */
 async function confirmLargeChange(page: Page) {
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Giá mới lệch lớn so với giá hiện tại');

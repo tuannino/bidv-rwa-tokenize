@@ -10,17 +10,10 @@ import { resetMockLedger } from '@/lib/ledger/mock.adapter';
 import { getConfigStore, getStore, resetMemoryStore, resetStoreCache } from '@/lib/store';
 import { MOCK_VAULT_ADDRESS } from '@bidv/shared';
 
-/**
- * BE-16 — nạp VNDB mô phỏng. Mức kiểm chứng CAO: chức năng này tạo ra tiền.
- *
- * Mọi ca dùng chuỗi `mock` và bản lưu trữ bộ nhớ: chạy không cần node, không cần khoá ký.
- */
-
 const CHAIN = 'mock';
 const INVESTOR = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const STRANGER = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';
 const MAX = BigInt(DEMO_PAYMENT_MINT_MAX_VND);
-/** Mức gợi ý cho nhà đầu tư mẫu, đọc từ nguồn chung thay vì gõ lại số. */
 const SAMPLE = MAX / 2n;
 
 function actAs(role: string) {
@@ -58,7 +51,6 @@ beforeEach(async () => {
   process.env.USE_MOCK_DB = 'true';
   setFlag('true');
   actAs('TELLER');
-  // Nhà đầu tư mẫu đã KYC/whitelist: có trong danh sách nhà đầu tư.
   await (await ledger()).whitelist(INVESTOR);
 });
 
@@ -209,7 +201,6 @@ describe('ca 6 — mọi lần nạp và mọi lần bị chặn đều có bả
 
 describe('ca 7 — cờ tắt thì mục menu không hiện, vào bằng đường dẫn bị chặn', () => {
   const SRC = path.resolve(__dirname, '../src');
-  // FIX-01 C2: mục Nạp VNDB nằm trong nhóm thu gọn "Nghiệp vụ ẩn", cùng hàm ghép menu với AppLayout.
   const menu = (role: (typeof ROLES)[number]) =>
     withHiddenOps(NAV_BY_ROLE[role], { demoPayment: canMintDemoPayment(role), walletBinding: can(role, 'investor:whitelist') });
   const hrefs = (role: (typeof ROLES)[number]) => menu(role).groups.flatMap((g) => g.items.map((i) => i.href));
@@ -230,7 +221,6 @@ describe('ca 7 — cờ tắt thì mục menu không hiện, vào bằng đườ
   });
 
   it('menu và trang dùng ĐÚNG hàm hai lớp của nghiệp vụ; trang nằm trong khu vực vận hành', () => {
-    // Đọc tệp thật: trang có mà quên chặn thì vào bằng đường dẫn vẫn mở, và không hằng số nào bắt được.
     const page = readFileSync(path.join(SRC, 'app/(ops)/demo-payment/page.tsx'), 'utf8');
     expect(page).toMatch(/canMintDemoPayment\(role\) \?\s*\(?\s*<DemoPaymentPage/);
     const layout = readFileSync(path.join(SRC, 'components/layout/app-layout.tsx'), 'utf8');
@@ -239,7 +229,6 @@ describe('ca 7 — cờ tắt thì mục menu không hiện, vào bằng đườ
 });
 
 describe('ca 8 — sau khi nạp, lệnh mua tự khớp', () => {
-  // BE-13 QĐ-G: Mint đầu trên mock phải vào vault logic, không còn vào ví `NB001`.
   const SPV = MOCK_VAULT_ADDRESS;
 
   it('trần mua từ 0 lên đúng số dư mới / giá; đặt lệnh, khớp lệnh, số dư đổi đúng', async () => {
@@ -248,7 +237,6 @@ describe('ca 8 — sau khi nạp, lệnh mua tự khớp', () => {
     const { placeOrder } = await import('@/lib/bank/purchase.service');
     const { readIssuePriceVnd } = await import('@/lib/store/config-values');
 
-    // Người bán đã phát hành nguồn cung (đường dữ liệu thử, cờ token bật riêng cho bước dựng này).
     await (await ledger()).whitelist(SPV);
     process.env.ENABLE_DEMO_TOKEN_MINT = 'true';
     resetServerEnvCache();

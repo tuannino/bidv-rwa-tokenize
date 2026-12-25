@@ -12,18 +12,6 @@ import { HoverHint } from "@/components/layout/hover-hint";
 import { SampleDataNote } from "@/components/ui/sample-data-note";
 import { FilterBtn } from "@/components/ops/filter-button";
 
-/**
- * Đối soát **doanh thu điện**: sản lượng SCADA ↔ hoá đơn EVN ↔ số liệu on-chain.
- *
- * Ba nguồn phải khớp trước khi chia lợi tức: SCADA là số đo tại nhà máy, EVN là số
- * được mua thật (cơ sở để thu tiền), on-chain là số đã chốt qua EnergyOracle. Lệch giữa
- * ba nguồn nghĩa là kỳ chia lợi tức chưa đáng tin.
- *
- * Trước đây trang này lọc theo các loại tài sản của console cũ và dùng class màu xám
- * cố định. Nay lọc theo dự án điện gió và dùng theme token.
- */
-
-/** Nguồn số liệu tham gia đối soát — mỗi nguồn một icon riêng để phân biệt nhanh. */
 const SOURCES = [
   { key: "SCADA", label: "SCADA nhà máy", desc: "Đồng hồ đo tại tổ máy", icon: Gauge },
   { key: "EVN", label: "Hoá đơn EVN", desc: "Sản lượng được mua theo PPA", icon: ReceiptText },
@@ -32,7 +20,6 @@ const SOURCES = [
 
 type ProjectFilter = "ALL" | string;
 
-/** Bảng sát mép thẻ (`Card` không đệm): ô đầu và cuối cách mép như thanh lọc. */
 const TABLE_EDGE = "[&_td:first-child]:pl-4 [&_th:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:last-child]:pr-4";
 
 const nf = (value: number, digits = 0) =>
@@ -41,7 +28,6 @@ const nf = (value: number, digits = 0) =>
 export function ReconciliationPage() {
   const [projectFilter, setProjectFilter] = useState<ProjectFilter>("ALL");
 
-  // Chưa nối nguồn SCADA/EVN nên chưa có kỳ nào để đối soát (Phase 3).
   const periods: never[] = [];
 
   return (
@@ -54,7 +40,6 @@ export function ReconciliationPage() {
           <SampleDataNote />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {/* QĐ-5: chưa có hành động, khoá kèm chú thích. */}
           <Button variant="outline" className="gap-2" disabled aria-describedby="reconciliation-poc-note">
             <RefreshCw className="h-4 w-4" />
             Làm mới dữ liệu
@@ -65,7 +50,6 @@ export function ReconciliationPage() {
         </div>
       </div>
 
-      {/* Ba nguồn số liệu */}
       <div className="grid gap-4 min-[640px]:grid-cols-3">
         {SOURCES.map((source) => (
           <SourceCard
@@ -77,7 +61,6 @@ export function ReconciliationPage() {
         ))}
       </div>
 
-      {/* KPI */}
       <div className="grid gap-4 min-[640px]:grid-cols-3">
         <Kpi
           tone="hl"
@@ -104,7 +87,6 @@ export function ReconciliationPage() {
       </div>
 
       <Card className="gap-0 py-0">
-        {/* Lọc theo dự án */}
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3 text-sm">
           <span className="text-muted-foreground">Dự án:</span>
           <FilterBtn
@@ -137,7 +119,6 @@ export function ReconciliationPage() {
           </TableHeader>
         </Table>
 
-        {/* Trạng thái rỗng */}
         <div className="p-4">
           <EmptyState icon={<Scale />}>
             <p>Chưa có kỳ nào để đối soát.</p>

@@ -66,47 +66,7 @@ import {
 } from './ledger.port';
 import { inputCarriesTag } from './payment-tag';
 
-/**
- * Adapter EVM (hardhat-local + evm testnet) bằng viem.
- * ABI/địa chỉ lấy từ `@bidv/shared` — không copy ABI vào đây.
- *
- * Ghi chú thiết kế: mỗi thao tác ghi đều `simulateContract` TRƯỚC khi gửi.
- * Nhờ vậy vi phạm tuân thủ (chưa KYC, bị băng, thiếu role) trả lỗi đọc được ngay
- * và KHÔNG tốn một tx thất bại on-chain — khớp requirements AC#2.
- *
- * ----------------------------------------------------------------------------
- * NỢ CÓ CHỦ ĐÍCH — các method còn marker @blocked
- *
- * Khớp lệnh đã nối vào OrderSettlement ở SC-03. Những method chia lợi nhuận/tất toán
- * còn thiếu quyết định hợp đồng tiếp tục ném `LedgerNotImplementedError` kèm gợi ý rõ,
- * thay vì nối tạm vào một contract có ngữ nghĩa gần gần.
- *
- * Mỗi method như vậy có một marker điểm chặn ở ngay trên khai báo của nó, nêu đúng task
- * phải xong trước. KHÔNG liệt kê danh sách task ở đây: hai chỗ cùng nói một việc thì một
- * chỗ sẽ lạc hậu. Bảng tổng: `node scripts/scan-pending.mjs`.
- *
- * Nối sai còn tệ hơn chưa nối: `Redemption.paused` chẳng hạn NGƯỢC hướng với "bật
- * giai đoạn tất toán", nối vào sẽ cho ra một hệ thống chạy được nhưng làm ngược.
- *
- * Method KHÔNG chờ hợp đồng mới thì hiện thực ngay ở đây, vì `ProjectToken` và
- * `VNDToken` đã có đủ hàm: canTransfer, takeSnapshot, balanceOfAt, totalSupplyAt,
- * paymentBalanceOf, profitPoolBalance.
- * Bảng đầy đủ: `docs/CHECKPOINT_BE01.md`.
- * ----------------------------------------------------------------------------
- */
-
-/**
- * Dịch revert reason thô của contract sang câu tiếng Việt đọc được.
- *
- * Contract revert bằng tiếng Việt KHÔNG DẤU (Solidity chỉ chứa ASCII cho gọn), ví
- * dụ "ben nhan chua KYC". Đưa nguyên chuỗi đó lên giao diện thì người dùng đọc
- * được nhưng trông như lỗi hệ thống, và các mã dạng `ERC20InsufficientAllowance`
- * thì hoàn toàn không đọc được.
- *
- * Thêm require/custom error mới trong contract thì bổ sung vào bảng này.
- */
 const REVERT_MESSAGES: Record<string, string> = {
-  // --- ProjectToken._update ---
   'token dang tam dung': 'Token đang tạm dừng chuyển nhượng.',
   'ben gui bi bang': 'Ví bên gửi đang bị đóng băng.',
   'ben nhan bi bang': 'Ví bên nhận đang bị đóng băng.',
@@ -115,17 +75,14 @@ const REVERT_MESSAGES: Record<string, string> = {
   'phat hanh cho vi chua KYC': 'Không phát hành được cho ví chưa KYC/whitelist.',
   'clawback: to chua KYC': 'Ví nhận trong lệnh thu hồi chưa KYC/whitelist.',
 
-  // --- ERC20Snapshotable._valueAt ---
   'Snapshot: id la 0': 'Mã snapshot không hợp lệ (0). Mã phải lấy từ kết quả takeSnapshot().',
   'Snapshot: id chua ton tai':
     'Mã snapshot chưa tồn tại trên chuỗi. Mã phải lấy từ kết quả takeSnapshot().',
 
-  // --- ProfitDistributor ---
   'khong co WPT dang luu hanh': 'Tổng cung WPT tại thời điểm chốt bằng 0, không có quyền để chia.',
   'ky khong ton tai': 'Kỳ chia lợi nhuận không tồn tại.',
   'chua het han nhan': 'Chưa hết thời hạn nhận lợi nhuận của kỳ này.',
   'khong con du': 'Kỳ chia này không còn phần dư để quét.',
-  // SC-06: quỹ một chiều, kỳ tạo từ phần chưa phân bổ.
   EmptyPeriod: 'Mã kỳ chia không được để trống.',
   DuplicatePeriod: 'Mã kỳ chia này đã dùng trên chuỗi; mỗi mã chỉ tạo được một kỳ.',
   NothingToDistribute: 'Quỹ chia lợi nhuận không có phần chưa phân bổ nào để mở kỳ.',
@@ -135,12 +92,10 @@ const REVERT_MESSAGES: Record<string, string> = {
   SafeERC20FailedOperation:
     'Chuyển VNDB thất bại, thường là hợp đồng thiếu số dư hoặc thiếu ủy quyền.',
 
-  // --- Redemption ---
   'dang tam dung': 'Chức năng hoàn vốn đang tạm dừng.',
   'thieu thanh khoan VND': 'Hợp đồng hoàn vốn không đủ thanh khoản VNDB.',
   'chua KYC': 'Ví chưa KYC/whitelist.',
 
-  // --- Custom error của OpenZeppelin v5 ---
   AccessControlUnauthorizedAccount:
     'Ví ký giao dịch không có quyền on-chain cho thao tác này (thiếu role).',
   ERC20InsufficientBalance: 'Số dư token không đủ cho thao tác này.',
@@ -148,7 +103,6 @@ const REVERT_MESSAGES: Record<string, string> = {
     'Mức ủy quyền VNDB/WPT của ví nhà đầu tư không đủ; chủ ví phải approve cho OrderSettlement trước.',
   ERC20InvalidReceiver: 'Địa chỉ nhận không hợp lệ.',
 
-  // --- ProjectToken: phát hành theo ví SPV (SC-02) ---
   InitialSupplyAlreadyMinted: 'Nguồn cung ban đầu đã được phát hành.',
   InitialSupplyNotMinted: 'Nguồn cung ban đầu chưa được phát hành.',
   MintTargetNotSpv: 'Ví nhận không trùng với ví SPV đã đăng ký.',
@@ -179,12 +133,9 @@ const REVERT_MESSAGES: Record<string, string> = {
 };
 
 function translateRevert(raw: string): string {
-  // `amount = 0` / `wptAmount = 0` / `rate = 0`: cùng một ý, gộp bằng khớp mẫu.
   if (/^\w+ = 0$/.test(raw)) return 'Số lượng phải lớn hơn 0.';
   const known = REVERT_MESSAGES[raw];
   if (known) return known;
-  // Chỉ còn 4 byte selector = ABI tối giản thiếu mục `error` tương ứng. Nói thẳng
-  // cách sửa, đừng đẩy một chuỗi hex ra trước mặt người dùng mà không giải thích.
   if (/^0x[0-9a-fA-F]{8}$/.test(raw)) {
     return (
       `Contract từ chối với mã lỗi ${raw} chưa giải mã được. ` +
@@ -194,25 +145,8 @@ function translateRevert(raw: string): string {
   return `Contract từ chối: ${raw}`;
 }
 
-/**
- * Hàng gửi giao dịch theo (chain, ví ký), dùng chung cho mọi adapter trong tiến trình.
- *
- * Hai lời gọi ghi đồng thời từ CÙNG một ví máy chủ (ví dụ hai lệnh đặt cùng lúc, FE-05 ca 7b) mà
- * không xếp hàng thì cùng đọc một nonce giao dịch, và lời gọi sau bị RPC từ chối "nonce too low":
- * lệnh hỏng vì một lý do không liên quan tới nghiệp vụ. Xếp hàng mô phỏng + gửi (KHÔNG gồm chờ biên
- * nhận) làm lời gọi sau mô phỏng trên trạng thái đã có giao dịch trước, nên nó nhận đúng lỗi nghiệp
- * vụ (ví dụ chữ ký đã dùng) thay vì lỗi nonce. Chỉ trong một tiến trình: nhiều instance cùng ví ký
- * vẫn cần hàng đợi ở tầng custody, việc của khâu triển khai.
- *
- * `factory` dựng adapter mới ở mỗi `getLedger`, nên hàng đợi phải ở mức module, không ở adapter.
- */
 const sendQueues = new Map<string, Promise<void>>();
 
-/**
- * Selector của `ERC20InsufficientAllowance`. Lỗi này do TOKEN ném bên trong `OrderSettlement`, nên ABI
- * khớp lệnh không giải được tên và viem chỉ đưa ra 4 byte; nhận diện theo selector để câu lỗi vẫn
- * nói đúng nguyên nhân (FE-05 ca 7b: chữ ký đã dùng, ký lại).
- */
 const ERC20_INSUFFICIENT_ALLOWANCE = toFunctionSelector('ERC20InsufficientAllowance(address,uint256,uint256)');
 
 function inSendQueue<T>(key: string, task: () => Promise<T>): Promise<T> {
@@ -229,17 +163,14 @@ function inSendQueue<T>(key: string, task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** Số lời đọc tối đa trong một lô JSON-RPC (HF-01); nhỏ để không chạm giới hạn lô của RPC công cộng. */
 const RPC_READ_BATCH_SIZE = 20;
 
-/** Anchor chỉ đổi khi deployBlock/tiến trình đổi; reset Hardhat khởi động lại tiến trình ứng dụng. */
 const scopeAnchorCache = new Map<string, Promise<string>>();
 
 export interface EvmLedgerOptions {
   eventStore?: IChainEventStore;
 }
 
-/** IN-04 D1: `keccak256("MINTER_ROLE")`, `keccak256("AGENT_ROLE")` như hằng trong `ProjectToken.sol`. */
 const PROJECT_TOKEN_MINTER_ROLE = keccak256(toBytes('MINTER_ROLE'));
 const PROJECT_TOKEN_AGENT_ROLE = keccak256(toBytes('AGENT_ROLE'));
 
@@ -255,9 +186,6 @@ export function createEvmLedger(
   let walletClient: WalletClient | undefined;
 
   const reader = (): PublicClient => {
-    // HF-01: gom các lời đọc phát ra cùng lúc (Promise.all) thành một yêu cầu JSON-RPC dạng lô.
-    // Một lượt Worker chỉ mở được 6 kết nối ra ngoài cùng lúc; tám lời đọc rời nhau phải xếp hàng.
-    // Chỉ áp cho client đọc; client ghi giữ nguyên để mỗi giao dịch có lỗi và biên nhận riêng.
     publicClient ??= createPublicClient({
       chain: viemChain,
       transport: http(rpcUrl, { batch: { batchSize: RPC_READ_BATCH_SIZE } }),
@@ -266,10 +194,6 @@ export function createEvmLedger(
   };
 
   let logsClient: PublicClient | undefined;
-  /**
-   * HF-03: client chỉ để đọc sự kiện, trỏ `logsRpcUrlFor(chain)`. Gói miễn phí của Alchemy (RPC chính trên
-   * Sepolia) từ chối `eth_getLogs` rộng hơn 10 block; RPC công khai cho tới 50.000. Vẫn gom lô như `reader`.
-   */
   const logReader = (): PublicClient => {
     logsClient ??= createPublicClient({
       chain: viemChain,
@@ -278,11 +202,6 @@ export function createEvmLedger(
     return logsClient;
   };
 
-  /**
-   * SC-09 là một lần nâng cấp nguyên khối: ProjectToken mới không được vận hành với
-   * bộ địa chỉ cũ thiếu registry/compliance. Chặn mọi lời gọi EVM trước RPC để Sepolia
-   * chưa triển khai lại không rơi vào trạng thái nửa cũ, nửa mới khó chẩn đoán.
-   */
   const addressOf = (contract: ContractName): Hex => {
     if (
       !findContractAddress(chain, 'IdentityRegistry') ||
@@ -350,24 +269,12 @@ export function createEvmLedger(
     );
   };
 
-  /**
-   * Trả về CẢ object `Account`, không chỉ địa chỉ.
-   *
-   * Quan trọng: `simulateContract({ account })` đưa `account` vào `request`, rồi
-   * `writeContract(request)` dùng chính nó để quyết định cách gửi.
-   *   - truyền địa chỉ (hex)  -> viem coi là account kiểu `json-rpc` -> gọi `eth_sendTransaction`,
-   *     tức là NHỜ NODE KÝ. Hardhat-local có account mở sẵn nên chạy được, còn RPC công khai
-   *     (Sepolia) KHÔNG hỗ trợ method này -> lỗi 'eth_sendTransaction does not exist'.
-   *   - truyền object account kiểu `local` -> viem tự ký rồi gửi `eth_sendRawTransaction`.
-   * Đây là lỗi chỉ lộ ra trên testnet, nên đừng "đơn giản hoá" về địa chỉ.
-   */
   const writer = async (): Promise<{ client: WalletClient; account: Account }> => {
     const account = await signer.getAccount();
     walletClient ??= createWalletClient({ account, chain: viemChain, transport: http(rpcUrl) });
     return { client: walletClient, account };
   };
 
-  /** Bóc revert reason của contract ra message đọc được, giữ lỗi gốc ở `cause`. */
   const fail: (operation: string, error: unknown) => never = (operation, error) => {
     if (error instanceof BaseError) {
       if (oldSc02Contract(operation, error)) {
@@ -382,17 +289,6 @@ export function createEvmLedger(
       }
       const reverted = error.walk((e) => e instanceof ContractFunctionRevertedError);
       if (reverted instanceof ContractFunctionRevertedError) {
-        /**
-         * Thứ tự này QUAN TRỌNG và trước đây bị ngược.
-         *
-         * Với `require(cond, "chuoi")`, viem đặt `data.errorName = "Error"` (tên của
-         * error dựng sẵn `Error(string)`) và để chuỗi thật ở `reason`. Ưu tiên
-         * `errorName` như trước sẽ biến MỌI lỗi tuân thủ thành đúng một câu
-         * "Contract từ chối: Error" — mất sạch lý do, đúng thứ cần nhất khi mint hỏng.
-         *
-         * Với custom error của OZ v5 thì ngược lại: `reason` rỗng, `errorName` có tên.
-         * Nên đọc `reason` trước, rồi `errorName`, cuối cùng mới tới 4 byte selector.
-         */
         const raw =
           reverted.reason ??
           reverted.data?.errorName ??
@@ -423,7 +319,6 @@ export function createEvmLedger(
     );
   };
 
-  /** Đọc từ một contract bất kỳ trong `packages/shared`. */
   const readOn = async <T>(
     operation: string,
     contract: ContractName,
@@ -449,10 +344,6 @@ export function createEvmLedger(
     args: readonly unknown[],
   ): Promise<T> => readOn<T>(operation, 'ProjectToken', projectTokenAbi, functionName, args);
 
-  /**
-   * simulate -> write -> trả PENDING, trên một contract bất kỳ trong `packages/shared`. Người gọi tự
-   * `waitReceipt` để kiểm soát timeout. `onError` cho method cần câu lỗi riêng trước khi rơi về `fail`.
-   */
   const writeOn = async (
     operation: string,
     contract: ContractName,
@@ -483,10 +374,6 @@ export function createEvmLedger(
   const write = (operation: string, functionName: string, args: readonly unknown[]) =>
     writeOn(operation, 'ProjectToken', projectTokenAbi, functionName, args);
 
-  /**
-   * Guard cục bộ cho mã snapshot: chặn trước khi tốn một lượt gọi RPC.
-   * Contract cũng chặn (`require(snapshotId > 0)`) nhưng báo bằng chuỗi thô.
-   */
   const assertSnapshotId: (operation: string, snapshotId: number) => void = (
     operation,
     snapshotId,
@@ -501,7 +388,6 @@ export function createEvmLedger(
     }
   };
 
-  /** Mã kỳ chia trên chuỗi bắt đầu từ 0 (chỉ số mảng `distributions`), khác mã snapshot. */
   const assertDistributionId: (operation: string, distributionId: number) => void = (
     operation,
     distributionId,
@@ -516,7 +402,6 @@ export function createEvmLedger(
     }
   };
 
-  /** Đọc trên token nhận permit: VNDB cho lệnh mua, WPT cho lệnh bán (FE-05). */
   const readPermitToken = <T>(
     operation: string,
     token: PermitToken,
@@ -527,10 +412,6 @@ export function createEvmLedger(
       ? readOn<T>(operation, 'VNDToken', vndTokenAbi, functionName, args)
       : readOn<T>(operation, 'ProjectToken', projectTokenAbi, functionName, args);
 
-  /**
-   * Hàm và tham số khớp lệnh theo chiều (FE-05 QĐ-G): có chữ ký permit thì `buyWithPermit` /
-   * `sellWithPermit`, không có thì `buy` / `sell` (lệnh trước FE-05, dựa vào ủy quyền thực tế).
-   */
   const settlementCall = (
     side: 'buy' | 'sell',
     order: SettlementOrder,
@@ -549,7 +430,6 @@ export function createEvmLedger(
   const readDistributor = <T>(operation: string, functionName: string, args: readonly unknown[]) =>
     readOn<T>(operation, 'ProfitDistributor', profitDistributorAbi, functionName, args);
 
-  /** Một kỳ đọc từ `distributions(id)`, gắn với địa chỉ ProfitDistributor hiện hành (SC-06 QĐ-E). */
   const readDistribution = async (
     operation: string,
     distributionId: number,
@@ -573,13 +453,11 @@ export function createEvmLedger(
       claimed,
       totalSupplyAt: supplyAtSnapshot,
       claimDeadline: new Date(Number(claimDeadline) * 1000),
-      // Cùng phép so với `_claim`: `block.timestamp >= claimDeadline` là hết hạn.
       expired: latest.timestamp >= claimDeadline,
       closed,
     };
   };
 
-  /** Địa chỉ vault của chain; chưa triển khai thì ghi và đối soát vault là gọi sai chain (BE-13). */
   const requireVault = (operation: string): string => {
     const vault = findContractAddress(chain, 'SpvPaymentVault');
     if (!vault) {
@@ -657,8 +535,6 @@ export function createEvmLedger(
       const parts = await Promise.all(
         ranges.map(([from, to]) => logReader().getLogs({ address: addresses, fromBlock: from, toBlock: to })),
       );
-      // FIX-07: giải mã ở `evm-log-decode.ts` (dời nguyên văn; bỏ im lặng sự kiện không theo dõi, cảnh báo
-      // log lạ một lần mỗi chain).
       return decodeEvmLogs(parts.flat(), scope, chain);
     },
 
@@ -696,7 +572,6 @@ export function createEvmLedger(
     timestamp: Number(event.blockTimestamp),
   });
 
-  /** Gợi ý thống nhất cho các method còn chờ hợp đồng — nêu đúng thứ đang thiếu. */
   const pendingContract: (operation: string, needs: string) => never = (operation, needs) => {
     throw new LedgerNotImplementedError(
       chain,
@@ -708,9 +583,6 @@ export function createEvmLedger(
   return {
     chain,
 
-    // =========================================================================
-    //  TUÂN THỦ
-    // =========================================================================
     async whitelist(wallet) {
       return writeOn(
         'whitelist',
@@ -739,13 +611,6 @@ export function createEvmLedger(
       return read<boolean>('isFrozen', 'isFrozen', [normalizeEvmAddress(wallet)]);
     },
 
-    /**
-     * Gộp mọi kiểm tra của `ProjectToken._update` thành tám lời gọi ĐỌC song song.
-     * Không gửi giao dịch, không tốn phí (R3.2).
-     *
-     * Thứ tự trả lý do giống thứ tự `require` trong contract, để lý do báo ra đúng
-     * là lý do giao dịch sẽ chết — lệch thứ tự thì giao diện chỉ vào sai chỗ.
-     */
     async canTransfer(from, to, amount) {
       assertPositiveAmount(chain, 'canTransfer', amount);
       const sender = normalizeEvmAddress(from);
@@ -810,9 +675,6 @@ export function createEvmLedger(
       return { allowed: true };
     },
 
-    // =========================================================================
-    //  PHÁT HÀNH / THU HỒI
-    // =========================================================================
     async mint(to, amount) {
       assertPositiveAmount(chain, 'mint', amount);
       return write('mint', 'mint', [normalizeEvmAddress(to), amount]);
@@ -820,7 +682,6 @@ export function createEvmLedger(
 
     async burn(from, amount) {
       assertPositiveAmount(chain, 'burn', amount);
-      // ERC-3643 agent burn: ngân hàng (AGENT_ROLE) đốt được cả ví đang bị băng.
       return write('burn', 'burn', [normalizeEvmAddress(from), amount]);
     },
 
@@ -830,8 +691,6 @@ export function createEvmLedger(
       const signerAddress = await signer.getAddress();
 
       if (!signerAddress || signerAddress.toLowerCase() !== sender.toLowerCase()) {
-        // Cố tình KHÔNG âm thầm dùng forcedTransfer: đó là đặc quyền clawback,
-        // gọi lẫn vào transfer thường sẽ che mất một hành vi cần audit riêng.
         throw new LedgerError(
           chain,
           'transfer',
@@ -856,9 +715,6 @@ export function createEvmLedger(
       return write('mintInitialSupply', 'mintInitialSupply', [normalizeEvmAddress(to), amount]);
     },
 
-    // =========================================================================
-    //  IN-04: LƯU KÝ FIREBLOCKS. Chỉ đọc và mô phỏng; Fireblocks ký và gửi.
-    // =========================================================================
     async projectTokenRolesOf(account) {
       const address = normalizeEvmAddress(account);
       const [minter, agent] = await Promise.all([
@@ -873,7 +729,6 @@ export function createEvmLedger(
       const args = [normalizeEvmAddress(wallet), amount] as const;
       const to = addressOf('ProjectToken');
       try {
-        // Mô phỏng với `account` là ĐỊA CHỈ: không có khoá nào tham gia, nút chỉ chạy `eth_call`.
         await reader().simulateContract({
           account: normalizeEvmAddress(from) as Hex,
           address: to,
@@ -911,40 +766,23 @@ export function createEvmLedger(
       return /^0x0{40}$/i.test(wallet) ? null : normalizeEvmAddress(wallet);
     },
 
-    // =========================================================================
-    //  KHỚP LỆNH MUA
-    // =========================================================================
     async quotePurchase(wptAmount) {
       assertPositiveAmount(chain, 'quotePurchase', wptAmount);
       const price = await readOn<bigint>('quotePurchase', 'OrderSettlement', orderSettlementAbi, 'price', []);
       return wptAmount * price;
     },
 
-    /**
-     * KHÔNG nối tạm vào `EnergyOracle` hay một hàm `setPrice` của contract nào khác đang có.
-     * Giá bán phải nằm ĐÚNG chỗ mà `executePurchase` đọc để trừ tiền; đặt nó vào một contract
-     * khác thì giá báo cho nhà đầu tư và giá thật sự trừ là hai con số, tức là dựng lại chính
-     * lỗi mà `setPurchasePrice` được thêm vào để dẹp — nhưng lần này có vẻ "đã xong".
-     *
-     */
     async setPurchasePrice(pricePerWpt) {
       assertPositiveAmount(chain, 'setPurchasePrice', pricePerWpt);
       return writeOn('setPurchasePrice', 'OrderSettlement', orderSettlementAbi, 'setPrice', [pricePerWpt]);
     },
 
-    /** Đọc được ngay: VNDToken đã deploy, địa chỉ có trong packages/shared. */
     async paymentBalanceOf(wallet) {
       return readOn<bigint>('paymentBalanceOf', 'VNDToken', vndTokenAbi, 'balanceOf', [
         normalizeEvmAddress(wallet),
       ]);
     },
 
-    /**
-     * `VNDToken.allowance` đã có trong ABI, nhưng `spender` phải là địa
-     * chỉ hợp đồng khớp lệnh — chưa tồn tại. Truyền một địa chỉ khác vào sẽ trả về
-     * một con số có vẻ hợp lệ nhưng vô nghĩa, tệ hơn là báo lỗi.
-     *
-     */
     async paymentAllowanceOf(owner) {
       return readOn<bigint>('paymentAllowanceOf', 'VNDToken', vndTokenAbi, 'allowance', [
         normalizeEvmAddress(owner),
@@ -1003,10 +841,6 @@ export function createEvmLedger(
       }
     },
 
-    /**
-     * `VNDToken.mint` đã có, chỉ đòi ví ký có `MINTER_ROLE`. Thiếu vai thì câu chung "thiếu role"
-     * của bảng dịch không đủ: người vận hành cần biết ví nào, thiếu vai gì, trên hợp đồng nào.
-     */
     async mintPayment(to, amount) {
       assertPositiveAmount(chain, 'mintPayment', amount);
       return writeOn(
@@ -1046,20 +880,6 @@ export function createEvmLedger(
       return writeOn('executeSale', 'OrderSettlement', orderSettlementAbi, ...settlementCall('sell', order));
     },
 
-    // =========================================================================
-    //  CHỐT QUYỀN
-    // =========================================================================
-    /**
-     * Mã snapshot đọc từ event `Snapshot` trong receipt, KHÔNG tự tăng số đếm.
-     *
-     * Vì sao không đọc giá trị trả về của `snapshot()`: hàm ghi không trả dữ liệu
-     * qua `eth_sendTransaction`. Vì sao không dùng `getCurrentSnapshotId()` sau khi
-     * gửi: giữa hai lời gọi có thể có tx snapshot khác chen vào và ta lấy về mã của
-     * người khác — sai âm thầm, và sai đúng vào lúc chia lợi nhuận.
-     *
-     * Đây là method ghi duy nhất tự chờ receipt: không có receipt thì không có mã
-     * snapshot, nên trả PENDING là vô nghĩa.
-     */
     async takeSnapshot(): Promise<SnapshotResult> {
       const tx = await write('takeSnapshot', 'snapshot', []);
       const receipt = await reader()
@@ -1116,10 +936,6 @@ export function createEvmLedger(
       return read<bigint>('totalSupplyAt', 'totalSupplyAt', [BigInt(snapshotId)]);
     },
 
-    // =========================================================================
-    //  CHIA LỢI NHUẬN
-    // =========================================================================
-    /** Quỹ chia = số dư VNDB của hợp đồng ProfitDistributor. Cả hai đã deploy. */
     async profitPoolBalance() {
       return readOn<bigint>('profitPoolBalance', 'VNDToken', vndTokenAbi, 'balanceOf', [
         addressOf('ProfitDistributor'),
@@ -1134,11 +950,6 @@ export function createEvmLedger(
       return readDistributor<bigint>('reservedProfit', 'totalReserved', []);
     },
 
-    /**
-     * `createDistributionFromPool(periodKey)`: hợp đồng tự chụp ảnh và chốt số tiền bằng phần
-     * chưa phân bổ, nên kỳ trên chuỗi và số tiền của nó KHÔNG phụ thuộc lần đọc nào trước đó.
-     * Trả PENDING để nghiệp vụ lưu mã giao dịch trước khi chờ biên nhận.
-     */
     async openDistribution(periodKey) {
       return writeOn(
         'openDistribution',
@@ -1149,7 +960,6 @@ export function createEvmLedger(
       );
     },
 
-    /** `distributionIdOfPeriod` rồi `distributions(id)`: tra thẳng, không quét sự kiện. */
     async findDistribution(periodKey) {
       const [exists, id] = await readDistributor<readonly [boolean, bigint]>(
         'findDistribution',
@@ -1164,10 +974,6 @@ export function createEvmLedger(
       return readDistribution('distributionState', distributionId);
     },
 
-    /**
-     * `ProfitDistributor.distributeTo(distributionId, wallets)`. Mã kỳ chia lấy từ
-     * `findDistribution` lúc mở kỳ và lưu ở `DistributionPeriod.distributionId` (SC-06 gộp SC-05).
-     */
     async distributeBatch(distributionId, wallets) {
       assertDistributionId('distributeBatch', distributionId);
       if (wallets.length === 0) {
@@ -1202,9 +1008,6 @@ export function createEvmLedger(
       );
     },
 
-    // =========================================================================
-    //  TẤT TOÁN
-    // =========================================================================
     async setSettlementMode(enabled) {
       return write('setSettlementMode', enabled ? 'pause' : 'unpause', []);
     },
@@ -1213,20 +1016,15 @@ export function createEvmLedger(
       return read<boolean>('isSettlementMode', 'paused', []);
     },
 
-    /** @blocked SC-04 | nợ kỹ thuật của bản tất toán đầy đủ: giá NAV và chi trả trên chuỗi */
     async setNavRate(rate) {
       assertPositiveAmount(chain, 'setNavRate', rate);
       return pendingContract('setNavRate', 'nợ kỹ thuật: bản tất toán đầy đủ sẽ quyết định giá NAV và chi trả trên chuỗi');
     },
 
-    /** @blocked SC-04 | nợ kỹ thuật của bản tất toán đầy đủ: giá NAV và chi trả trên chuỗi */
     async navRate() {
       return pendingContract('navRate', 'nợ kỹ thuật: bản tất toán đầy đủ sẽ quyết định giá NAV và chi trả trên chuỗi');
     },
 
-    // =========================================================================
-    //  VAULT THANH TOÁN SPV: đọc (SC-07), chốt kỳ (SC-06), cấu hình và rút (BE-13)
-    // =========================================================================
     async vaultStatus() {
       const vaultAddress = findContractAddress(chain, 'SpvPaymentVault');
       if (!vaultAddress) return null;
@@ -1300,7 +1098,6 @@ export function createEvmLedger(
       }
     },
 
-    /** `closePeriod` cần CONFIG_ROLE của vault; ví ký máy chủ giữ vai này từ lúc triển khai. */
     async closeVaultPeriod(periodRef, distributedPrev) {
       if (!findContractAddress(chain, 'SpvPaymentVault')) {
         throw new LedgerError(
@@ -1333,7 +1130,6 @@ export function createEvmLedger(
         return fail('findVaultPeriodClose', error);
       }
       if (!found && hintTxHash) {
-        // HF-04: RPC đọc log có thể chưa thấy khối mới; biên nhận đọc qua RPC chính.
         try {
           const receipt = await reader().getTransactionReceipt({ hash: hintTxHash as Hex });
           const events = parseEventLogs({
@@ -1372,11 +1168,6 @@ export function createEvmLedger(
       }
     },
 
-    /*
-     * Cấu hình khoá (BE-13 QĐ-C): CONFIG_ROLE cho ba setter khoá, DEFAULT_ADMIN_ROLE cho ví nhận;
-     * ví ký máy chủ giữ cả hai từ lúc triển khai. `simulateContract` trong `writeOn` bắt revert
-     * (`RateTooHigh`, `PayoutWalletNotVerified`, ...) trước khi gửi.
-     */
     async setVaultPercentRate(bps) {
       return writeVault('setVaultPercentRate', 'setPercentRate', [bps]);
     },
@@ -1386,7 +1177,6 @@ export function createEvmLedger(
     },
 
     async setVaultLockMode(mode) {
-      // Thứ tự enum trong hợp đồng: UNSET = 0, FIXED = 1, PERCENT = 2.
       const value = ({ FIXED: 1, PERCENT: 2 } as const)[mode];
       if (value === undefined) {
         throw new LedgerError(chain, 'setVaultLockMode', 'Không thể đặt chế độ khoá về Chưa cấu hình.');
@@ -1398,7 +1188,6 @@ export function createEvmLedger(
       return writeVault('setVaultPayoutWallet', 'setPayoutWallet', [normalizeEvmAddress(wallet)]);
     },
 
-    /** `withdraw` cần WITHDRAWER_ROLE; tiền luôn về `payoutWallet` đã đặt trên vault (QĐ-E). */
     async withdrawFromVault(amount) {
       return writeVault('withdrawFromVault', 'withdraw', [amount]);
     },
@@ -1432,7 +1221,6 @@ export function createEvmLedger(
       const vault = requireVault('vaultWithdrawalReceipt');
       try {
         const receipt = await reader().getTransactionReceipt({ hash: txHash as Hex });
-        // Chỉ nhận sự kiện do CHÍNH vault phát: hợp đồng khác cùng chữ ký sự kiện không tính.
         const logs = receipt.logs.filter((log) => log.address.toLowerCase() === vault.toLowerCase());
         const events = parseEventLogs({ abi: spvPaymentVaultAbi, logs, eventName: 'Withdrawn' }) as unknown as WithdrawnLog[];
         return {
@@ -1472,7 +1260,6 @@ export function createEvmLedger(
           return fail('txReceiptStatus', error);
         }
       }
-      // Chưa có biên nhận: nút còn thấy giao dịch thì đang chờ, không thấy thì đã rơi hoặc bị thay.
       try {
         await reader().getTransaction({ hash });
         return 'PENDING';
@@ -1481,10 +1268,6 @@ export function createEvmLedger(
         return fail('txReceiptStatus', error);
       }
     },
-
-    // =========================================================================
-    //  RÚT VNDB CỦA NHÀ ĐẦU TƯ (FE-23): ví của Nhà đầu tư gửi, máy chủ chỉ ĐỌC để kiểm
-    // =========================================================================
 
     async paymentTxSender(txHash) {
       try {
@@ -1504,7 +1287,6 @@ export function createEvmLedger(
         const tx = await reader().getTransaction({ hash });
         sent = { from: normalizeEvmAddress(tx.from), input: tx.input };
       } catch (error) {
-        // Nút không biết mã: chưa phát, đã rơi, hoặc bị thay (tăng tốc, huỷ trong ví).
         if (error instanceof BaseError && error.walk((e) => e instanceof TransactionNotFoundError)) {
           return { status: 'UNKNOWN' as const, txFrom: null, input: null, transfers: [] };
         }
@@ -1512,7 +1294,6 @@ export function createEvmLedger(
       }
       try {
         const receipt = await reader().getTransactionReceipt({ hash });
-        // Chỉ nhận log do CHÍNH hợp đồng VNDB phát: hợp đồng khác cùng chữ ký sự kiện không tính.
         const logs = receipt.logs.filter((log) => log.address.toLowerCase() === token);
         const transfers = parseEventLogs({ abi: vndTokenAbi, logs, eventName: 'Transfer' }).map((event) => ({
           from: normalizeEvmAddress(event.args.from),
@@ -1533,12 +1314,6 @@ export function createEvmLedger(
       }
     },
 
-    /**
-     * Tìm giao dịch của một lệnh rút theo nhãn (QĐ-11): log `Transfer` của VNDB lọc `from`, `to` bằng
-     * topic, theo đoạn `evmLogBlockChunk` như Indexer; với từng ứng viên đúng số, đọc giao dịch và chỉ
-     * nhận khi người gửi là ví gửi và `input` chứa nhãn đúng ranh giới byte (calldata có thể bị ví gói lồng,
-     * ví dụ EIP-7702; FIX-09). Không dựa vào khoảng khối.
-     */
     async findPaymentTransferByTag({ from, to, value, tag, fromBlock }) {
       const token = addressOf('VNDToken');
       const sender = normalizeEvmAddress(from);
@@ -1625,9 +1400,6 @@ export function createEvmLedger(
       }
     },
 
-    // =========================================================================
-    //  ĐỌC / GIAO DỊCH
-    // =========================================================================
     async balanceOf(wallet) {
       return read<bigint>('balanceOf', 'balanceOf', [normalizeEvmAddress(wallet)]);
     },
@@ -1650,7 +1422,6 @@ export function createEvmLedger(
       return { name, symbol, decimals: Number(decimals), totalSupply };
     },
 
-    // Mặc định theo chain: hardhat-local 30s, evm (Sepolia) 90s.
     async waitReceipt(txHash, timeoutMs = receiptTimeoutFor(chain)) {
       try {
         const receipt = await reader().waitForTransactionReceipt({
@@ -1661,7 +1432,6 @@ export function createEvmLedger(
           ? { txHash, status: 'CONFIRMED' }
           : { txHash, status: 'FAILED', reason: 'Giao dịch bị revert on-chain.' };
       } catch (error) {
-        // Hết thời gian chờ KHÔNG phải là thất bại chắc chắn — tx vẫn có thể vào block sau.
         return {
           txHash,
           status: 'PENDING',
@@ -1685,7 +1455,6 @@ export function createEvmLedger(
 
     async latestBlockNumber() {
       try {
-        // viem mặc định đệm số block vài giây; `claimedBlock` cần số mới nhất thật.
         return await reader().getBlockNumber({ cacheTime: 0 });
       } catch (error) {
         return fail('latestBlockNumber', error);

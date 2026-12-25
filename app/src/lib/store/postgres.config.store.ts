@@ -11,15 +11,6 @@ import {
 } from './config.store.port';
 import { pgQuery, pgTransaction, type PgQuery, type PgTransaction } from './postgres.pool';
 
-/**
- * Tham số hệ thống trong Postgres (`USE_MOCK_DB=false`).
- *
- * Mọi GIÁ TRỊ đi vào câu lệnh dưới dạng tham số `$n`. Không có tên cột nào đến từ input.
- *
- * Dữ liệu khởi tạo KHÔNG nạp ở đây mà ở `postgres.pool.ts` (cùng chỗ áp lược đồ), vì nó phải
- * chạy đúng một lần lúc khởi động chứ không mỗi lần dựng đối tượng cổng.
- */
-
 interface ConfigRow {
   key: string;
   value: string;
@@ -56,10 +47,6 @@ const toHistory = (row: ConfigHistoryRow): ConfigHistoryRecord => ({
   changedAt: row.changedAt.toISOString(),
 });
 
-/**
- * `query` và `transaction` nhận được từ ngoài để test bơm hàm giả — kiểm được việc quy lỗi của
- * driver mà không cần Postgres thật.
- */
 export function createPostgresConfigStore(
   query: PgQuery = pgQuery,
   transaction: PgTransaction = pgTransaction,
@@ -75,17 +62,6 @@ export function createPostgresConfigStore(
     async setConfig(change: ConfigChange): Promise<ConfigRecord> {
       const type = assertConfigValueType(change.type);
 
-      /**
-       * MỘT transaction cho cả hai bảng.
-       *
-       * Ghi được giá mới mà mất dòng lịch sử thì sổ kiểm toán thiếu đúng lần đổi giá vừa xảy
-       * ra; ghi được lịch sử mà không đổi được giá thì sổ nói một đằng, hệ thống chạy một nẻo.
-       * Hai câu lệnh rời nhau không có cách nào bảo đảm điều đó.
-       *
-       * `RETURNING "value"` của `INSERT ... ON CONFLICT` cho giá trị MỚI, nên giá trị CŨ phải
-       * đọc bằng một câu riêng TRƯỚC đó, trong cùng transaction — `FOR UPDATE` khoá dòng lại để
-       * một lần đổi đồng thời không chen vào giữa hai câu.
-       */
       return transaction(async (run) => {
         const previous = await run<{ value: string }>(
           `SELECT "value" FROM "SystemConfig" WHERE "key" = $1 FOR UPDATE`,

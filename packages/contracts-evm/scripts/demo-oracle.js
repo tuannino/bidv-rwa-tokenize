@@ -2,8 +2,6 @@ const { wptSupplyCap } = require("../../shared/src/token-parameters.json");
 const { ethers } = require("hardhat");
 const { seedProjectBalances } = require("../test/helpers/seed-project-balances");
 
-// Demo một chu kỳ chia lợi nhuận LẤY SỐ TỪ ORACLE sản lượng điện.
-//   npx hardhat run scripts/demo-oracle.js
 function vnd(n) {
   return n.toLocaleString("vi-VN");
 }
@@ -11,7 +9,6 @@ function vnd(n) {
 async function main() {
   const [bank, oem, auditor, invA, invB] = await ethers.getSigners();
 
-  // Triển khai
   const wpt = await ethers.deployContract("ProjectToken", ["Wind Power Token", "WPT", 0, bank.address, wptSupplyCap]);
   const registry = await ethers.deployContract("IdentityRegistry", [bank.address]);
   const compliance = await ethers.deployContract("ModularCompliance", [bank.address]);
@@ -30,7 +27,6 @@ async function main() {
   ]);
   await wpt.grantRole(await wpt.SNAPSHOT_ROLE(), await dist.getAddress());
 
-  // KYC + phát hành: A 6000 (60%), B 4000 (40%)
   await registry.batchRegisterIdentity([invA.address, invB.address], [704, 704]);
   await seedProjectBalances(wpt, bank, bank, [
     { wallet: invA, amount: 6000n },
@@ -38,12 +34,10 @@ async function main() {
   ]);
   console.log("Phát hành WPT: A=6000 (60%), B=4000 (40%), tổng cung =", (await wpt.totalSupply()).toString());
 
-  // Yêu cầu 2 xác nhận (O&M + kiểm toán độc lập)
   await oracle.setRequiredConfirmations(2);
   await oracle.grantRole(await oracle.REPORTER_ROLE(), oem.address);
   await oracle.grantRole(await oracle.REPORTER_ROLE(), auditor.address);
 
-  // Kỳ 2026-Q1: 1.000.000 kWh × 2.000 VND/kWh, opex 200 triệu, chia 80%
   const PERIOD = 202601n;
   console.log("\n[Q1] O&M đẩy số liệu: 1.000.000 kWh × 2.000 VND, opex 200.000.000, chia 80%");
   await oracle.connect(oem).submitReading(PERIOD, 1_000_000n, 2_000n, 200_000_000n, 8000);
@@ -57,7 +51,6 @@ async function main() {
   const payout = await oracle.distributableProfitVnd(PERIOD);
   console.log("     Chia được        :", vnd(payout), "VND (80%)");
 
-  // Ngân hàng nạp VND + approve, tạo đợt chia từ oracle
   await vndToken.mint(bank.address, payout);
   await vndToken.approve(await dist.getAddress(), payout);
   await dist.createDistributionFromOracle(PERIOD);

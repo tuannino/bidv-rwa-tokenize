@@ -1,4 +1,3 @@
-// Chỉ đọc Sepolia và mô phỏng gas cục bộ; không ký/gửi giao dịch testnet.
 const fs = require('fs');
 const path = require('path');
 const { ethers, network } = require('hardhat');
@@ -16,7 +15,6 @@ const REQUIRED_CONTRACTS = [
   'OrderSettlement',
 ];
 
-/** Thao tác ví ký máy chủ gửi trong runbook OP-05: deploy, whitelist hai ví, cả vòng trình diễn. */
 const SIGNER_OPERATIONS = ['deploy', 'whitelist', 'demo-cycle'];
 
 async function signerFunding(provider, address, estimates) {

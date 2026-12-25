@@ -11,11 +11,6 @@ import type { OrderView, PermitPreparationView } from '@/lib/bank/purchase.servi
 import type { UseWalletStatusResult } from '@/lib/hooks/use-wallet-status';
 import { formatAmount } from '@/lib/format';
 
-/**
- * FE-UX-04b (design mục 3): số lời gọi action và effect của `/trade` (QĐ-2), biểu thức khoá ô và nút (QĐ-1), và
- * phần trình bày tách ra (QĐ-5) dựng bằng dữ liệu giả. Các trạng thái này không dựng được trên mock.
- */
-
 const read = (file: string) => readFileSync(join(__dirname, '..', 'src/components', file), 'utf8');
 const count = (source: string, needle: string) => source.split(needle).length - 1;
 const text = (html: string) => html.replace(/<[^>]+>/g, '');

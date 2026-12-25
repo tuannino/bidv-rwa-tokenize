@@ -7,7 +7,6 @@ import { scrollDuration, tweenTop } from '@/components/motion/landing-motion';
 import { landingChromeState } from './landing-data';
 import styles from './landing.module.css';
 
-/** Khung nội dung của trang giới thiệu: thanh trên và các khối cùng mép (QĐ-10). */
 const FRAME = 'w-[min(1200px,calc(100%-48px))]';
 
 const ANCHORS = [
@@ -17,18 +16,8 @@ const ANCHORS = [
   { href: '#minh-bach', label: 'Minh bạch' },
 ];
 
-/** FE-UX-08 QĐ-5: người dùng tự cuộn, chạm, bấm hoặc gõ phím thì dừng cuộn về đầu trang. */
 const STOP_EVENTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 
-/**
- * FE-UX-07a: thanh trên (QĐ-10) và nút về đầu trang (QĐ-8) của trang giới thiệu.
- *
- * Logo, mọi biểu tượng và form "Vào hệ thống" dựng ở server rồi truyền vào qua prop (QĐ-7, QĐ-15); tệp
- * này không nhập `lucide-react`, `cva`, `cn` hay server action, để không chung module nào với khung ngoài
- * phần layout gốc vốn đã chung, nên thêm trang này không làm Turbopack chia lại chunk của các trang có
- * khung. Một trình nghe `scroll` thụ động dùng chung, gom vào một `requestAnimationFrame` mỗi
- * khung hình; `anchorY` giữ trong ref; chỉ `setState` khi trạng thái thật sự đổi.
- */
 export function LandingChrome({
   logo,
   themeIcons,
@@ -37,7 +26,6 @@ export function LandingChrome({
 }: {
   logo: React.ReactNode;
   themeIcons: { sun: React.ReactNode; moon: React.ReactNode };
-  /** Form "Vào hệ thống" (khu vận hành), dựng ở server. */
   enter: React.ReactNode;
   toTopIcon: React.ReactNode;
 }) {
@@ -46,7 +34,6 @@ export function LandingChrome({
   const last = useRef({ anchorY: 0, navHidden: false, showTop: false });
   const logoLink = useRef<HTMLAnchorElement>(null);
   const toTopButton = useRef<HTMLButtonElement>(null);
-  /** Hàm dừng lần cuộn về đầu trang đang chạy (huỷ khung hình chờ, gỡ trình nghe); không có thì null. */
   const stopToTop = useRef<(() => void) | null>(null);
   const { resolvedTheme, setTheme } = useTheme();
   const mounted = useIsMounted();
@@ -70,7 +57,6 @@ export function LandingChrome({
       if (!frame) frame = window.requestAnimationFrame(update);
     };
     window.addEventListener('scroll', onScroll, { passive: true });
-    // Tải lại giữa trang: tính trạng thái ở khung hình đầu, không đợi lần cuộn tiếp theo.
     frame = window.requestAnimationFrame(update);
     return () => {
       window.removeEventListener('scroll', onScroll);
@@ -80,11 +66,6 @@ export function LandingChrome({
 
   useEffect(() => () => stopToTop.current?.(), []);
 
-  /**
-   * FE-UX-08 QĐ-5: chạy ngược lên đầu trang bằng `requestAnimationFrame` (cuộn mượt gốc kết thúc quá nhanh,
-   * nhìn như nhảy). Mỗi khung cuộn `instant`, vì `html:has(.root)` có `scroll-behavior: smooth`. Giảm
-   * chuyển động thì về đầu ngay. Bấm lại khi đang chạy thì chạy lại từ vị trí hiện tại.
-   */
   const toTop = () => {
     stopToTop.current?.();
     logoLink.current?.focus({ preventScroll: true });

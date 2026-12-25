@@ -8,19 +8,6 @@ import type { TokenRequestRecord } from '@/lib/store/token-request.store.port';
 import { BURN_SOURCE_LABELS } from './gates';
 import { StatusBadge } from './status-badge';
 
-/**
- * Bảng yêu cầu Mint / Burn — dùng cho thẻ "Yêu cầu đã lập" (màn Lập lệnh) và hai hàng chờ (màn
- * Phê duyệt lệnh).
- *
- * `detailHref`: có thì mã yêu cầu thành liên kết sang màn chi tiết. Màn Lập lệnh KHÔNG truyền, vì
- * màn chi tiết nằm trong khu vực Kiểm soát mà Giao dịch viên không vào được.
- *
- * `variant` (UIUX-01): `'history'` cho thẻ "Lịch sử phê duyệt", thêm cột Loại, Người duyệt, Thời
- * điểm duyệt và bỏ Thời điểm lập, Lý do. Cột Chain đứng sau Trạng thái ở cả hai biến thể.
- *
- * `loading` (FE-UX-02b): bảng chưa có dữ liệu vì đang tải; khung rỗng hiện vòng quay. Màn Phê duyệt
- * không truyền, nên vẫn hiện `emptyText` trong khung rỗng không quay như cũ.
- */
 export function RequestTable({
   rows,
   caption,
@@ -122,10 +109,6 @@ const TYPE_LABELS: Record<TokenRequestRecord['type'], string> = {
   BURN: 'Huỷ token',
 };
 
-/**
- * Một dòng kết quả theo trạng thái, đọc nguyên từ các cột máy chủ đã ghi. Xuất ra để test câu
- * từ chối (UIUX-01 A4).
- */
 export function resultText(row: TokenRequestRecord): string {
   switch (row.status) {
     case 'PENDING':

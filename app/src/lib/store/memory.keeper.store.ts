@@ -10,15 +10,6 @@ import {
 import { memoryState } from './memory.state';
 import { UniqueConstraintError } from './store.errors';
 
-/**
- * Mốc chạy tiến trình hẹn giờ trong bộ nhớ.
- *
- * ⚠️ Bản này phải NGHIÊM NGẶT NGANG bản Postgres (BE-09 QĐ-3): duy nhất
- * `(jobName, periodKey)` là toàn bộ giá trị của bảng này. Bỏ phép kiểm đó ở đây thì
- * `startRun` luôn thành công trong chế độ bộ nhớ, và mọi test "chống chạy trùng" viết trên
- * bản bộ nhớ đều xanh một cách vô nghĩa.
- */
-
 interface KeeperState {
   runs: KeeperRunRecord[];
 }

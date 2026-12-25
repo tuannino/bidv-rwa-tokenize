@@ -7,26 +7,15 @@ import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {ProjectToken} from "./tokens/ProjectToken.sol";
 
-/**
- * @title Redemption
- * @notice Mua lại / hoàn vốn: nhà đầu tư đưa WPT vào, hợp đồng đốt WPT và trả VND theo tỷ giá.
- *
- *  Luồng:
- *   - Ngân hàng nạp thanh khoản VND vào hợp đồng bằng fund().
- *   - Nhà đầu tư approve WPT cho hợp đồng, rồi gọi redeem(wptAmount).
- *   - Hợp đồng đốt WPT (burnFrom, cần allowance) và chuyển VND = wptAmount * rate cho nhà đầu tư.
- *
- *  rate = số VND cho mỗi 1 WPT (theo đơn vị nhỏ nhất của mỗi token).
- */
 contract Redemption is AccessControl, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
     bytes32 public constant MANAGER_ROLE = keccak256("MANAGER_ROLE");
 
     ProjectToken public immutable projectToken;
-    IERC20 public immutable payoutToken; // VND
+    IERC20 public immutable payoutToken;
 
-    uint256 public rate; // VND / 1 WPT
+    uint256 public rate;
     bool public paused;
 
     event Redeemed(address indexed account, uint256 wptAmount, uint256 vndAmount);
@@ -44,7 +33,6 @@ contract Redemption is AccessControl, ReentrancyGuard {
         _grantRole(MANAGER_ROLE, admin);
     }
 
-    // --- Quản trị ---
     function setRate(uint256 newRate) external onlyRole(MANAGER_ROLE) {
         require(newRate > 0, "rate = 0");
         rate = newRate;
@@ -56,27 +44,20 @@ contract Redemption is AccessControl, ReentrancyGuard {
         emit PausedUpdated(status);
     }
 
-    /// @notice Ngân hàng nạp thanh khoản VND (phải approve trước).
     function fund(uint256 amount) external onlyRole(MANAGER_ROLE) {
         payoutToken.safeTransferFrom(msg.sender, address(this), amount);
         emit Funded(msg.sender, amount);
     }
 
-    /// @notice Ngân hàng rút VND dư khỏi hợp đồng.
     function withdraw(address to, uint256 amount) external onlyRole(MANAGER_ROLE) {
         payoutToken.safeTransfer(to, amount);
         emit Withdrawn(to, amount);
     }
 
-    // --- Báo giá ---
     function quote(uint256 wptAmount) public view returns (uint256) {
         return wptAmount * rate;
     }
 
-    // --- Hoàn vốn ---
-    /**
-     * @notice Nhà đầu tư đổi WPT lấy VND. Cần approve WPT cho hợp đồng này trước.
-     */
     function redeem(uint256 wptAmount) external nonReentrant returns (uint256 vndAmount) {
         require(!paused, "dang tam dung");
         require(wptAmount > 0, "wptAmount = 0");
@@ -85,9 +66,7 @@ contract Redemption is AccessControl, ReentrancyGuard {
         vndAmount = quote(wptAmount);
         require(payoutToken.balanceOf(address(this)) >= vndAmount, "thieu thanh khoan VND");
 
-        // đốt WPT của nhà đầu tư (tiêu allowance mà nhà đầu tư đã cấp)
         projectToken.burnFrom(msg.sender, wptAmount);
-        // trả VND
         payoutToken.safeTransfer(msg.sender, vndAmount);
 
         emit Redeemed(msg.sender, wptAmount, vndAmount);

@@ -3,9 +3,6 @@ require("dotenv").config();
 const { TASK_COMPILE_SOLIDITY_GET_SOLC_BUILD } = require("hardhat/builtin-tasks/task-names");
 const { subtask } = require("hardhat/config");
 
-// T-REX pin cứng solc 0.8.17. Sandbox chặn binaries.soliditylang.org nên trỏ về
-// gói WASM cài qua npm dưới alias "solc-0817" (= solc@0.8.17).
-// Trên máy internet bình thường KHÔNG cần đoạn này — Hardhat tự tải solc.
 subtask(TASK_COMPILE_SOLIDITY_GET_SOLC_BUILD, async (args, hre, runSuper) => {
   if (args.solcVersion === "0.8.17") {
     try {
@@ -23,7 +20,6 @@ subtask(TASK_COMPILE_SOLIDITY_GET_SOLC_BUILD, async (args, hre, runSuper) => {
 const PRIVATE_KEY = process.env.PRIVATE_KEY || "";
 const accounts = PRIVATE_KEY ? [PRIVATE_KEY] : [];
 
-/** @type import('hardhat/config').HardhatUserConfig */
 module.exports = {
   solidity: {
     version: "0.8.17",

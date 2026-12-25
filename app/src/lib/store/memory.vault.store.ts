@@ -12,14 +12,6 @@ import {
   type WithdrawRequestRecord,
 } from './vault.store.port';
 
-/**
- * Vận hành vault trong bộ nhớ.
- *
- * ⚠️ Phải NGHIÊM NGẶT NGANG bản Postgres (BE-09 QĐ-3): một khoá mỗi chain, chỉ tiếp quản khoá
- * `CONFIG` treo quá hạn. Dễ tính hơn ở đây thì mọi ca "hai thao tác song song" chạy trên bản bộ nhớ
- * đều xanh vô nghĩa. Thân mỗi hàm chạy đồng bộ giữa hai lần `await`, nên kiểm và ghi là nguyên tử.
- */
-
 interface VaultState {
   locks: Map<ChainKey, VaultOperationLockRecord>;
   withdrawals: WithdrawRequestRecord[];
@@ -70,7 +62,6 @@ export function createMemoryVaultStore(): IVaultStore {
       return held ? { ...held } : null;
     },
 
-    // Ba ràng buộc duy nhất như Postgres: `(chain, clientRequestId)`, `activeChain`, `txHash`.
     async createWithdrawRequest(input) {
       const rows = state().withdrawals;
       if (rows.some((row) => row.chain === input.chain && row.clientRequestId === input.clientRequestId)) {

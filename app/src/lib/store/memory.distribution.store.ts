@@ -24,16 +24,6 @@ import {
   UniqueConstraintError,
 } from './store.errors';
 
-/**
- * Kỳ chia + hồ sơ chia trong bộ nhớ.
- *
- * ⚠️ Bản này phải NGHIÊM NGẶT NGANG bản Postgres (BE-09 QĐ-3). Ba ràng buộc duy nhất phải
- * được kiểm ở đây bằng tay, vì bộ nhớ không có ràng buộc nào tự chạy:
- *   - `DistributionPeriod.periodKey`               → mở cùng một kỳ hai lần
- *   - `DistributionPeriod.activeChain` (FE-08): hai kỳ hoạt động trên cùng chain
- *   - `(DistributionPayout.periodId, investorWallet)` → chia trùng cho một nhà đầu tư
- */
-
 interface DistributionState {
   periods: DistributionPeriodRecord[];
   payouts: DistributionPayoutRecord[];
@@ -50,7 +40,6 @@ const newestPeriodFirst = (a: DistributionPeriodRecord, b: DistributionPeriodRec
 const newestPayoutFirst = (a: DistributionPayoutRecord, b: DistributionPayoutRecord) =>
   b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
 
-/** Kỳ tạo bằng `openPeriod`/`reservePeriod` chưa gắn với kỳ nào trên chuỗi. */
 const NO_CHAIN_LINK = {
   distributorAddress: null,
   distributionId: null,
@@ -66,11 +55,9 @@ const NO_CHAIN_LINK = {
   reapprovedFrom: null,
 } as const;
 
-/** FE-08: `activeChain` suy từ trạng thái, đúng như câu cập nhật của bản Postgres. */
 const activeChainFor = (status: DistributionPeriodStatus, chain: ChainKey): ChainKey | null =>
   isActivePeriodStatus(status) ? chain : null;
 
-/** Ràng buộc duy nhất `activeChain`: dòng khác đã giữ chain này thì ném như Postgres. */
 function assertActiveChainFree(activeChain: ChainKey | null, exceptId: string | null): void {
   if (activeChain === null) return;
   if (state().periods.some((other) => other.id !== exceptId && other.activeChain === activeChain)) {
@@ -82,7 +69,6 @@ function assertActiveChainFree(activeChain: ChainKey | null, exceptId: string | 
   }
 }
 
-/** Thứ tự mở kỳ, cùng tiêu chí với bản Postgres: `openedAt`, rồi `id` khi trùng mốc. */
 const openedBefore = (a: DistributionPeriodRecord, b: DistributionPeriodRecord) =>
   a.openedAt < b.openedAt || (a.openedAt === b.openedAt && a.id < b.id);
 
@@ -104,7 +90,6 @@ export function createMemoryDistributionStore(): IDistributionStore {
     kind: 'memory',
 
     async openPeriod(period: NewDistributionPeriod): Promise<DistributionPeriodRecord> {
-      // Kiểm hết rồi mới ghi: một phép kiểm nằm sau `push` sẽ để lại kỳ nửa vời.
       const status = assertDistributionPeriodStatus(period.status ?? 'OPEN');
       const record: DistributionPeriodRecord = {
         id: randomUUID(),
@@ -150,7 +135,6 @@ export function createMemoryDistributionStore(): IDistributionStore {
     },
 
     async completeOpening(input) {
-      // Kiểm giá trị trước khi đổi bất cứ trường nào, như bản Postgres (một câu UPDATE).
       const snapshotId = assertSnapshotId(input.snapshotId);
       const totalAmount = assertAmount('totalAmount', input.totalAmount);
       const totalSupplyAt = assertAmount('totalSupplyAt', input.totalSupplyAt);
@@ -257,7 +241,6 @@ export function createMemoryDistributionStore(): IDistributionStore {
       const found = state().periods.find((period) => period.id === id);
       if (!found) return null;
 
-      // `activeChain` đổi cùng trạng thái, kiểm ràng buộc trước khi đổi trường nào.
       const activeChain = activeChainFor(next, found.chain);
       assertActiveChainFree(activeChain, found.id);
       found.status = next;
@@ -288,8 +271,6 @@ export function createMemoryDistributionStore(): IDistributionStore {
         updatedAt: now,
       }));
 
-      // Kỳ phải tồn tại: bản Postgres có khoá ngoài `DistributionPayout_periodId_fkey`,
-      // nên nhận hồ sơ trỏ vào kỳ không tồn tại ở đây là để bản bộ nhớ dễ tính hơn.
       if (!state().periods.some((period) => period.id === periodId)) {
         throw new ForeignKeyError(
           'DistributionPayout',
@@ -298,7 +279,6 @@ export function createMemoryDistributionStore(): IDistributionStore {
         );
       }
 
-      // TẤT CẢ HOẶC KHÔNG: kiểm hết ràng buộc duy nhất trước, rồi mới ghi dòng đầu tiên.
       for (const record of records) {
         const clash = state().payouts.find(
           (payout) =>
@@ -320,9 +300,6 @@ export function createMemoryDistributionStore(): IDistributionStore {
 
     async markPayout({ periodId, investorWallet, status, txHash, batchNo }) {
       const next = assertDistributionPayoutStatus(status);
-      // Khớp CHÍNH XÁC như ràng buộc duy nhất của Postgres, không hạ hoa thường: hai cách
-      // viết của một địa chỉ là hai dòng khác nhau với cơ sở dữ liệu, nên tra lỏng hơn ở
-      // đây sẽ cập nhật một dòng mà bản Postgres không cập nhật.
       const found = state().payouts.find(
         (payout) => payout.periodId === periodId && payout.investorWallet === investorWallet,
       );

@@ -5,8 +5,6 @@ import { pgQuery, type PgQuery } from './postgres.pool';
 import { UniqueConstraintError } from './store.errors';
 import type { IWalletBindingStore, WalletBindingRecord } from './wallet-binding.store.port';
 
-/** Ví đã gắn trong Postgres (`USE_MOCK_DB=false`). */
-
 interface Row {
   chain: string;
   wallet: string;
@@ -47,8 +45,6 @@ export function createPostgresWalletBindingStore(query: PgQuery = pgQuery): IWal
     },
 
     async bind({ chain, wallet, actorId, boundBy }) {
-      // Khoá chính là trọng tài: thua tranh chấp thì câu chèn không trả dòng nào, rồi đọc dòng
-      // đang có để phân biệt "đã gắn đúng hồ sơ này" với "thuộc hồ sơ khác".
       const inserted = await query<Row>(
         `INSERT INTO "WalletBinding" ("chain", "walletKey", "wallet", "actorId", "boundBy", "boundAt")
          VALUES ($1, $2, $3, $4, $5, now())

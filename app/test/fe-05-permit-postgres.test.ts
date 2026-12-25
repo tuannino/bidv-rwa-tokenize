@@ -2,14 +2,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client } from 'pg';
 import type { OrderPermit } from '@/lib/store/order.store.port';
 
-/**
- * FE-05 ca 12 (migration cột `permit`) và ca 10 phần đọc dòng hỏng, trên Postgres THẬT.
- *
- * Chạy trên một database RIÊNG dựng cho tệp này rồi xoá: ca này phải xoá cột `permit` để giả lập
- * database Neon đang chạy từ trước FE-05, làm việc đó trên database dùng chung sẽ làm đỏ các tệp
- * Postgres khác đang chạy song song.
- */
-
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 const DB_NAME = `bidv_fe05_${process.pid}`;
 const previous = {
@@ -33,7 +25,6 @@ async function admin<T>(fn: (client: Client) => Promise<T>, url = TEST_DATABASE_
   }
 }
 
-/** Mỗi lần gọi là một tiến trình mới về mặt module: bộ nhớ đệm "đã khởi tạo lược đồ" trống. */
 async function freshPool() {
   vi.resetModules();
   return import('@/lib/store/postgres.pool');
@@ -83,8 +74,6 @@ describe.skipIf(!TEST_DATABASE_URL)('FE-05 ca 12: cột permit trên Postgres th
     await (await freshPool()).pgQuery('SELECT 1');
     expect((await permitColumn()).rows).toEqual([{ data_type: 'jsonb' }]);
 
-    // Giả lập Neon đang chạy: đủ bảng, chỉ mục, ràng buộc của bản trước, chỉ thiếu cột mới. Cột
-    // SC-06 đi cùng vì cùng một lỗi: phép kiểm "sẵn sàng" trước đây không nhìn tới cột thêm sau.
     await admin(
       (c) =>
         c.query(

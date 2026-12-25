@@ -1,8 +1,4 @@
 #!/bin/sh
-# Khởi động hardhat node rồi deploy khi node đã nhận RPC.
-#
-# Vì sao không dùng `sleep 5`: trên máy chậm/CI, 5 giây có thể chưa đủ và deploy sẽ fail
-# im lặng, để lại một chain trống mà web tưởng là đã deploy.
 set -e
 
 npx hardhat node --hostname 0.0.0.0 &

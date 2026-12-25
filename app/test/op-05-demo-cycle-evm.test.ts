@@ -9,17 +9,6 @@ import type { ILedgerPort, TxResult } from '@/lib/ledger/ledger.port';
 import type { ISigner } from '@/lib/signer';
 import { placeSignedOrder } from './helpers/permit-signer';
 
-/**
- * OP-05 ca 4: vòng nghiệp vụ lượt 12 đến 13.8 của runbook (QĐ-H) trên nút Hardhat THẬT, bằng service
- * của app, khẳng định TỪNG Ô bảng "Số dư kỳ vọng" của spec. Ca 5: chạy `dod-verify-sepolia.js` trên
- * `localhost` sau deploy thì thoát lỗi QĐ-J, nonce ví ký không đổi.
- *
- * Chạy riêng một lệnh trên nút vừa dựng lại (`scripts/evm-local.sh reset`): bảng giả định vault mới
- * triển khai và hai ví mới. Ba vai trò địa chỉ của runbook dùng tài khoản mở sẵn của nút (không ví
- * mẫu `NDT001`/`NB001`): INVESTOR_WALLET là #2 (ký permit qua `eth_signTypedData_v4`, không gửi giao
- * dịch nào), PAYOUT_WALLET là #6. Lượt 13.6 là bước tay duy nhất (lệnh console mint VNDB vào quỹ).
- * Lệch bảng thì báo Supervisor kèm số đo, không sửa bảng.
- */
 const HARDHAT_RPC = process.env.TEST_HARDHAT_RPC;
 const CHAIN = 'hardhat-local' as const;
 const ADMIN = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' as const;
@@ -29,7 +18,6 @@ const PAYOUT_WALLET = '0x976EA74026E726554dB657fA54763abd0C3a0aa9' as Hex;
 const VAULT = getContractAddress(CHAIN, 'SpvPaymentVault');
 const DISTRIBUTOR = getContractAddress(CHAIN, 'ProfitDistributor');
 
-/** Bảng "Số dư kỳ vọng" của spec OP-05, theo đúng thứ tự cột. */
 const COLUMNS = ['investorWpt', 'investorVndb', 'vaultWpt', 'vaultVndb', 'netProceeds', 'lockedAmount', 'withdrawable'] as const;
 const EXPECTED: Record<string, readonly bigint[]> = {
   '13.1': [0n, 0n, 1_000_000n, 0n, 0n, 0n, 0n],
@@ -72,7 +60,6 @@ live('OP-05 ca 4: vòng trình diễn lượt 12 đến 13.8 trên nút Hardhat 
     return receipt;
   }
 
-  /** Một dòng bảng số dư đọc thẳng từ chuỗi. */
   async function row(): Promise<bigint[]> {
     const vault = (await direct.vaultStatus())!;
     const values = {
@@ -87,7 +74,6 @@ live('OP-05 ca 4: vòng trình diễn lượt 12 đến 13.8 trên nút Hardhat 
     return COLUMNS.map((column) => values[column]);
   }
 
-  /** So TỪNG ô, kèm tên cột, để lệch thì biết ngay ô nào và số đo bao nhiêu. */
   async function expectRow(turn: keyof typeof EXPECTED) {
     const measured = await row();
     expect(Object.fromEntries(COLUMNS.map((c, i) => [c, measured[i]])), `sau lượt ${turn}`).toEqual(
@@ -95,11 +81,9 @@ live('OP-05 ca 4: vòng trình diễn lượt 12 đến 13.8 trên nút Hardhat 
     );
   }
 
-  /** Điều kiện "Định danh" màn `/trade` kiểm trước khi cho xác nhận lệnh. */
   async function identityPassed(wptAmount: string, side: 'BUY' | 'SELL') {
     const { previewTrade } = await import('@/lib/bank/trade.service');
     const preview = await previewTrade({ chain: CHAIN, investorWallet: INVESTOR_WALLET, wptAmount, side });
-    // FIX-01 D2: ví chưa được ngân hàng gắn cho hồ sơ thì máy chủ chặn trước khối kiểm tra.
     if (!preview.ok && preview.code === 'WALLET_NOT_BOUND') return false;
     expect(preview.ok, preview.ok ? '' : preview.error).toBe(true);
     return preview.ok && preview.data.conditions.find((condition) => condition.key === 'identity')!.passed;
@@ -124,7 +108,6 @@ live('OP-05 ca 4: vòng trình diễn lượt 12 đến 13.8 trên nút Hardhat 
     direct = createEvmLedger(CHAIN, signer);
     investorEth = await client.getBalance({ address: INVESTOR_WALLET });
 
-    // Bước 7 runbook (ngân hàng): whitelist PAYOUT_WALLET và INVESTOR_WALLET qua màn có sẵn.
     const { onboardInvestor } = await import('@/lib/bank/mint.service');
     actAs('TELLER', 'GDV001');
     for (const wallet of [PAYOUT_WALLET, INVESTOR_WALLET]) {
@@ -144,7 +127,6 @@ live('OP-05 ca 4: vòng trình diễn lượt 12 đến 13.8 trên nút Hardhat 
   it('lượt 12: Kiểm soát viên đặt PERCENT 20%, không số cố định: hai giao dịch; màn /vault hiện PERCENT, 20%, khoá 0', async () => {
     const { getVaultOverview, saveVaultConfig } = await import('@/lib/bank/vault.service');
     actAs('CONTROLLER', 'KSV001');
-    // FIX-01 QĐ-8: Kiểm soát viên không còn đặt ví nhận; Người bán chọn ví nhận ở lượt 13.8.
     const saved = await saveVaultConfig({ chain: CHAIN, mode: 'PERCENT', percent: '20' });
     expect(saved.ok, saved.ok ? '' : saved.error).toBe(true);
     expect(saved.ok && saved.data.steps.map((step) => step.kind)).toEqual(['setPercentRate', 'setLockMode']);
@@ -232,7 +214,6 @@ live('OP-05 ca 4: vòng trình diễn lượt 12 đến 13.8 trên nút Hardhat 
       note: '',
       otp: '123456',
       clientRequestId: randomUUID(),
-      // FIX-01 G5: vault chưa có ví nhận, lệnh tự đặt ví nhận trước khi rút.
       payoutWallet: PAYOUT_WALLET,
     });
     expect(created.ok, created.ok ? '' : created.error).toBe(true);

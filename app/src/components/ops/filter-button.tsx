@@ -1,6 +1,5 @@
 import { cn } from "@/lib/utils";
 
-/** Nút lọc viên nang dùng chung của ba màn dữ liệu mẫu, dời nguyên văn từ `assets.tsx`, `kyc.tsx`, `reconciliation.tsx` (FE-UX-06a QĐ-2). */
 export function FilterBtn({
   active,
   onClick,

@@ -1,26 +1,4 @@
 #!/usr/bin/env bash
-# =============================================================================
-#  LỚP 2 - NGHIỆM THU DoD TRÊN STELLAR TESTNET (Soroban)
-#
-#  Chạy chu kỳ nghiệp vụ THẬT trên Stellar testnet và in bằng chứng số dư
-#  trước/sau cho từng bước. Dán kết quả vào checkpoint.
-#
-#  Cách chạy (từ packages/contracts-stellar):
-#     bash scripts/dod-verify-testnet.sh
-#
-#  Yêu cầu:
-#     - stellar CLI (Protocol 26/27), đã `stellar network use testnet`
-#     - Rust 1.84+ và target wasm32v1-none (chỉ cần nếu bật DEPLOY=1)
-#
-#  Biến môi trường:
-#     ADMIN_KEY      tên khóa ngân hàng trong stellar keys   (mặc định: bank)
-#     INVESTOR_KEY   tên khóa nhà đầu tư                     (mặc định: inv1)
-#     WPT_ID, VNDB_ID, ORACLE_ID, DIST_ID, REDEMPTION_ID     contract ID đã deploy
-#     DEPLOY=1       tự build + deploy + wiring bộ mới (bỏ qua các ID trên)
-#     ONLY=p4|p7|p12 chỉ chạy một luồng (mặc định chạy cả ba)
-#
-#  LƯU Ý: script tiêu XLM test và đổi trạng thái on-chain. Chỉ dùng cho testnet.
-# =============================================================================
 set -uo pipefail
 
 NETWORK="${NETWORK:-testnet}"
@@ -37,7 +15,7 @@ c_grn() { printf '\033[32m%s\033[0m\n' "$1"; }
 c_yel() { printf '\033[33m%s\033[0m\n' "$1"; }
 head1() { printf '\n%s\n  %s\n%s\n' "========================================================================" "$1" "========================================================================"; }
 
-assert_eq() { # nhãn, thực tế, kỳ vọng
+assert_eq() {
   if [ "$2" = "$3" ]; then
     c_grn "  PASS  $1: $2"
   else
@@ -48,21 +26,17 @@ assert_eq() { # nhãn, thực tế, kỳ vọng
 
 step() { STEP=$((STEP+1)); printf '  [%s] %s\n' "$STEP" "$1"; }
 
-# Gọi hàm contract (thay đổi trạng thái)
-inv() { # contract_id, source_key, args...
+inv() {
   local cid="$1"; local src="$2"; shift 2
   stellar contract invoke --id "$cid" --source "$src" --network "$NETWORK" -- "$@"
 }
 
-# Gọi hàm chỉ đọc, trả về giá trị đã bỏ dấu ngoặc kép
 read_fn() {
   local cid="$1"; shift
   stellar contract invoke --id "$cid" --source "$ADMIN_KEY" --network "$NETWORK" -- "$@" 2>/dev/null | tr -d '"'
 }
 
-# -----------------------------------------------------------------------------
 head1 "KIỂM MÔI TRƯỜNG"
-# -----------------------------------------------------------------------------
 if ! command -v stellar >/dev/null 2>&1; then
   c_red "  Không tìm thấy stellar CLI. Cài rồi chạy: stellar network use testnet"
   exit 1
@@ -85,7 +59,6 @@ if [ -z "$INV_ADDR" ]; then
 fi
 echo "  Ví nhà đầu tư:  $INVESTOR_KEY = $INV_ADDR"
 
-# -----------------------------------------------------------------------------
 if [ "${DEPLOY:-0}" = "1" ]; then
   head1 "BU3 tới BU6 - BUILD, DEPLOY, WIRING"
 
@@ -123,7 +96,7 @@ if [ "${DEPLOY:-0}" = "1" ]; then
   inv "$DIST_ID" "$ADMIN_KEY" initialize --admin_addr "$ADMIN_ADDR" --spt_token "$WPT_ID" \
       --vnd_token "$VNDB_ID" --oracle "$ORACLE_ID" >/dev/null
   inv "$REDEMPTION_ID" "$ADMIN_KEY" initialize --admin_addr "$ADMIN_ADDR" --spt_token "$WPT_ID" \
-      --vnd_token "$VNDB_ID" --rate 100000000000 >/dev/null   # 10.000 * SCALE(1e7)
+      --vnd_token "$VNDB_ID" --rate 100000000000 >/dev/null
 
   step "wiring: authorize nhà đầu tư VÀ địa chỉ hợp đồng trên cả hai token"
   for who in "$INV_ADDR" "$DIST_ID" "$REDEMPTION_ID"; do
@@ -140,7 +113,6 @@ if [ "${DEPLOY:-0}" = "1" ]; then
   echo "  REDEMPTION_ID=$REDEMPTION_ID"
 fi
 
-# Kiểm đủ ID
 for v in WPT_ID VNDB_ID; do
   eval "val=\${$v:-}"
   [ -n "$val" ] || { c_red "  Thiếu $v. Đặt biến môi trường hoặc chạy DEPLOY=1."; exit 1; }
@@ -156,7 +128,6 @@ if [ "$SYM" != "WPT" ]; then
   c_yel "  WARN  ký hiệu là '$SYM', kỳ vọng 'WPT' (nợ P1 đổi tên chưa xong)"
 fi
 
-# -----------------------------------------------------------------------------
 if [ -z "$ONLY" ] || [ "$ONLY" = "p4" ]; then
   head1 "P4 - PHÁT HÀNH WPT"
   BEFORE=$(read_fn "$WPT_ID" balance --id "$INV_ADDR")
@@ -173,7 +144,6 @@ if [ -z "$ONLY" ] || [ "$ONLY" = "p4" ]; then
   assert_eq "số dư WPT sau mint" "$AFTER" "$((BEFORE + 100))"
 fi
 
-# -----------------------------------------------------------------------------
 if [ -z "$ONLY" ] || [ "$ONLY" = "p7" ]; then
   head1 "P7 - CHIA LỢI TỨC (pull + snapshot)"
   [ -n "${ORACLE_ID:-}" ] && [ -n "${DIST_ID:-}" ] || { c_red "  Thiếu ORACLE_ID / DIST_ID"; exit 1; }
@@ -214,7 +184,6 @@ if [ -z "$ONLY" ] || [ "$ONLY" = "p7" ]; then
   fi
 fi
 
-# -----------------------------------------------------------------------------
 if [ -z "$ONLY" ] || [ "$ONLY" = "p12" ]; then
   head1 "P12 - TẤT TOÁN"
   [ -n "${REDEMPTION_ID:-}" ] || { c_red "  Thiếu REDEMPTION_ID"; exit 1; }
@@ -255,7 +224,6 @@ if [ -z "$ONLY" ] || [ "$ONLY" = "p12" ]; then
   inv "$REDEMPTION_ID" "$ADMIN_KEY" set_paused --paused false >/dev/null
 fi
 
-# -----------------------------------------------------------------------------
 head1 "TỔNG KẾT NGHIỆM THU"
 echo "  Bước đã chạy: $STEP     Kiểm tra thất bại: $FAIL"
 echo

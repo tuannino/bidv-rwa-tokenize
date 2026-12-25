@@ -1,11 +1,6 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
 import sampleWallets from '../../packages/shared/src/sample-wallets.json';
 
-/**
- * FE-23: Nhà đầu tư rút VNDB tới ví nhận đã whitelist ở `/withdraw` (chỉ project `mock`: máy chủ chuyển
- * thay ví trình duyệt). Tự dựng dữ liệu, không phụ thuộc thứ tự tệp: Giao dịch viên định danh ví NB001
- * (ví nhận) và ví mẫu NDT001 ở `/wallet-binding`, rồi nạp VNDB cho NDT001 ở màn Nạp VNDB.
- */
 const INVESTOR = sampleWallets.wallets.NDT001;
 const RECEIVER = sampleWallets.wallets.NB001;
 

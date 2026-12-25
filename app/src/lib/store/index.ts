@@ -51,11 +51,6 @@ export {
   assertStatus,
   ForeignKeyError,
   InvalidStatusError,
-  /**
-   * Re-export vì tầng nghiệp vụ PHẢI biết giới hạn này: `createPayouts` ném lỗi khi lô vượt
-   * ngưỡng, nên BE-06 chia lô ghi theo đúng con số ở đây. Buộc nghiệp vụ nhập từ
-   * `store/store.errors` là mời gọi việc gõ lại một hằng số thứ hai cho cùng giới hạn.
-   */
   MAX_BULK_ROWS,
   type StoreKind,
   StoreUsageError,
@@ -199,19 +194,6 @@ export type {
 
 export { resetMemoryStore } from './memory.store';
 
-/**
- * Factory cho từng cổng lưu trữ, chọn theo cờ `USE_MOCK_DB`:
- *   true  (mặc định) -> bộ nhớ, chạy được ở free-tier.
- *   false            -> Postgres qua DATABASE_URL (docker compose).
- *
- * Vì sao MỖI cổng một factory chứ không một `getStore()` trả về tất cả (BE-09 QĐ-1):
- * nghiệp vụ chỉ nhận đúng cổng nó cần, nên một service chia lợi nhuận không cầm trong tay
- * hàm ghi lệnh mua. Thêm cổng thứ năm cũng không phải sửa chữ ký nào đang dùng.
- *
- * Cache theo tiến trình: hai bản Postgres dùng chung một pool ở `postgres.pool.ts`, còn
- * hai bản bộ nhớ dùng chung `globalThis` ở `memory.state.ts`, nên cache ở đây chỉ để không
- * dựng lại đối tượng, không ảnh hưởng dữ liệu.
- */
 const cache: {
   txn?: ITxnStore;
   order?: IOrderStore;
@@ -239,14 +221,6 @@ export function getOrderStore(): IOrderStore {
   return cache.order;
 }
 
-/**
- * Cổng kỳ chia lợi nhuận. `lib/bank/distribution.service.ts` gọi từ BE-06.
- *
- * Hai ràng buộc duy nhất là nơi giữ đúng đắn, KHÔNG phải phép kiểm trước khi ghi: `periodKey` chặn
- * mở cùng một kỳ hai lần, `(periodId, investorWallet)` chặn chia trùng cho một nhà đầu tư. BE-06
- * vẫn đọc trước khi ghi, nhưng chỉ để khỏi tốn một ảnh chụp trên chuỗi cho lời gọi chắc chắn
- * trượt — đọc rồi ghi không chặn được hai tiến trình song song.
- */
 export function getDistributionStore(): IDistributionStore {
   cache.distribution ??= wantsMemoryStore()
     ? createMemoryDistributionStore()
@@ -254,7 +228,6 @@ export function getDistributionStore(): IDistributionStore {
   return cache.distribution;
 }
 
-/** Cổng đợt tất toán đầy đủ và đợt thu hồi PoC BE-05. */
 export function getSettlementStore(): ISettlementStore {
   cache.settlement ??= wantsMemoryStore()
     ? createMemorySettlementStore()
@@ -262,39 +235,21 @@ export function getSettlementStore(): ISettlementStore {
   return cache.settlement;
 }
 
-/**
- * Cổng lần chạy định kỳ. `lib/bank/distribution-trigger.service.ts` gọi từ BE-07.
- *
- * Ràng buộc duy nhất `(jobName, periodKey)` là TRỌNG TÀI chống hai vòng chạy trùng, không phải
- * một phép kiểm trong mã: BE-07 gọi `startRun` TRƯỚC khi làm gì và coi lỗi trùng ràng buộc là
- * tín hiệu "một bản khác đã nhận việc này". Đọc trước bằng `findRun` rồi mới ghi thì hai bản
- * cùng nhận một lịch sẽ cùng thấy "chưa chạy" và cùng chạy.
- */
 export function getKeeperStore(): IKeeperStore {
   cache.keeper ??= wantsMemoryStore() ? createMemoryKeeperStore() : createPostgresKeeperStore();
   return cache.keeper;
 }
 
-/**
- * Cổng tham số hệ thống. KHÔNG có `@pending`: `lib/bank/config.service.ts` gọi ngay ở BE-04.
- */
 export function getConfigStore(): IConfigStore {
   cache.config ??= wantsMemoryStore() ? createMemoryConfigStore() : createPostgresConfigStore();
   return cache.config;
 }
 
-/** Cổng dự án. `lib/bank/issuance.service.ts` đọc `totalSupply` từ đây ngay ở BE-04. */
 export function getProjectStore(): IProjectStore {
   cache.project ??= wantsMemoryStore() ? createMemoryProjectStore() : createPostgresProjectStore();
   return cache.project;
 }
 
-/**
- * Cổng yêu cầu Mint / Burn (BE-12). `lib/bank/token-request.service.ts` gọi ngay.
- *
- * Trọng tài chống hai lần duyệt là `transitionRequest` (câu `UPDATE` có điều kiện trạng thái),
- * không phải phép đọc trước trong nghiệp vụ.
- */
 export function getTokenRequestStore(): ITokenRequestStore {
   cache.tokenRequest ??= wantsMemoryStore()
     ? createMemoryTokenRequestStore()
@@ -302,19 +257,11 @@ export function getTokenRequestStore(): ITokenRequestStore {
   return cache.tokenRequest;
 }
 
-/**
- * Cổng vận hành vault (BE-13): khoá vận hành bền theo chain. Trọng tài chống hai thao tác vault
- * song song là câu ghi lấy khoá, không phải phép đọc trước trong nghiệp vụ.
- */
 export function getVaultStore(): IVaultStore {
   cache.vault ??= wantsMemoryStore() ? createMemoryVaultStore() : createPostgresVaultStore();
   return cache.vault;
 }
 
-/**
- * Cổng ví đã gắn cho hồ sơ (FIX-01 QĐ-1). Trọng tài "một ví một hồ sơ trên một chain" là khoá chính
- * `(chain, walletKey)`, không phải phép đọc trước trong nghiệp vụ.
- */
 export function getWalletBindingStore(): IWalletBindingStore {
   cache.walletBinding ??= wantsMemoryStore()
     ? createMemoryWalletBindingStore()
@@ -322,10 +269,6 @@ export function getWalletBindingStore(): IWalletBindingStore {
   return cache.walletBinding;
 }
 
-/**
- * Cổng lệnh rút VNDB của Nhà đầu tư (FE-23 QĐ-6). Trọng tài "một lệnh đang dở mỗi ví" và "một mã
- * giao dịch một lệnh" là ràng buộc duy nhất, không phải phép đọc trước trong nghiệp vụ.
- */
 export function getPaymentWithdrawStore(): IPaymentWithdrawStore {
   cache.paymentWithdraw ??= wantsMemoryStore()
     ? createMemoryPaymentWithdrawStore()
@@ -333,7 +276,6 @@ export function getPaymentWithdrawStore(): IPaymentWithdrawStore {
   return cache.paymentWithdraw;
 }
 
-/** IN-01: bộ nhớ đệm sự kiện chuỗi; chọn cùng chế độ lưu trữ với các cổng khác. */
 export function getChainEventStore(): IChainEventStore {
   cache.chainEvent ??= wantsMemoryStore()
     ? createMemoryChainEventStore()
@@ -341,13 +283,6 @@ export function getChainEventStore(): IChainEventStore {
   return cache.chainEvent;
 }
 
-/**
- * Xoá cache của MỌI cổng.
- *
- * Một hàm cho tất cả, không phải một hàm mỗi cổng: test đổi `USE_MOCK_DB` rồi chỉ xoá cache
- * của một cổng sẽ để các cổng còn lại trỏ vào bản cũ, và triệu chứng là một test đỏ tuỳ
- * theo thứ tự chạy.
- */
 export function resetStoreCache(): void {
   cache.txn = undefined;
   cache.order = undefined;

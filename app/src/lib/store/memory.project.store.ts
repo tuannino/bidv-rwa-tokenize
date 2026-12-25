@@ -12,16 +12,6 @@ import {
 import { configuredProjectSeeds } from './configured-seed-data';
 import { assertAmount, UniqueConstraintError } from './store.errors';
 
-/**
- * Dự án đã token hoá, trong bộ nhớ — mặc định, chạy được ở free-tier.
- *
- * ⚠️ Bản này phải NGHIÊM NGẶT NGANG bản Postgres (BE-09 QĐ-3), kể cả ràng buộc duy nhất
- * `Project_tokenSymbol_key`: bản bộ nhớ cho tạo hai dự án cùng mã token thì demo free-tier
- * chạy được một luồng mà demo VPS từ chối.
- *
- * Dữ liệu khởi tạo nạp từ `seed-data.ts` — CÙNG nguồn với bản Postgres.
- */
-
 interface ProjectState {
   projects: ProjectRecord[];
 }
@@ -45,16 +35,6 @@ const state = (): ProjectState =>
     };
   });
 
-/**
- * Ràng buộc `Project_tokenSymbol_chain_key`: một mã token chỉ có MỘT dòng TRÊN MỘT CHUỖI.
- *
- * Kiểm cả `chain`, không chỉ `tokenSymbol`: cùng một token tồn tại độc lập trên từng chuỗi (xem
- * lập luận ở `prisma/schema.prisma`). Bỏ `chain` khỏi phép kiểm sẽ làm bản bộ nhớ NGHIÊM hơn bản
- * Postgres — nó từ chối một dòng mà Postgres nhận, và triệu chứng là test đỏ chỉ ở chế độ bộ nhớ.
- *
- * So sánh CHÍNH XÁC, không hạ chữ thường: ràng buộc duy nhất của Postgres so chuỗi chính xác, nên
- * hạ chữ thường ở đây lại làm bản bộ nhớ nghiêm hơn theo một chiều khác.
- */
 function assertSymbolFree(tokenSymbol: string, chain: ChainKey): void {
   const clash = state().projects.find(
     (project) => project.tokenSymbol === tokenSymbol && project.chain === chain,
@@ -67,11 +47,6 @@ function assertSymbolFree(tokenSymbol: string, chain: ChainKey): void {
   );
 }
 
-/**
- * Ghi mốc phát hành ĐỒNG BỘ nếu dự án chưa có mốc: dùng trong thao tác chốt yêu cầu Mint bản bộ
- * nhớ (HF-05), cùng điều kiện câu `UPDATE` của bản Postgres: `issuedAt` còn rỗng; dự án còn
- * `DRAFT` thì sang `ISSUED` như `markIssued`. Mốc đã có thì không làm gì, không phải lỗi.
- */
 export function stampIssuedInMemory(id: string, issuedAt: string): void {
   const found = state().projects.find((project) => project.id === id);
   if (!found || found.issuedAt !== null) return;
@@ -80,7 +55,6 @@ export function stampIssuedInMemory(id: string, issuedAt: string): void {
   found.updatedAt = new Date().toISOString();
 }
 
-/** Được SettlementStore gọi trong cùng đoạn đồng bộ để đóng dự án nguyên tử với đợt thu hồi. */
 export function closeProjectInMemory(id: string): boolean {
   const found = state().projects.find((project) => project.id === id);
   if (!found) return false;
@@ -98,7 +72,6 @@ export function createMemoryProjectStore(): IProjectStore {
     kind: 'memory',
 
     async createProject(project: NewProject): Promise<ProjectRecord> {
-      // Mọi phép kiểm chạy TRƯỚC mọi thay đổi trạng thái.
       assertSymbolFree(project.tokenSymbol, project.chain);
       const now = new Date().toISOString();
       const record: ProjectRecord = {
@@ -126,13 +99,10 @@ export function createMemoryProjectStore(): IProjectStore {
 
     async markIssued({ id, issuedAt, contractAddress }) {
       const found = state().projects.find((project) => project.id === id);
-      // Điều kiện GIỐNG câu UPDATE của bản Postgres: còn DRAFT và chưa có `issuedAt`. Không
-      // dòng nào khớp -> `null`, và người gọi phải dừng.
       if (!found || found.status !== 'DRAFT' || found.issuedAt !== null) return null;
 
       found.status = 'ISSUED';
       found.issuedAt = issuedAt;
-      // `undefined` = không chạm cột; `null` = xoá giá trị cũ. Giữ đúng phân biệt của bản Postgres.
       if (contractAddress !== undefined) found.contractAddress = contractAddress;
       found.updatedAt = new Date().toISOString();
       return { ...found };

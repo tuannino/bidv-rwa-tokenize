@@ -1,11 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * FE-UX-05a: Tổng quan Người bán (`/seller`) và Danh sách giao dịch (`/seller/transactions`). Chỉ chạy trên project
- * `mock` (không có trong `testMatch` của project `hardhat`), vai Người bán; KHÔNG đổi dữ liệu, không giả định có lệnh.
- * Luồng có lệnh mua, bán, rút do `ops-transactions.spec.ts`, `vault-withdraw.spec.ts` phủ.
- */
-
 async function actAsSeller(context: BrowserContext, baseURL: string) {
   await context.addCookies([
     { name: 'bidv_channel', value: 'seller', url: baseURL },
@@ -13,7 +7,6 @@ async function actAsSeller(context: BrowserContext, baseURL: string) {
   ]);
 }
 
-/** Chữ của `main` sau khi bỏ các `select` (lựa chọn của ô lọc không tính là chữ đang tải). */
 const mainText = (page: Page) =>
   page.getByRole('main').evaluate((main) => {
     const copy = main.cloneNode(true) as HTMLElement;
@@ -21,10 +14,6 @@ const mainText = (page: Page) =>
     return copy.textContent ?? '';
   });
 
-/**
- * "Tải xong" như nhau ở mốc và nhánh mới: `networkidle`, rồi `/seller` hết chữ "Đang đọc số liệu";
- * `/seller/transactions` hết `[data-loading]` và hết chữ "Đang tải…" ngoài `select` (bản mốc chưa có `data-loading`).
- */
 async function openPage(page: Page, path: '/seller' | '/seller/transactions') {
   await page.goto(path);
   await page.waitForLoadState('networkidle');
@@ -36,15 +25,10 @@ async function openPage(page: Page, path: '/seller' | '/seller/transactions') {
   }
 }
 
-/** Chờ hydrate trước mọi `selectOption` (cách `wallet-connect.spec.ts:33`). */
 async function waitForHydration(page: Page) {
   await expect(page.locator('button[title^="Chuyển sang"]')).toBeVisible();
 }
 
-/**
- * Số `role` trong `main` đo trên `release/ui-v2` @ 11160f1 TRƯỚC khi sửa, bằng chính ca 1, ca 2 chạy trên máy chủ MỚI
- * trong lượt e2e mock đầy đủ (spec chép vào bản mốc).
- */
 type RoleCount = { status: number; note: number; alert: number };
 const ROLE_COUNTS: Record<'/seller' | '/seller/transactions', RoleCount> = {
   '/seller': { status: 0, note: 0, alert: 0 },
@@ -59,7 +43,6 @@ async function countRoles(page: Page, path: string) {
   return counts;
 }
 
-/** Nhãn ô Trạng thái khi lọc Loại "Rút", theo thứ tự `WITHDRAW_STATUSES` (chép cứng, không nhập tệp `'use client'`). */
 const WITHDRAW_OPTIONS = [
   'Mọi trạng thái',
   'Đang đặt ví nhận',
@@ -174,7 +157,6 @@ test.describe('FE-UX-05a Tổng quan và Danh sách giao dịch của Người b
     }
   });
 
-  /** Số action khi mở màn (QĐ-2), cách đếm như `fix-04-noi-du-lieu-that.spec.ts`, thêm chờ 1 giây. */
   test('ca 4: mở mỗi màn đúng 1 action', async ({ browser, baseURL }) => {
     for (const path of ['/seller', '/seller/transactions']) {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });

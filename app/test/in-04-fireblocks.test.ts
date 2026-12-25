@@ -7,18 +7,6 @@ import { keccak256, type Hex } from 'viem';
 import { MOCK_VAULT_ADDRESS } from '@bidv/shared';
 import { FakeFireblocks, type Broadcaster } from './helpers/fake-fireblocks';
 
-/**
- * IN-04: ký Mint, Burn qua Fireblocks (Vault Account), công tắc "Lưu ký Fireblocks".
- *
- * Bộ nhớ trên chain `mock`, trừ ca ghi rõ Postgres. Không khoá Fireblocks thật nào: khách REST được kiểm
- * bằng máy chủ HTTP cục bộ với cặp khoá RSA sinh lúc chạy (ca 1, 2); luồng duyệt dùng khách giả
- * `FakeFireblocks`, "phát lên chuỗi" bằng chính ledger mock để số liệu token đổi đúng.
- *
- * Vỏ bọc `@/lib/ledger`: chain `mock` (và `hardhat-local`, ánh xạ vào trạng thái mock cho ca 5b) có thêm
- * ba phương thức Lưu ký Fireblocks giả (D1, D2, D2b); mọi lời gọi khoá máy chủ (`mint`,
- * `mintInitialSupply`, `burn`) được đếm ở `ledgerFake.serverSends`.
- */
-
 const ledgerFake = vi.hoisted(() => ({
   token: '0x000000000000000000000000000000000000C0DE',
   roles: { minter: true, agent: true },
@@ -101,7 +89,6 @@ const { roleHomeHref } = await import('@/components/layout/role-home');
 
 const CHAIN = 'mock';
 const SPV = MOCK_VAULT_ADDRESS;
-/** Vault Fireblocks giả (tài khoản Hardhat #7): chỉ là địa chỉ, không khoá. */
 const VAULT = '0x14dC79964da2C08b23698B3D3cc7Ca32193d9955';
 const CONFIG = {
   baseUrl: 'https://fireblocks.test',
@@ -112,7 +99,6 @@ const CONFIG = {
   configRef: configRefOf('https://fireblocks.test', 'api-key-thu'),
 };
 
-/** "Phát lên chuỗi" của khách giả: chạy đúng lời gọi đã chuẩn bị trên ledger mock gốc, ghi lại giao dịch. */
 const mockBroadcaster: Broadcaster = async (call) => {
   const prepared = ledgerFake.prepared.get(call.data);
   if (!prepared) throw new Error('Khách giả nhận lời gọi chưa được chuẩn bị.');
@@ -199,7 +185,6 @@ async function setCustody(enabled: boolean) {
   expect(result.ok, result.ok ? '' : result.error).toBe(true);
 }
 
-/** Phát hành nền bằng khoá máy chủ khi công tắc còn tắt, rồi bật công tắc, lập một yêu cầu Mint. */
 async function fireblocksMint(amount = 10n): Promise<string> {
   await issueDirect(1_000n);
   await setCustody(true);
@@ -228,7 +213,6 @@ beforeEach(async () => {
   resetMemoryStore();
   resetStoreCache();
   process.env.USE_MOCK_DB = 'true';
-  // Chờ mã một lần hỏi rồi thôi: ca nào cần "chậm" thì khách giả giữ giao dịch.
   process.env.FIREBLOCKS_HASH_WAIT_MS = '1';
   resetServerEnvCache();
   fb = new FakeFireblocks(mockBroadcaster);
@@ -259,10 +243,6 @@ afterEach(() => {
   resetServerEnvCache();
   resetStoreCache();
 });
-
-// =============================================================================
-//  B. Khách REST (ca 1, 2) trên máy chủ HTTP cục bộ, khoá RSA sinh lúc chạy
-// =============================================================================
 
 const { privateKey: PEM, publicKey: PUBLIC_PEM } = generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -437,10 +417,6 @@ describe('IN-04 ca 1, 2: khách REST và JWT', () => {
   });
 });
 
-// =============================================================================
-//  A. Cấu hình (ca 3), công tắc (ca 4), cách thực hiện (ca 5)
-// =============================================================================
-
 describe('IN-04 ca 3: fireblocksConfig và bảng chain', () => {
   const setEnv = (values: Record<string, string>) => {
     setFireblocksConfigForTest(null);
@@ -474,7 +450,6 @@ describe('IN-04 ca 3: fireblocksConfig và bảng chain', () => {
   });
 
   it('PEM sai thì null kèm lý do không chứa khoá', () => {
-    // Thân giả rõ ràng (base64 của "KhongPhaiKhoa"), không phải một phần khoá nào.
     const body = 'S2hvbmdQaGFpS2hvYQ==';
     for (const pem of [
       `-----BEGIN RSA PRIVATE KEY-----\\n${body}\\n-----END RSA PRIVATE KEY-----`,
@@ -602,7 +577,6 @@ describe('IN-04 ca 5b: mức approveTokenRequest', () => {
     expect((await find(mintId)).custodyContext).toMatchObject({ assetId: 'ASSET_MOCK', vaultId: '11', chain: 'mock' });
     expect((await find(burnId)).custodyContext).toMatchObject({ assetId: 'ASSET_HH', vaultId: '11', chain: 'hardhat-local' });
 
-    // Đổi cấu hình toàn cục NGAY SAU lúc chiếm quyền (ở bước mô phỏng): thân POST vẫn theo bối cảnh đã ghi.
     const third = await draft(mintInput(3n));
     ledgerFake.onPrepare = () => {
       setFireblocksConfigForTest({ config: { ...CONFIG, vaultId: '99' }, chainAssets: { mock: 'ASSET_DOI' } });
@@ -611,10 +585,6 @@ describe('IN-04 ca 5b: mức approveTokenRequest', () => {
     expect(fb.creates[2]).toMatchObject({ externalTxId: third, assetId: 'ASSET_MOCK', vaultId: '11' });
   });
 });
-
-// =============================================================================
-//  C. Thực hiện qua Fireblocks (ca 6, 7)
-// =============================================================================
 
 describe('IN-04 ca 6: classifyFireblocksTx', () => {
   const tx = (status: string, txHash: string | null = null, subStatus: string | null = null) => ({
@@ -742,10 +712,6 @@ describe('IN-04 ca 7: submitViaFireblocks với phụ thuộc giả', () => {
   });
 });
 
-// =============================================================================
-//  Mức lần duyệt (ca 7b), đối soát (ca 8), công tắc tắt và chain ngoài bảng (ca 9, 10)
-// =============================================================================
-
 const yearsAgo = (id: string) => {
   const state = memoryState('tokenRequest', () => ({ requests: [] as Array<{ id: string; decidedAt: string | null }> }));
   const row = state.requests.find((request) => request.id === id);
@@ -820,7 +786,6 @@ describe('IN-04 ca 7b: lần duyệt qua Fireblocks (bộ nhớ, chain mock tron
   });
 
   it('sau khi gọi tạo: getById luôn ném, attachCustodyTxId ném, saveTxn ném sau khi có mã: đều còn EXECUTING, không FAILED', async () => {
-    // getById luôn ném (khách giữ giao dịch, chưa có mã).
     let id = await fireblocksMint();
     fb.hold = true;
     fb.getByIdError = new Error('mạng');
@@ -828,7 +793,6 @@ describe('IN-04 ca 7b: lần duyệt qua Fireblocks (bộ nhớ, chain mock tron
     expect(result.ok && result.data.status).toBe('EXECUTING');
     expect((await find(id)).status).toBe('EXECUTING');
 
-    // attachCustodyTxId ném; khách giả luôn trả trạng thái chờ tới hết thời gian chờ.
     fb.getByIdError = null;
     vi.spyOn(getTokenRequestStore(), 'attachCustodyTxId').mockRejectedValue(new Error('ghi lỗi'));
     id = await draft(mintInput(5n));
@@ -837,7 +801,6 @@ describe('IN-04 ca 7b: lần duyệt qua Fireblocks (bộ nhớ, chain mock tron
     expect((await find(id)).custodyTxId).toBeNull();
     vi.restoreAllMocks();
 
-    // saveTxn ném sau khi có mã: lần duyệt giữ EXECUTING; đối soát sau đó COMPLETED, vẫn 0 dòng Txn.
     fb.hold = false;
     const saveTxn = vi.spyOn(getStore(), 'saveTxn').mockRejectedValueOnce(new Error('ghi Txn lỗi'));
     id = await draft(mintInput(3n));
@@ -959,10 +922,6 @@ describe('IN-04 ca 15: đường về trang của vai', () => {
   });
 });
 
-// =============================================================================
-//  Ca 16, 17, 18, 18b
-// =============================================================================
-
 describe('IN-04 ca 16: cấu hình đổi khi còn EXECUTING', () => {
   it.each([
     ['đổi baseUrl', { configRef: configRefOf('https://khac.test', CONFIG.apiKey) }],
@@ -1082,10 +1041,6 @@ describe('IN-04 ca 18b: QĐ-8b ở nhánh kết quả lỗi', () => {
   });
 });
 
-// =============================================================================
-//  Postgres (ca 19, rồi ca 11): database riêng của tệp, xoá khi xong
-// =============================================================================
-
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 const DB_NAME = `bidv_in04_${process.pid}`;
 
@@ -1161,7 +1116,6 @@ describe.skipIf(!TEST_DATABASE_URL)('IN-04 ca 19, 11: Postgres', () => {
       if (reconciling) return;
       await fb.release();
       reconciling = reconcile(id);
-      // Nhường lượt để đối soát chạy song song tới lần tra của nó.
       await new Promise((resolve) => setTimeout(resolve, 20));
     };
     const approved = await approve(id);

@@ -16,11 +16,6 @@ async function actAs(context: BrowserContext, baseURL: string, role: AccountRole
   ]);
 }
 
-/**
- * Khối hồ sơ FE-24 chỉ đọc. FIX-01 F1: khối nhập ví (ô "Dùng địa chỉ ví mới", nút "Dùng ví đang kết
- * nối", nút "Lưu") đã bỏ; ô "Ví thanh toán" nằm trong khối hồ sơ, chỉ hiện ví và nhãn định danh. Liên
- * kết "Kết nối ví" là `<a>`, nên phép kiểm "không có nút hay ô nhập" vẫn khoanh cả khối hồ sơ.
- */
 const profileBlock = (page: Page) => page.getByRole('main').locator('[data-account-role]');
 
 test.describe('FE-24 — Thông tin tài khoản', () => {
@@ -49,7 +44,6 @@ test.describe('FE-24 — Thông tin tài khoản', () => {
       const main = page.getByRole('main');
       await expect(profileBlock(page)).toBeVisible();
 
-      // F1: khối nhập ví cũ không còn ở bất kỳ vai nào.
       await expect(main.getByLabel('Dùng địa chỉ ví mới')).toHaveCount(0);
       await expect(main.getByRole('button', { name: 'Lưu' })).toHaveCount(0);
       await expect(main.getByRole('heading', { name: /^Ví thanh toán trên chain/ })).toHaveCount(0);
@@ -57,7 +51,6 @@ test.describe('FE-24 — Thông tin tài khoản', () => {
         await expect(main.locator('[data-payment-wallet]')).toHaveCount(0);
         return;
       }
-      // F2: project `mock` hiện ví mẫu của hồ sơ, nhãn "Đã định danh".
       await expect(main.locator('[data-payment-wallet]')).toHaveText(/^0x[0-9a-fA-F]{40}$/);
       await expect(main.locator('[data-wallet-bound="true"]')).toHaveText('Đã định danh');
     });

@@ -1,4 +1,3 @@
-# Giữ build context gọn: node_modules/artifact/cache không bao giờ cần trong image.
 **/node_modules
 **/.next
 **/.open-next

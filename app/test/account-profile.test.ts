@@ -79,8 +79,6 @@ describe('FE-24 — nguồn hồ sơ bốn vai', () => {
     }
   });
 
-  // FIX-01 QĐ-2: một hàm chủ ví cho mọi hồ sơ khách hàng; ví người bán thuộc hồ sơ người bán, không
-  // bao giờ khớp hồ sơ nhà đầu tư.
   it('khối trước lệnh tra đúng hồ sơ bằng ví, không khớp ví người bán', async () => {
     const investor = findOwnAccountProfile('INVESTOR', ACTORS.INVESTOR);
     expect(investor?.kind).toBe('CUSTOMER');

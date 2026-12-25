@@ -2,20 +2,11 @@ import { createWalletClient, custom, type EIP1193Provider, type Hex } from 'viem
 import { SignerUnavailableError } from './signer.port';
 import { createWalletSigner } from './wallet.signer';
 
-/**
- * Gửi giao dịch rút VNDB mà máy chủ đã lập, bằng VÍ CỦA NHÀ ĐẦU TƯ (FE-23 QĐ-1).
- *
- * Đi qua `createWalletSigner` (LUẬT #2): account dạng `json-rpc`, ví giữ khoá và tự trả phí gas, viem
- * chỉ chuyển yêu cầu `eth_sendTransaction` sang ví. Kiểm tài khoản đang chọn và chain của ví TRƯỚC khi
- * máy chủ giữ chỗ lần gửi (`beginPaymentSend`), để lỗi loại này không tiêu lệnh.
- */
-
 export interface WalletTarget {
   from: string;
   chainId: number;
 }
 
-/** Tài khoản đang chọn đúng ví gửi và ví đang ở đúng chain; sai thì ném lỗi có câu rõ. */
 export async function assertWalletReady(provider: EIP1193Provider | undefined, target: WalletTarget) {
   const account = await createWalletSigner(provider).getAccount();
   if (account.address.toLowerCase() !== target.from.toLowerCase()) {
@@ -34,7 +25,6 @@ export async function assertWalletReady(provider: EIP1193Provider | undefined, t
   return account;
 }
 
-/** Gửi `txRequest` qua ví; trả mã giao dịch. Người dùng từ chối thì lỗi gốc (mã 4001) đi ra nguyên vẹn. */
 export async function sendPaymentTransferWithWallet(
   provider: EIP1193Provider | undefined,
   request: WalletTarget & { to: Hex; data: Hex },

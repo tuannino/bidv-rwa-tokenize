@@ -8,13 +8,7 @@ import { RecallSteps } from '@/components/recall/steps';
 import type { RecallPhaseKind } from '@/lib/bank/recall-phase';
 import type { TokenRequestStatus } from '@/lib/store/token-request.store.port';
 
-/**
- * FE-UX-02b (design mục 3): sắc hồ sơ thu hồi và giai đoạn đợt; khối kiểm tra giữ dấu cách giữa nhãn
- * và kết quả; nhãn trạng thái yêu cầu token có sắc; bước thu hồi có `data-state`, `data-tone`.
- */
-
 describe('FE-UX-02b case-tone', () => {
-  // Bảng design mục 2. `Record<..., ...>` nên thêm trạng thái mới mà quên dòng ở đây là lỗi typecheck.
   const CASES: Record<CaseRowStatus, ReturnType<typeof caseTone>> = {
     NOTIFIED: 'warn',
     CONFIRMED: 'info',
@@ -45,7 +39,6 @@ describe('FE-UX-02b case-tone', () => {
   });
 });
 
-/** Chữ hiển thị: bỏ thẻ HTML, gộp khoảng trắng như trình duyệt. */
 const visibleText = (html: string) => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 
 describe('FE-UX-02b khối kiểm tra và nhãn trạng thái yêu cầu token', () => {

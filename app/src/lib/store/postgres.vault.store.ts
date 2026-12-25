@@ -15,8 +15,6 @@ import {
   type WithdrawStatus,
 } from './vault.store.port';
 
-/** Vận hành vault trong Postgres (`USE_MOCK_DB=false`). */
-
 interface LockRow {
   chain: string;
   kind: string;
@@ -78,8 +76,6 @@ export function createPostgresVaultStore(query: PgQuery = pgQuery): IVaultStore 
     kind: 'prisma',
 
     async acquireOperationLock({ chain, kind, refId, actor, takeOverConfigBefore, takeOverRecallBefore }) {
-      // MỘT câu: chèn khi chưa ai giữ; trùng khoá chính thì chỉ ghi đè khi cả hai là `CONFIG` và
-      // khoá cũ đã treo quá mốc tiếp quản. Không có dòng trả về nghĩa là thua.
       const rows = await mapPgConstraintError(() =>
         query<LockRow>(
           `INSERT INTO "VaultOperationLock" ("chain","kind","refId","actor","acquiredAt")
@@ -161,7 +157,6 @@ export function createPostgresVaultStore(query: PgQuery = pgQuery): IVaultStore 
     async transitionWithdrawRequest({ id, from, to, txHash, payoutTxHash, reason }) {
       assertWithdrawTransition(from, to);
       const terminal = WITHDRAW_TERMINAL_STATUSES.includes(to);
-      // MỘT câu có điều kiện trạng thái: về trạng thái cuối thì `activeChain` về NULL cùng lúc.
       const rows = await mapPgConstraintError(() =>
         query<WithdrawRow>(
           `UPDATE "WithdrawRequest"

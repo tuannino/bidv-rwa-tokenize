@@ -4,12 +4,6 @@ pragma solidity ^0.8.20;
 import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
 import {IIdentityRegistry} from "../interfaces/IIdentityRegistry.sol";
 
-/**
- * @title IdentityRegistry
- * @notice ERC-3643-shaped identity registry for the PoC, without ONCHAINID or claims.
- * @dev Read selectors match T-REX v4.1.6. Write functions intentionally accept only
- * wallet and country because this PoC has no ONCHAINID identity contract.
- */
 contract IdentityRegistry is AccessControl, IIdentityRegistry {
     bytes32 public constant AGENT_ROLE = keccak256("AGENT_ROLE");
 

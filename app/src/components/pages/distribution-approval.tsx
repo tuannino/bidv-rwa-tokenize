@@ -37,22 +37,8 @@ import { amount, APPROVAL_STATUS, PERIOD_STATUS, short } from '@/components/dist
 import { approvalStatusTone, payoutStatusTone, periodStatusTone, runStatusTone } from '@/components/distribution/status-tone';
 import { TxLink } from '@/components/distribution/tx-link';
 
-/**
- * Màn CHIA LỢI NHUẬN (FE-08 QĐ-F).
- *
- * Hiệu năng: khi mở và khi tải lại sau một thao tác, màn gọi ĐÚNG MỘT server action
- * (`getDistributionPageAction`, ba phần với kết quả riêng); Next xếp hàng action nối tiếp nên ba action
- * là ba lượt Worker chờ nhau (HF-01). Đổi trang lịch sử, xem hồ sơ một kỳ mới gọi action riêng.
- *
- * Mọi con số do máy chủ trả về (quỹ, dự kiến theo `shareOf`, kỳ hoạt động, lý do chưa duyệt được);
- * màn chỉ hiển thị và định dạng. Kiểm soát viên duyệt TỔNG SỐ của kỳ; danh sách dự kiến chỉ để
- * tham khảo (QĐ-G). Nút khoá trong lúc một thao tác đang chạy; tải lại trang đọc lại trạng thái bền
- * nên tiếp tục được từ kỳ `OPENING`, vault `SENT`, hồ sơ `SENT`.
- */
-
 const when = (value: string | null) => (value ? new Date(value).toLocaleString('vi-VN') : 'chưa có');
 
-/** Câu xác nhận bắt buộc của QĐ-F, giữ nguyên văn. */
 export const CONFIRM_SCOPE =
   'Kiểm soát viên duyệt tổng số VNDB của kỳ; danh sách và tỷ lệ chỉ là dự kiến. Quyền hưởng cuối cùng chốt theo ảnh chụp trên chuỗi lúc mở kỳ.';
 export const CONFIRM_TRANSFER = 'bấm duyệt sẽ chuyển tiền';
@@ -74,7 +60,6 @@ const OUTCOME: Record<DistributionApprovalView['outcome'], string> = {
   ALREADY_RUNNING: 'Một lượt khác đang chạy cho kỳ này; tải lại sau.',
 };
 
-/** Tiêu đề thẻ có biểu tượng tròn (FE-UX-03b QĐ-6). */
 function CardHeading({ icon, children, className }: { icon: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
     <CardTitle className={cn('flex items-center gap-2.5 text-base', className)}>
@@ -84,10 +69,8 @@ function CardHeading({ icon, children, className }: { icon: React.ReactNode; chi
   );
 }
 
-/** Chữ thay cho nhãn khi trạng thái rỗng: chữ thường, không dựng `Badge` (FE-UX-03b QĐ-4). */
 const none = (text: string) => <span className="text-muted-foreground">{text}</span>;
 
-/** Hộp xác nhận trước mọi lần duyệt: nói rõ phạm vi duyệt và việc bấm sẽ chuyển tiền (QĐ-F, QĐ-G). */
 function ConfirmDialog({
   open,
   title,
@@ -176,7 +159,6 @@ function HistoryCard({
   runLog,
 }: {
   chain: ChainKey;
-  /** Trang 1 của lịch sử, đọc cùng lượt mở màn. */
   initial: Result<PageView<DistributionHistoryRow>>;
   runLog: Result<DistributionRunLogView[]>;
 }) {
@@ -184,7 +166,6 @@ function HistoryCard({
   const [selected, setSelected] = useState<string | null>(null);
   const [data, setData] = useState<{ page: number; result: Result<PageView<DistributionHistoryRow>> } | null>(null);
 
-  /** Đổi trang là thao tác của người xem: lúc đó mới gọi action riêng cho trang lịch sử. */
   function goTo(next: number) {
     setPage(next);
     if (next === 1) return;
@@ -195,7 +176,6 @@ function HistoryCard({
 
   const result = page === 1 ? initial : data?.page === page ? data.result : null;
   const pages = result?.ok ? Math.max(1, Math.ceil(result.data.total / result.data.pageSize)) : 1;
-  // Thẻ "Lịch chạy" tách riêng ngay dưới, vẫn do thành phần này trả (FE-UX-03b QĐ-6): cùng dữ liệu, không gọi thêm.
   return (
     <>
       <Card aria-label="Lịch sử kỳ chia">
@@ -294,7 +274,6 @@ export function DistributionApprovalPage() {
 
   useEffect(() => {
     let cancelled = false;
-    // ĐÚNG MỘT action khi mở và khi tải lại: ba phần, mỗi phần một kết quả riêng.
     void getDistributionPageAction({ chain, page: 1, pageSize: HISTORY_PAGE_SIZE, runLimit: 20 }).then((result) => {
       if (!cancelled) setLoaded({ key, result });
     });
@@ -304,7 +283,6 @@ export function DistributionApprovalPage() {
   }, [chain, key]);
 
   const pageData = loaded?.key === key ? loaded.result : null;
-  // Lỗi của cả lượt (dữ liệu vào sai) thì mọi khối cùng hiện lỗi đó; còn lại mỗi khối một kết quả.
   const fresh = pageData === null ? null : pageData.ok ? pageData.data.overview : pageData;
   const data = fresh?.ok ? fresh.data : null;
 
@@ -354,7 +332,6 @@ export function DistributionApprovalPage() {
         <Alert tone="bad" role="alert">{fresh.error}</Alert>
       ) : data ? (
         <>
-          {/* Quỹ chia (4 ô) và thẻ Duyệt chia cùng một lưới 12 cột từ 1100 px; dưới đó một cột. */}
           <div className="grid gap-4 min-[1100px]:grid-cols-12">
             {!data.supported ? (
               <Card className="min-[1100px]:col-span-12">
@@ -433,7 +410,6 @@ export function DistributionApprovalPage() {
                 {data.forecast!.truncated && (
                   <Alert tone="warn" role="alert">Danh sách người nhận bị cắt nên không đầy đủ; nút duyệt bị khoá.</Alert>
                 )}
-                {/* Bảng cuộn dọc tối đa 280 px: lớp nhắm khung bảng sẵn có của `ui/table` (requirements QĐ-6). */}
                 <div className="overflow-hidden rounded-[18px] bg-card px-2 [&_[data-slot=table-container]]:max-h-[280px] [&_[data-slot=table-container]]:overflow-y-auto">
                   <Table aria-label="Người nhận dự kiến">
                     <TableHeader className="sticky top-0 z-10 bg-card"><TableRow>

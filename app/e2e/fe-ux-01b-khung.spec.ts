@@ -1,10 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * FE-UX-01b: khung giao diện. Thanh bên thẻ nổi 270 px, thu gọn 88 px và nhớ lựa chọn; thanh đầu chỉ
- * còn tên màn, "Kết nối ví", nút Sáng Tối; dưới 1100 px thanh bên là ngăn kéo. Chain mock, máy chủ
- * bản build. Mỗi ca chạy trong context mới (không mang `localStorage` của ca khác).
- */
 type Role = 'TELLER' | 'CONTROLLER' | 'INVESTOR' | 'SELLER';
 
 const CHANNEL: Record<Role, string> = {
@@ -21,7 +16,6 @@ async function actAs(context: BrowserContext, baseURL: string, role: Role) {
   ]);
 }
 
-/** Nút theme chỉ hiện sau khi hydrate (`useIsMounted`), dùng làm mốc "trang đã chạy JS". */
 async function open(page: Page, path: string) {
   await page.goto(path);
   await expect(page.locator('button[title^="Chuyển sang"]')).toBeVisible();
@@ -35,7 +29,6 @@ test.describe('FE-UX-01b khung giao diện', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await actAs(context, baseURL!, 'TELLER');
     const hydration: string[] = [];
-    // Mọi lỗi console và lỗi trang (ví dụ thuộc tính SVG sai làm trình duyệt báo "Expected number").
     const errors: string[] = [];
     page.on('console', (message) => {
       if (/hydrat/i.test(message.text())) hydration.push(message.text());
@@ -51,7 +44,6 @@ test.describe('FE-UX-01b khung giao diện', () => {
 
     await page.reload();
     await expect(page.locator('button[title^="Chuyển sang"]')).toBeVisible();
-    // Lần đo ĐẦU sau khi trang chạy JS: đã là 88 px, không đo dần (hiệu ứng chỉ bật sau lần bấm).
     expect(await asideWidth(page)).toBe(88);
     await expect(page.getByRole('button', { name: 'Mở rộng thanh bên', exact: true })).toBeVisible();
     expect(hydration).toEqual([]);
@@ -88,7 +80,6 @@ test.describe('FE-UX-01b khung giao diện', () => {
       await actAs(context, baseURL!, role);
       const page = await context.newPage();
       await open(page, path);
-      // Thanh đầu của khung (màn có thể có `header` riêng trong nội dung, ví dụ thẻ ở `/draft`).
       const header = page.locator('header:has(button[title^="Chuyển sang"])');
       await expect(header, path).toHaveCount(1);
       await expect(header.locator('p').first(), path).toHaveText(title);
@@ -127,7 +118,6 @@ test.describe('FE-UX-01b khung giao diện', () => {
 
     await menu.click();
     await expect(aside).toBeVisible();
-    // Lớp phủ phủ cả màn; bấm vào phần không bị thanh bên che (bên phải).
     await page.locator('[data-shell-overlay]').click({ position: { x: 370, y: 420 } });
     await expect(aside).toBeHidden();
 
@@ -176,10 +166,8 @@ test.describe('FE-UX-01b khung giao diện', () => {
     const toggle = page.getByRole('complementary').getByRole('switch', { name: 'Lưu ký Fireblocks' });
     await expect(toggle).toBeVisible();
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
-    // Máy chủ e2e không cấu hình Fireblocks: công tắc khoá, gợi ý đúng câu của `CustodyToggle`.
     await expect(toggle).toBeDisabled();
     await expect(toggle).toHaveAttribute('title', 'Chưa cấu hình Fireblocks');
-    // Không đặt `FIREBLOCKS_CHAIN_ASSETS` thì bảng chain rỗng: đúng một câu của `custodyNotes`.
     const notes = page.locator('#custody-toggle-notes');
     await expect(toggle).toHaveAttribute('aria-describedby', 'custody-toggle-notes');
     await expect(notes.locator('p')).toHaveText(['Không áp dụng cho chain này']);

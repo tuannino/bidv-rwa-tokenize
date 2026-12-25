@@ -5,27 +5,12 @@ import { sha256, toBytes } from 'viem';
 import { chainFamily } from '@/lib/chains/registry';
 import { serverEnv } from '@/lib/config/env';
 
-/**
- * IN-04: cấu hình Lưu ký Fireblocks (Vault Account), đọc từ biến môi trường đã kiểm ở `config/env.ts`.
- *
- * Hai phần đọc ĐỘC LẬP (requirements A2):
- * - `fireblocksConfig()`: khoá API, khoá riêng RSA, vault. Thiếu hay sai là `config: null` kèm lý do.
- * - `fireblocksChainScope()`: bảng `chain:assetId`, nguồn DUY NHẤT của bảng chain. Đọc được cả khi
- *   thiếu khoá, để công tắc đang bật mà thiếu khoá vẫn chặn đúng lần duyệt (QĐ-13).
- *
- * Câu lý do KHÔNG BAO GIỜ chứa khoá: chỉ nêu trường nào thiếu hay sai dạng.
- */
-
 export interface FireblocksConfig {
   baseUrl: string;
-  /** Bí mật. Chỉ khách REST đọc. */
   apiKey: string;
-  /** Bí mật: PEM PKCS#8. Chỉ khách REST đọc. */
   privateKeyPem: string;
   vaultId: string;
-  /** Địa chỉ EVM của vault (người gửi giao dịch trên chuỗi). */
   vaultAddress: string;
-  /** 16 ký tự hex đầu của SHA-256(`baseUrl|apiKey`): nhận ra cấu hình đã đổi, không lộ khoá (QĐ-14). */
   configRef: string;
 }
 
@@ -41,7 +26,6 @@ const PEM_HEADER = '-----BEGIN PRIVATE KEY-----';
 const PEM_FOOTER = '-----END PRIVATE KEY-----';
 const PKCS1_HEADER = '-----BEGIN RSA PRIVATE KEY-----';
 
-/** Lý do PEM không dùng được, hoặc `null` khi đúng dạng PKCS#8 base64. Không trả lại nội dung khoá. */
 export function pemProblem(pem: string): string | null {
   if (pem.includes(PKCS1_HEADER)) {
     return 'FIREBLOCKS_SECRET_KEY là khoá dạng PKCS#1 (BEGIN RSA PRIVATE KEY); đổi sang PKCS#8 bằng openssl pkcs8 -topk8 -nocrypt.';
@@ -58,7 +42,6 @@ export function pemProblem(pem: string): string | null {
   return null;
 }
 
-/** Phần thân DER của khoá PKCS#8 (người gọi đã kiểm bằng `pemProblem`). */
 export function pemToDer(pem: string): Uint8Array<ArrayBuffer> {
   const start = pem.indexOf(PEM_HEADER) + PEM_HEADER.length;
   const body = pem.slice(start, pem.indexOf(PEM_FOOTER)).replace(/\s+/g, '');
@@ -73,10 +56,6 @@ export const configRefOf = (baseUrl: string, apiKey: string): string =>
 
 let override: { config: FireblocksConfig | null; chainAssets?: Partial<Record<ChainKey, string>> } | null = null;
 
-/**
- * CHỈ dùng trong test (requirements B4): thay cấu hình đọc từ biến môi trường. Có `chainAssets` thì
- * bảng chain lấy đúng bảng đó, KHÔNG qua bước kiểm họ EVM (test đưa được `mock` vào). `null` là bỏ ghi đè.
- */
 export function setFireblocksConfigForTest(
   value: { config: FireblocksConfig | null; chainAssets?: Partial<Record<ChainKey, string>> } | null,
 ): void {
@@ -120,11 +99,6 @@ export function fireblocksConfig(): FireblocksConfigRead {
   };
 }
 
-/**
- * Bảng chain dùng Fireblocks (requirements A2): MỌI phần tử phải đúng dạng `chain:assetId`, chain là
- * ChainKey họ EVM, không trùng chain. CHỈ MỘT phần tử sai là cả bảng `ok: false`: không bỏ phần tử sai
- * rồi dùng phần còn lại, vì như vậy chain bị gõ sai sẽ âm thầm quay về khoá máy chủ.
- */
 export function fireblocksChainScope(): FireblocksChainScope {
   if (override?.chainAssets) return { ok: true, chainAssets: { ...override.chainAssets } };
   return parseChainAssets(serverEnv().fireblocksChainAssets);

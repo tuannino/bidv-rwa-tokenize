@@ -4,11 +4,6 @@ import { useId, useReducer, type KeyboardEvent } from 'react';
 import { WPT_TOKEN_SYMBOL } from '@/lib/config/issue-terms';
 import { cn } from '@/lib/utils';
 
-/**
- * UIUX-02: ô chọn token có gõ lọc ở đầu màn nghiệp vụ. CHỈ là giao diện: chưa nối dữ liệu, chưa
- * gửi mã token lên action (nợ MT-05, bỏ chọn dự án ngầm; xem docs/20261102_NO_KY_THUAT_DA_TOKEN.md).
- * Mọi chuyển trạng thái nằm trong hàm thuần `tokenScopeReducer` để kiểm được không cần DOM.
- */
 export interface TokenScopeToken {
   tokenSymbol: string;
   projectName?: string;
@@ -16,13 +11,10 @@ export interface TokenScopeToken {
 
 export interface TokenScopeOption {
   tokenSymbol: string;
-  /** Tên dự án hoặc tên loại token, dùng để hiển thị và để lọc. */
   name?: string;
-  /** Có thì dòng bị khoá, hiện thẻ chữ mờ này. */
   unsupportedTag?: string;
 }
 
-/** Loại token đã có trong định hướng nhưng chưa hỗ trợ: luôn hiện, luôn khoá (tới MT-07, thực thể loại token). */
 const UNSUPPORTED: TokenScopeOption = {
   tokenSymbol: 'TCC',
   name: 'Tokenized Carbon Credit',
@@ -31,7 +23,6 @@ const UNSUPPORTED: TokenScopeOption = {
 
 const DEFAULT_TOKENS: readonly TokenScopeToken[] = [{ tokenSymbol: WPT_TOKEN_SYMBOL }];
 
-/** Danh sách sau khi lọc (QĐ-2b): không phân biệt hoa thường; mã bắt đầu bằng truy vấn, rồi mã chứa, rồi tên chứa. */
 export function tokenScopeOptions(tokens: readonly TokenScopeToken[], query: string): TokenScopeOption[] {
   const all: TokenScopeOption[] = [
     ...tokens.map((t) => ({ tokenSymbol: t.tokenSymbol, name: t.projectName })),
@@ -61,12 +52,9 @@ export interface TokenScopeProps {
 
 export interface TokenScopeState extends TokenScopeProps {
   selected: string;
-  /** Chữ trong ô. */
   text: string;
-  /** Chữ người dùng ĐÃ GÕ; `null` khi vừa mở hoặc đã đóng: hiện đủ danh sách. */
   query: string | null;
   open: boolean;
-  /** Chỉ số dòng đang trỏ trong danh sách đã lọc, -1 là chưa trỏ. */
   active: number;
 }
 
@@ -100,11 +88,6 @@ const closed = (state: TokenScopeState): TokenScopeState => ({
   text: state.selected,
 });
 
-/**
- * Chuyển trạng thái (requirements QĐ-2c, QĐ-3c). Bị khoá thì mọi thao tác người dùng không làm gì;
- * props đổi từ bên ngoài thì đóng danh sách và chọn lại theo `value`, hoặc giữ token đang chọn nếu
- * còn trong danh sách, hoặc token đầu tiên, hoặc rỗng.
- */
 export function tokenScopeReducer(state: TokenScopeState, action: TokenScopeAction): TokenScopeState {
   if (action.type === 'sync') {
     const listChanged = keyOf(action.tokens) !== keyOf(state.tokens);
@@ -160,7 +143,6 @@ export function TokenScopeSelect({
 }) {
   const listId = useId();
   const [state, dispatch] = useReducer(tokenScopeReducer, { tokens, value, disabled }, initTokenScope);
-  // Props đổi từ bên ngoài: đồng bộ ngay trong lần dựng này (không dùng effect, tránh một khung hình lệch).
   if (keyOf(tokens) !== keyOf(state.tokens) || value !== state.value || disabled !== state.disabled) {
     dispatch({ type: 'sync', tokens, value, disabled });
   }
@@ -198,7 +180,6 @@ export function TokenScopeSelect({
         placeholder={tokens.length === 0 ? 'Chưa có token' : undefined}
         value={state.text}
         onChange={(event) => dispatch({ type: 'type', text: event.target.value })}
-        // Chọn sẵn toàn bộ chữ khi vào ô hoặc bấm vào ô: gõ là thay, không nối vào token đang hiện.
         onFocus={(event) => event.currentTarget.select()}
         onClick={(event) => {
           event.currentTarget.select();

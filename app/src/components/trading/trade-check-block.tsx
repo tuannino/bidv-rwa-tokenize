@@ -3,12 +3,6 @@ import { Alert } from '@/components/ui/alert';
 import { WalletNotBoundNotice } from '@/components/investor/wallet-not-bound-notice';
 import type { TradePreviewState } from './gates';
 
-/**
- * Khối kiểm tra trước lệnh: năm điều kiện theo tài liệu (FE-25 việc 5).
- *
- * Hiện ĐÚNG `conditions` của `previewTradeAction`, không tự đánh giá điều kiện nào: khối này và lần
- * đặt lệnh thật đi qua cùng bộ kiểm ở máy chủ.
- */
 export function TradeCheckBlock({ preview, wallet }: { preview: TradePreviewState; wallet: string }) {
   return (
     <section aria-label="Khối kiểm tra trước lệnh" className="space-y-3">

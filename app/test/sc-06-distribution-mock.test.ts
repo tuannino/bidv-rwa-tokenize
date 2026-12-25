@@ -12,14 +12,6 @@ import {
 import { createMockLedger, resetMockLedger, seedMockLedger } from '@/lib/ledger/mock.adapter';
 import type { ILedgerPort } from '@/lib/ledger/ledger.port';
 
-/**
- * SC-06 ca 13: mock ngang hàng `ProfitDistributor` (quỹ một chiều, sổ dự trữ, chống trùng nhãn,
- * hạn nhận, đóng kỳ trả về quỹ) và chuyển đổi CHÍNH XÁC trạng thái mock cũ.
- *
- * Số liệu giống hệt ca 3, 4, 5 của `packages/contracts-evm/test/sc-06-chia-loi-nhuan.test.js`:
- * A giữ 60 WPT, B giữ 40 WPT trên tổng cung 100.
- */
-
 const SPV = '0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65';
 const A = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const B = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';
@@ -34,7 +26,6 @@ async function holders(): Promise<ILedgerPort> {
   return ledger;
 }
 
-/** Nạp quỹ như "chuyển VNDB thường vào hợp đồng": cộng thêm vào số dư hiện tại. */
 async function deposit(ledger: ILedgerPort, amount: bigint) {
   seedMockLedger({ profitPool: (await ledger.profitPoolBalance()) + amount });
 }
@@ -125,7 +116,6 @@ describe('SC-06 ca 13: mock ngang hàng quỹ chia một chiều', () => {
   });
 });
 
-/** Kho trạng thái giữ đúng một đối tượng đã giải mã, như kho Postgres đọc một dòng JSONB. */
 function storeOver(initial: MockLedgerState): MockLedgerStateStore {
   let current = initial;
   return {
@@ -142,10 +132,6 @@ function storeOver(initial: MockLedgerState): MockLedgerStateStore {
   };
 }
 
-/**
- * JSON trạng thái lưu TRƯỚC SC-06: không có `distributionLedger`, ảnh chụp mang `distributable`
- * và tập `paid`. Kỳ ở ảnh chụp 3 có 1.000.000, A (60%) đã nhận 600.000.
- */
 function legacyJson(): Record<string, unknown> {
   const state = createDefaultMockLedgerState();
   state.balances.set(A.toLowerCase(), 60n);

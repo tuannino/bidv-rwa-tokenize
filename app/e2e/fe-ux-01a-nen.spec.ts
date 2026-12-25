@@ -1,10 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * FE-UX-01a: nền giao diện. Mặc định Sáng, token màu, font Roboto và Roboto Condensed (`font-code`),
- * độ bo của thành phần nền, không còn `font-mono` ngoài khung. Chain mock, máy chủ bản build.
- * Mỗi ca chạy trong context mới của Playwright nên không mang theo lựa chọn theme của ca khác.
- */
 type Role = 'TELLER' | 'CONTROLLER' | 'INVESTOR' | 'SELLER';
 
 const CHANNEL: Record<Role, string> = {
@@ -21,7 +16,6 @@ async function actAs(context: BrowserContext, baseURL: string, role: Role) {
   ]);
 }
 
-/** Mở màn và chờ tiêu đề chính hiện, tức trang đã vẽ xong phần nội dung. */
 async function open(page: Page, path: string) {
   await page.goto(path);
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
@@ -55,7 +49,6 @@ test.describe('FE-UX-01a nền giao diện', () => {
     await open(page, '/');
     const result = await page.evaluate(async () => {
       await document.fonts.ready;
-      // Tên họ font do next/font sinh, đọc từ biến --font-roboto (phần tử đầu, bỏ dấu nháy).
       const variable = getComputedStyle(document.documentElement).getPropertyValue('--font-roboto');
       const family = variable.split(',')[0].trim().replace(/^["']|["']$/g, '');
       await document.fonts.load(`500 14px "${family}"`);
@@ -78,7 +71,6 @@ test.describe('FE-UX-01a nền giao diện', () => {
     const code = page.getByRole('main').locator('.font-code').first();
     await expect(code).toHaveText('/mint');
     expect(await code.evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Condensed');
-    // Tailwind đặt lớp tiện ích trong `@layer utilities` nên phải tìm cả quy tắc lồng bên trong.
     const hasRule = await page.evaluate(() => {
       const found = (rules: CSSRuleList): boolean =>
         Array.from(rules).some((rule) =>
@@ -98,8 +90,6 @@ test.describe('FE-UX-01a nền giao diện', () => {
   });
 
   test('ca 5: Card bo 22 px, Button bo tròn hoàn toàn với nền xanh ngọc', async ({ page, context, baseURL }) => {
-    // Màn `/` không dùng Card hay Button của components/ui (thẻ số liệu và nút "Phát hành WPT" là
-    // phần tử riêng của màn), nên kiểm trên `/draft` của cùng vai: có Card và nút chính "Gửi duyệt".
     await actAs(context, baseURL!, 'TELLER');
     await open(page, '/draft');
     const card = page.getByRole('main').locator('[data-slot="card"]').first();
@@ -132,14 +122,12 @@ test.describe('FE-UX-01a nền giao diện', () => {
       await actAs(context, baseURL!, role);
       const page = await context.newPage();
       await open(page, path);
-      // Chờ phần đọc dữ liệu sau hydrate vẽ xong để đếm cả phần tử hiện muộn.
       await page.waitForLoadState('networkidle');
       const counts = await page.evaluate(() => {
         const all = Array.from(document.querySelectorAll('.font-mono'));
         return { outside: all.filter((el) => !el.closest('aside')).length, total: all.length };
       });
       expect(counts.outside, path).toBe(0);
-      // Màn đã vẽ đủ: có ít nhất một phần tử dùng lớp mới.
       expect(await page.locator('.tabular-nums, .font-code').count(), path).toBeGreaterThan(0);
       await context.close();
     }

@@ -28,15 +28,6 @@ import { SellerWithdrawRow } from '@/components/seller/seller-withdraw-row';
 import { useSellerOverview } from '@/components/seller/use-seller-overview';
 import { TokenScopeSelect } from '@/components/token/token-scope-select';
 
-/**
- * Màn TẠO LỆNH RÚT NGƯỜI BÁN (FE-21 việc 10–15, BE-13 QĐ-I, FIX-01 G1 tới G6).
- *
- * Số dư, phần khoá và phần được rút là SỐ THẬT của vault trên chuỗi (`getSellerOverview`). Người bán
- * chọn ví nhận ngay ở lệnh (điền sẵn ví đang đặt trên vault); ví khác ví đang đặt thì hệ thống gửi
- * thêm một giao dịch đặt ví nhận trước khi rút. Bấm "Tạo lệnh rút" thì máy chủ kiểm ví nhận TRƯỚC khi
- * mở hộp mã một lần. Không thu phí trong PoC: số nhận bằng số rút.
- */
-
 function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
@@ -55,11 +46,9 @@ export function SellerWithdrawPage() {
 
   const { address } = useAccount();
   const [form, setForm] = useState({ amount: '', purpose: '', note: '' });
-  /** Ví nhận người dùng đã sửa, theo chain; chưa sửa thì dùng ví đang đặt trên vault (G1). */
   const [payoutDraft, setPayoutDraft] = useState<{ chain: string; value: string } | null>(null);
   const [payoutError, setPayoutError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
-  /** Hộp mã một lần dùng chung: tạo lệnh mới, hoặc gửi rút cho lệnh đã đặt ví nhận (G6). */
   const [dialog, setDialog] = useState<
     | { kind: 'create'; wallet: string }
     | { kind: 'continue'; id: string; amount: string; wallet: string }
@@ -70,7 +59,6 @@ export function SellerWithdrawPage() {
     if (!open) setDialog(null);
   };
   const [otp, setOtp] = useState('');
-  /** Sinh MỘT lần cho mỗi lần mở hộp xác nhận: bấm lại hay gửi lại trong cùng lần đó không tạo lệnh thứ hai. */
   const [clientRequestId, setClientRequestId] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; message: string } | null>(null);
@@ -79,7 +67,6 @@ export function SellerWithdrawPage() {
 
   useEffect(() => {
     let cancelled = false;
-    // Mở lại màn là một lần đối soát (QĐ-E): lệnh dở được chốt theo chuỗi trước khi hiển thị.
     void reconcileAndListMyWithdrawRequestsAction({ chain }).then((result) => {
       if (cancelled) return;
       setRequests(result.ok ? { key: chain, rows: result.data, error: null } : { key: chain, rows: [], error: result.error });
@@ -96,7 +83,6 @@ export function SellerWithdrawPage() {
   const changesPayout =
     payoutInput.trim() !== '' && payoutInput.trim().toLowerCase() !== (vaultPayoutWallet ?? '').toLowerCase();
   const quote = withdrawable !== null ? quoteWithdraw(form.amount, withdrawable) : null;
-  // G2b: vault chưa có ví nhận vẫn rút được: ví nhận do chính lệnh rút đặt.
   const blocker =
     withdrawable === null
       ? 'Chain này chưa có vault thanh toán: chưa rút được.'
@@ -119,7 +105,6 @@ export function SellerWithdrawPage() {
   const set = (name: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((prev) => ({ ...prev, [name]: e.target.value }));
 
-  /** G2: kiểm ví nhận ở máy chủ trước; không đạt thì hiện câu dưới ô, không mở hộp mã một lần. */
   const openConfirm = async () => {
     setChecking(true);
     setFeedback(null);

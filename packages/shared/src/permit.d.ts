@@ -2,7 +2,6 @@ export type PermitAddress = `0x${string}`;
 
 export interface PermitTypedDataInput {
   tokenName: string;
-  /** Version EIP-712 đọc từ `eip712Domain()` của token. Bắt buộc, thiếu thì ném lỗi. */
   version: string;
   chainId: number | bigint;
   verifyingContract: PermitAddress;

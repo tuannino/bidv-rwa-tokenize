@@ -29,14 +29,6 @@ import { HoverHint } from "@/components/layout/hover-hint";
 import { SampleDataNote } from "@/components/ui/sample-data-note";
 import { FilterBtn } from "@/components/ops/filter-button";
 
-/**
- * Danh mục **dự án điện gió** đã token hoá.
- *
- * Mọi màu đi qua theme token (`var(--chart-*)`, `border-border`, `text-foreground`...)
- * để đọc được ở cả light và dark — xem `.kiro/steering/frontend.md`.
- */
-
-/** Màu badge theo vùng, lấy từ bảng chart token (green · teal · sky). */
 const REGION_CHART_VAR: Record<ProjectRegion, string> = {
   ONSHORE_HIGHLAND: "var(--chart-1)",
   ONSHORE_COASTAL: "var(--chart-5)",
@@ -52,7 +44,6 @@ const STATUS_DOT: Record<ProjectStatus, string> = {
 const nf = (value: number, digits = 0) =>
   value.toLocaleString("vi-VN", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-/** Bảng sát mép thẻ (`Card` không đệm): ô đầu và cuối cách mép như thanh lọc. */
 const TABLE_EDGE = "[&_td:first-child]:pl-4 [&_th:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:last-child]:pr-4";
 
 type FilterRegion = "ALL" | ProjectRegion;
@@ -78,7 +69,6 @@ export function AssetsPage() {
           <SampleDataNote />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {/* QĐ-5: chưa có hành động, khoá kèm chú thích. */}
           <Button
             variant="ghost"
             size="icon"
@@ -124,7 +114,6 @@ export function AssetsPage() {
         </div>
       </div>
 
-      {/* Số liệu tổng quan danh mục */}
       <div className="grid gap-4 min-[640px]:grid-cols-2 min-[1100px]:grid-cols-4">
         <Kpi
           icon={<Wind />}
@@ -157,7 +146,6 @@ export function AssetsPage() {
       </div>
 
       <Card className="gap-0 py-0">
-        {/* Bộ lọc */}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-border px-4 py-3">
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-muted-foreground">Vùng:</span>
@@ -283,13 +271,6 @@ function ProjectRow({ project }: { project: WindProject }) {
   );
 }
 
-/**
- * Link tới explorer của **chain đang chọn**.
- *
- * Trước đây trỏ cứng vào explorer của một chain đã bị loại khỏi dự án (SPEC §1),
- * nên sai với mọi chain hiện tại. Chain cục bộ/mock không có explorer nào biết tới,
- * nên hiện hash dạng chữ kèm giải thích thay vì một link chắc chắn 404.
- */
 function TxLink({ txHash }: { txHash: string }) {
   const { chain } = useSelectedChain();
   const url = explorerTxUrl(chain, txHash);

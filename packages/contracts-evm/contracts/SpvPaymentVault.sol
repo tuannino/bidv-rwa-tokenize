@@ -9,20 +9,6 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {ProjectToken} from "./tokens/ProjectToken.sol";
 
-/**
- * @title SpvPaymentVault
- * @notice Giữ WPT/VNDB của SPV, quyết toán theo lệnh tin cậy và cưỡng chế phần VNDB được giữ lại.
- * @dev Các biên tin cậy của bản thử phải được hiểu trước khi cấp vai:
- *  - MATCHER_ROLE là đặc quyền: vault không tự chứng minh chân token vào; matcher phải kéo tài sản
- *    của nhà đầu tư vào vault trong cùng giao dịch trước khi gọi quyết toán.
- *  - Khoá ký máy chủ có thể dùng AGENT_ROLE của ProjectToken và BURNER_ROLE của VNDToken để chạm
- *    tài sản ngoài luật khoá; đường agent burn/forcedTransfer cố ý vẫn hoạt động.
- *  - DEFAULT_ADMIN_ROLE cấp được mọi vai và bản thử dùng cùng một khoá cho admin/withdrawer.
- *    payoutWallet chỉ ngăn nhập nhầm đích, không bảo vệ khi khoá máy chủ bị lộ.
- *  - closePeriod tin số distributedPrev do người có CONFIG_ROLE cung cấp.
- *  - PERCENT làm tròn xuống bằng Math.mulDiv. UNSET khoá toàn bộ để khoảng trống giữa triển khai và
- *    cấu hình rơi về phía an toàn; quyết toán mua/bán không bị tạm dừng cùng việc rút.
- */
 contract SpvPaymentVault is AccessControlEnumerable, Pausable, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -102,7 +88,6 @@ contract SpvPaymentVault is AccessControlEnumerable, Pausable, ReentrancyGuard {
         _grantRole(DEFAULT_ADMIN_ROLE, admin);
     }
 
-    /** @notice Số VNDB bị khoá; có thể lớn hơn số dư hiện tại. */
     function lockedAmount() public view returns (uint256) {
         if (lockMode == LockMode.UNSET) return paymentToken.balanceOf(address(this));
         if (lockMode == LockMode.FIXED) return fixedLockAmount;
@@ -112,7 +97,6 @@ contract SpvPaymentVault is AccessControlEnumerable, Pausable, ReentrancyGuard {
         return percentLocked;
     }
 
-    /** @notice Phần VNDB vượt khoá; chặn ở 0 khi số dư thấp hơn phần khoá. */
     function withdrawable() public view returns (uint256) {
         uint256 balance = paymentToken.balanceOf(address(this));
         uint256 locked = lockedAmount();

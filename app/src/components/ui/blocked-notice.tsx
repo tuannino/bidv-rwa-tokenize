@@ -3,10 +3,6 @@ import { ShieldX } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
-/**
- * Khối "chức năng không khả dụng" của trang bị chặn theo quyền hoặc cờ (FE-UX-02a). `title` vẫn là
- * `h1` của trang; `children` giữ nguyên câu chữ của trang (test so khớp từng ký tự).
- */
 function BlockedNotice({
   title,
   className,

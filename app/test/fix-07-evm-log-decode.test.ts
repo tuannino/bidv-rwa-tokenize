@@ -5,13 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { projectTokenAbi, spvPaymentVaultAbi } from '@bidv/shared';
 import { normalizeEvmAddress } from '@/lib/ledger/address';
 
-/**
- * FIX-07 (design mục 2): giải mã log Indexer EVM. Sự kiện không theo dõi bị bỏ im lặng; log lạ cảnh báo một
- * lần mỗi chain; dữ liệu sự kiện đang theo dõi giữ nguyên như trước khi dời mã.
- *
- * Tập cảnh báo nằm ở mức mô-đun nên mỗi ca nạp lại mô-đun (`vi.resetModules` rồi `import`).
- */
-
 const TOPIC_ROLE_GRANTED = '0x2f8788117e7eff1d82e926ec794901d17c78024a50270940304540a733656f0d';
 const TOPIC_APPROVAL = '0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925';
 
@@ -22,7 +15,6 @@ const ALICE = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8';
 const BOB = '0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc';
 const TX = `0x${'ab'.repeat(32)}` as Hex;
 
-/** ABI đầy đủ trong `packages/shared/generated` (chỉ đọc trong test). */
 function fullAbi(name: 'ProjectToken' | 'SpvPaymentVault'): Abi {
   const raw = JSON.parse(
     readFileSync(path.resolve(__dirname, `../../packages/shared/generated/${name}.abi.json`), 'utf8'),
@@ -33,7 +25,6 @@ function fullAbi(name: 'ProjectToken' | 'SpvPaymentVault'): Abi {
 const events = (abi: Abi) => abi.filter((item): item is AbiEvent => item.type === 'event');
 const signature = (event: AbiEvent) => `${event.name}(${event.inputs.map((input) => input.type).join(',')})`;
 
-/** Giá trị mẫu theo kiểu tham số, đủ để mã hoá log giả. */
 function sampleValue(type: string): unknown {
   if (type === 'address') return ALICE;
   if (type === 'bool') return true;
@@ -42,7 +33,6 @@ function sampleValue(type: string): unknown {
   throw new Error(`Chưa có giá trị mẫu cho kiểu ${type}`);
 }
 
-/** Log thô giả: `topics` từ `encodeEventTopics`, `data` từ `encodeAbiParameters` của tham số không `indexed`. */
 function makeLog(
   abi: Abi,
   eventName: string,
@@ -198,7 +188,6 @@ describe('FIX-07 evm-log-decode', () => {
   });
 
   it('ca 5b: sự kiện đang theo dõi mà data hỏng vẫn được trả, thiếu tham số không indexed, KHÔNG cảnh báo (hành vi hiện tại, QĐ-5)', async () => {
-    // Ghi lại hành vi hiện tại để mọi thay đổi sau (strict: true, kiểm tham số) phải sửa test có chủ đích.
     const { decodeEvmLogs } = await load();
     const transfer = makeLog(projectTokenAbi as Abi, 'Transfer', { from: ALICE, to: BOB, value: 5n }, { address: TOKEN });
     const withdrawn = makeLog(spvPaymentVaultAbi as Abi, 'Withdrawn', { to: ALICE, amount: 9n, operator: BOB }, { address: VAULT, logIndex: 1 });

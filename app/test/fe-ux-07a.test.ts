@@ -9,13 +9,8 @@ import { LandingPage } from '@/components/landing/landing-page';
 import { LANDING_ROLES, landingChromeState } from '@/components/landing/landing-data';
 import { CHANNEL_HOME, isChannel } from '@/lib/session/channel';
 
-// Form vào khu vực gọi server action `setChannel`; dựng HTML không cần action thật.
 vi.mock('@/app/actions/session', () => ({ setChannel: vi.fn() }));
 
-/**
- * FE-UX-07a: trang giới thiệu công khai `/gioi-thieu`, nút về đầu trang, liên kết "Giới thiệu dự án"
- * trên thanh bên Nhà đầu tư (design mục 3). Mã nguồn so sau khi gộp khoảng trắng.
- */
 const APP = path.resolve(__dirname, '..');
 const read = (file: string) => readFileSync(path.join(APP, file), 'utf8');
 const flat = (file: string) => read(file).replace(/\s+/g, ' ');
@@ -24,14 +19,11 @@ const LANDING_DIR = 'src/components/landing';
 const LANDING_FILES = readdirSync(path.join(APP, LANDING_DIR)).map((file) => `${LANDING_DIR}/${file}`);
 const ROUTE_FILES = ['src/app/(public)/layout.tsx', 'src/app/(public)/gioi-thieu/page.tsx'];
 
-/** Màu cứng và `*-destructive` (cùng regex tasks bước 6b). */
 const HARD_COLOR =
   /\b(bg|text|border|ring|fill|stroke|from|to|via)-(white|black|(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]{2,3})\b|#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\(|-destructive\b/;
-/** Ký tự cấm: chấm giữa, gạch dài, mũi tên, dấu nhân, gạch nối liền dấu lớn hơn. */
 const FORBIDDEN = /[\u00b7\u2014\u2192\u00d7]|-\x3e/;
 const isComment = (line: string) => /^\s*(\*|\/\/|\/\*|\{\/\*)/.test(line);
 
-/** Câu MỚI của QĐ-5 và câu bản chốt tương ứng (không được còn). */
 const NEW_H1 = 'Nền tảng Token hoá dự án điện gió, đầu tư bền vững, lợi tức dài hạn';
 const NEW_SENTENCES = [
   'Đầu tư dài hạn, lợi nhuận bền vững - Đối tác của BIDV',
@@ -123,7 +115,6 @@ describe('FE-UX-07a nhóm 1: mã nguồn', () => {
     expect(source).toContain("removeEventListener('scroll'");
     expect(source).toContain('requestAnimationFrame(');
     expect(source).toContain('cancelAnimationFrame(');
-    // QĐ-8: nút về đầu trang lúc ẩn có inert (không bấm được, không nhận Tab).
     expect(source).toContain('inert={!showTop}');
   });
 });
@@ -158,7 +149,6 @@ describe('FE-UX-07a nhóm 2: LANDING_ROLES và landingChromeState', () => {
     expect(down.slice(3).every(Boolean)).toBe(true);
     const up = run({ navHidden: true, anchorY: 240 }, steps(240, -2, 20));
     expect(up.indexOf(false)).toBe(3);
-    // Chuỗi nối tiếp thật: trạng thái sau (a) là đầu vào của (b).
     const both = run({ navHidden: false, anchorY: 200 }, [...steps(200, 2, 20), ...steps(240, -2, 20)]);
     expect(both[3]).toBe(true);
     expect(both.slice(20).indexOf(false)).toBe(3);
@@ -255,10 +245,6 @@ describe('FE-UX-07a nhóm 3: dựng LandingPage', () => {
   });
 });
 
-/**
- * sha256 của HTML `BidvLogo` dựng trên bản mốc `release/ui-v2` @ `29c5708` (dựng bằng chính
- * `renderToStaticMarkup`, trước khi thêm biến thể). Bản `full` dài 16.515 ký tự nên so băm thay vì chép.
- */
 const BASELINE_SHA256 = {
   full: '3b205fabaa7cfb09239e896498076e94e7ed97aba60ddbf336e177fb4e73506e',
   icon: '6ef3dfc7a31b6d459e29f0e4bc26d3e610e107fdace62b2b7a6193811b816675',

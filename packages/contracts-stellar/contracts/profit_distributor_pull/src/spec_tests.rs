@@ -1,19 +1,3 @@
-//! SPEC TEST - P7 CHIA LỢI TỨC (Stellar / Soroban)
-//!
-//! Kiểm acceptance criteria của `.kiro/specs/p7-profit-distribution-stellar/`.
-//! Chạy bằng `cargo test` (không cần mạng).
-//!
-//! Cách bật: thêm vào cuối `src/lib.rs` của crate này:
-//! ```ignore
-//! #[cfg(test)]
-//! mod spec_tests;
-//! ```
-//!
-//! Khác biệt cần nhớ so với bản EVM:
-//!   - Doanh thu CHỈ đến từ oracle (không có đường nhập tay amount).
-//!   - Kho VNDB nạp bằng cách mint/transfer thẳng vào ĐỊA CHỈ hợp đồng.
-//!   - Địa chỉ hợp đồng distributor PHẢI được authorized trên token VNDB.
-
 #![cfg(test)]
 
 use super::*;
@@ -21,7 +5,6 @@ use revenue_oracle::{RevenueOracle, RevenueOracleClient};
 use soroban_sdk::testutils::Address as _;
 use wpt_token::{WptToken, WptTokenClient};
 
-/// Toàn bộ môi trường cho một kỳ chia.
 struct Ctx<'a> {
     admin: Address,
     a: Address,
@@ -32,7 +15,6 @@ struct Ctx<'a> {
     dist: ProfitDistributorPullClient<'a>,
 }
 
-/// Dựng: A giữ 700 WPT, B giữ 300 WPT, kho VNDB của distributor = `treasury`.
 fn setup(env: &Env, treasury: i128) -> Ctx<'static> {
     let admin = Address::generate(env);
 
@@ -56,7 +38,7 @@ fn setup(env: &Env, treasury: i128) -> Ctx<'static> {
 
     let orc_id = env.register(RevenueOracle, ());
     let orc = RevenueOracleClient::new(env, &orc_id);
-    orc.initialize(&admin, &admin); // reporter = admin cho gọn khi test
+    orc.initialize(&admin, &admin);
 
     let dist_id = env.register(ProfitDistributorPull, ());
     let dist = ProfitDistributorPullClient::new(env, &dist_id);
@@ -65,7 +47,6 @@ fn setup(env: &Env, treasury: i128) -> Ctx<'static> {
     let a = Address::generate(env);
     let b = Address::generate(env);
 
-    // Bước wiring bắt buộc: authorize CẢ địa chỉ hợp đồng, không chỉ nhà đầu tư.
     for who in [&a, &b, &dist_id] {
         wpt.set_authorized(who, &true);
         vnd.set_authorized(who, &true);
@@ -79,10 +60,6 @@ fn setup(env: &Env, treasury: i128) -> Ctx<'static> {
 
     Ctx { admin, a, b, wpt, vnd, orc, dist }
 }
-
-// ===========================================================================
-//  ORACLE DOANH THU
-// ===========================================================================
 
 #[test]
 fn p7_1_report_then_finalize_locks_revenue() {
@@ -107,7 +84,6 @@ fn p7_2_report_after_finalize_rejected() {
     c.orc.report(&1u32, &1_000_000);
     c.orc.finalize(&1u32);
 
-    // Số liệu đã khóa, không được sửa.
     assert!(c.orc.try_report(&1u32, &2_000_000).is_err());
 }
 
@@ -117,13 +93,8 @@ fn p7_3_finalize_without_report_rejected() {
     env.mock_all_auths();
     let c = setup(&env, 1_000_000);
 
-    // Chưa report -> NotReported.
     assert!(c.orc.try_finalize(&7u32).is_err());
 }
-
-// ===========================================================================
-//  MỞ KỲ CHIA
-// ===========================================================================
 
 #[test]
 fn p7_4_open_period_snapshots_supply() {
@@ -146,7 +117,7 @@ fn p7_5_open_period_requires_finalized_revenue() {
     env.mock_all_auths();
     let c = setup(&env, 1_000_000);
 
-    c.orc.report(&1u32, &1_000_000); // chưa finalize
+    c.orc.report(&1u32, &1_000_000);
     assert!(
         c.dist.try_open_period(&1u32).is_err(),
         "phải lỗi RevenueNotFinalized"
@@ -175,7 +146,6 @@ fn p7_7_open_period_with_zero_supply_rejected() {
     env.mock_all_auths();
     let admin = Address::generate(&env);
 
-    // Dựng riêng: KHÔNG mint WPT cho ai.
     let wpt_id = env.register(WptToken, ());
     let wpt = WptTokenClient::new(&env, &wpt_id);
     wpt.initialize(
@@ -205,10 +175,6 @@ fn p7_7_open_period_with_zero_supply_rejected() {
     assert!(dist.try_open_period(&1u32).is_err(), "phải lỗi ZeroSupply");
 }
 
-// ===========================================================================
-//  TÍNH VÀ NHẬN PHẦN CHIA (theo snapshot)
-// ===========================================================================
-
 #[test]
 fn p7_8_share_follows_snapshot_not_current_balance() {
     let env = Env::default();
@@ -219,11 +185,9 @@ fn p7_8_share_follows_snapshot_not_current_balance() {
     c.orc.finalize(&1u32);
     c.dist.open_period(&1u32);
 
-    // A bán toàn bộ cho B SAU khi chốt kỳ.
     c.wpt.transfer(&c.a, &c.b, &700);
     assert_eq!(c.wpt.balance(&c.a), 0);
 
-    // Phần chia KHÔNG đổi vì dùng balance_at.
     assert_eq!(c.dist.preview_claim(&1u32, &c.a), 700_000);
     assert_eq!(c.dist.preview_claim(&1u32, &c.b), 300_000);
 }
@@ -280,7 +244,6 @@ fn p7_11_claim_on_unopened_period_rejected() {
 fn p7_12_insufficient_treasury_rejected() {
     let env = Env::default();
     env.mock_all_auths();
-    // Kho VNDB chỉ 1.000, không đủ trả 700.000 cho A.
     let c = setup(&env, 1_000);
 
     c.orc.report(&1u32, &1_000_000);
@@ -325,12 +288,8 @@ fn p7_14_period_info_readable() {
 
     let info = c.dist.period_info(&1u32).unwrap();
     assert_eq!(info.total_supply, 1_000);
-    let _ = c.admin; // giữ field admin được dùng, tránh cảnh báo dead_code
+    let _ = c.admin;
 }
-
-// ===========================================================================
-//  TTL / STATE ARCHIVAL - loại test bản EVM KHÔNG cần
-// ===========================================================================
 
 #[test]
 fn p7_15_period_survives_long_gap_between_open_and_claim() {
@@ -344,8 +303,6 @@ fn p7_15_period_survives_long_gap_between_open_and_claim() {
     c.orc.finalize(&1u32);
     c.dist.open_period(&1u32);
 
-    // Tua ledger ~60 ngày (1 ledger ≈ 5 giây => 17.280 ledger/ngày).
-    // Kỳ chia lợi tức điện gió kéo dài hàng quý, nên dữ liệu kỳ PHẢI còn đọc được.
     env.ledger().with_mut(|l| {
         l.sequence_number += 60 * 17_280;
     });

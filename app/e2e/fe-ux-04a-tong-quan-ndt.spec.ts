@@ -1,13 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * FE-UX-04a: Tổng quan nhà đầu tư (`/portfolio`) và Chi tiết token (`/tokens/[symbol]`). Chỉ chạy trên project
- * `mock` (không có trong `testMatch` của project `hardhat`), vai Nhà đầu tư; không đặt lệnh, không đổi dữ liệu.
- *
- * Trên mock, Tổng quan không có ví trình duyệt (Tài sản, Giao dịch ở nhánh chưa kết nối) và chi tiết token không
- * có khối `role` phụ thuộc số dư, nên số `role` không đổi theo dữ liệu các tệp e2e chạy trước.
- */
-
 async function actAsInvestor(context: BrowserContext, baseURL: string) {
   await context.addCookies([
     { name: 'bidv_channel', value: 'investor', url: baseURL },
@@ -15,17 +7,12 @@ async function actAsInvestor(context: BrowserContext, baseURL: string) {
   ]);
 }
 
-/** "Tải xong" như nhau ở mốc và nhánh mới (mốc chưa có `data-loading`): `networkidle`, rồi hết chữ "Đang đọc/tải". */
 async function openPage(page: Page, path: string) {
   await page.goto(path);
   await page.waitForLoadState('networkidle');
   await expect.poll(async () => /Đang (đọc|tải)/.test(await page.getByRole('main').innerText()), { message: path }).toBe(false);
 }
 
-/**
- * Số `role` trong `main` đo trên `release/ui-v2` @ ad133aa TRƯỚC khi sửa, bằng chính ca 1, ca 2 chạy trên máy chủ
- * MỚI trong lượt e2e mock đầy đủ (spec chép vào bản mốc).
- */
 type RoleCount = { status: number; note: number; alert: number };
 const ROLE_COUNTS: Record<'/portfolio' | '/tokens/WPT' | '/tokens/WPT-PQY', RoleCount> = {
   '/portfolio': { status: 0, note: 0, alert: 0 },
@@ -82,7 +69,6 @@ test.describe('FE-UX-04a Tổng quan nhà đầu tư và chi tiết token', () =
     await page.setViewportSize({ width: 1440, height: 900 });
     await actAsInvestor(context, baseURL!);
     const roles: Partial<Record<keyof typeof ROLE_COUNTS, RoleCount>> = {};
-    // Đếm trước mọi phép kiểm bố cục ở cả hai trang.
     for (const path of ['/tokens/WPT', '/tokens/WPT-PQY'] as const) {
       await openPage(page, path);
       roles[path] = await countRoles(page, path);
@@ -132,10 +118,6 @@ test.describe('FE-UX-04a Tổng quan nhà đầu tư và chi tiết token', () =
     }
   });
 
-  /**
-   * Số action khi mở màn (QĐ-2), cách đếm như `fix-04-noi-du-lieu-that.spec.ts`. `/portfolio` khi CÓ ví (3 action)
-   * không dựng được vì Playwright không có ví trình duyệt: bất biến đó giữ bằng unit test đọc mã nguồn.
-   */
   test('ca 4: số action khi mở màn trên mock', async ({ browser, baseURL }) => {
     const expected: [string, number][] = [
       ['/portfolio', 1],

@@ -11,14 +11,6 @@ import { getConfigStore, getStore } from '@/lib/store';
 import { authorize, toResult } from './authorize';
 import { err, ok, type Result } from './result';
 
-/**
- * IN-04: công tắc "Lưu ký Fireblocks" (requirements A3, QĐ-5, QĐ-13).
- *
- * Công tắc là cấu hình hệ thống dùng chung (`SystemConfig`, có lịch sử). `enabled` là ĐÚNG giá trị
- * người vận hành đã chọn; `configured` là cấu hình Fireblocks hiện có đủ hay không. Hai giá trị KHÔNG
- * gộp: công tắc bật mà mất cấu hình thì lần duyệt bị chặn, không bao giờ tự quay về khoá máy chủ.
- */
-
 export const CUSTODY_CONFIG_KEY = 'custody.fireblocks.enabled';
 
 export interface CustodyState {
@@ -29,7 +21,6 @@ export interface CustodyState {
 }
 
 export interface CustodyLayoutState extends CustodyState {
-  /** Đọc công tắc lỗi: chỉ dùng để hiển thị, KHÔNG dùng để quyết định cách thực hiện. */
   unreadable: boolean;
 }
 
@@ -45,13 +36,11 @@ function stateWith(enabled: boolean): CustodyState {
   };
 }
 
-/** Trạng thái dùng ở lần duyệt. Đọc lỗi thì NÉM: người gọi chặn lần duyệt, không đoán. */
 export async function getCustodyState(): Promise<CustodyState> {
   const record = await getConfigStore().getConfig(CUSTODY_CONFIG_KEY);
   return stateWith(record?.value === 'true');
 }
 
-/** Trạng thái cho thanh điều hướng và dòng "Thực hiện qua": đọc lỗi thì báo `unreadable`, không ném. */
 export async function getCustodyStateForLayout(): Promise<CustodyLayoutState> {
   try {
     return { ...(await getCustodyState()), unreadable: false };
@@ -61,13 +50,6 @@ export async function getCustodyStateForLayout(): Promise<CustodyLayoutState> {
   }
 }
 
-/**
- * Cách thực hiện lần duyệt trên `chain` (hàm thuần, requirements A3):
- * - công tắc tắt: `SERVER`;
- * - bật, bảng chain đọc không được: `UNRESOLVED` (lần duyệt bị chặn);
- * - bật, chain có trong bảng: `FIREBLOCKS`, BẤT KỂ `configured` (thiếu cấu hình thì lần duyệt chặn);
- * - bật, chain không có trong bảng: `SERVER`.
- */
 export function custodyFor(chain: ChainKey, state: Pick<CustodyState, 'enabled' | 'scope'>): CustodyChoice {
   if (!state.enabled) return 'SERVER';
   if (!state.scope.ok) return 'UNRESOLVED';
@@ -81,7 +63,6 @@ const setCustodySchema = z.object({
 
 const label = (enabled: boolean) => (enabled ? 'bật' : 'tắt');
 
-/** Bật, tắt công tắc. BẬT cần cấu hình đủ; TẮT luôn được. Mỗi lần đổi có lịch sử và dòng sổ. */
 export async function setFireblocksCustody(input: unknown): Promise<Result<CustodyState>> {
   const parsed = setCustodySchema.safeParse(input);
   if (!parsed.success) {

@@ -4,26 +4,6 @@ import type { LiveIndexedEvent } from '@/lib/indexer/event-index';
 import type { IndexedEventArgs } from '@/lib/store/chain-event.store.port';
 import { normalizeEvmAddress } from './address';
 
-/**
- * Giải mã log thô của Indexer EVM (FIX-07). Vòng lặp dời nguyên văn từ `evm.adapter.ts` (`fetchLogs`),
- * cộng hai thay đổi:
- *  1. Sự kiện đã biết là không theo dõi (`IGNORED_EVENT_SIGNATURES`) bị bỏ IM LẶNG trước khi giải mã;
- *     log không có `topics[0]` coi như không giải mã được.
- *  2. Cảnh báo "không giải mã được" chỉ một lần cho mỗi chain trong một bản nạp mô-đun (trước đây cờ nằm
- *     trong adapter nên lặp lại mỗi lần dựng adapter), câu kèm topic đầu và địa chỉ hợp đồng.
- *
- * Giữ `strict: false` như cũ (QĐ-5, ghi nợ): log của sự kiện đang theo dõi mà `data` hỏng vẫn ra sự kiện thiếu
- * tham số không `indexed` và được lưu, không cảnh báo. Đổi hành vi này cần kiểm trên Sepolia trước.
- */
-
-/**
- * Sự kiện có trong ABI đầy đủ của `ProjectToken` và `SpvPaymentVault`
- * (`packages/shared/generated/*.abi.json`) nhưng KHÔNG có trong ABI rút gọn mà Indexer dùng
- * (`packages/shared/src/abi/project-token.ts`, `spv-payment-vault.ts`): hợp đồng phát các sự kiện quản trị này
- * (AccessControl, Pausable, ERC-20, gắn IdentityRegistry, Compliance lúc triển khai) nhưng nghiệp vụ hiện
- * không đọc. Đưa sự kiện nào vào theo dõi thì sửa ABI rút gọn và gỡ khỏi danh sách này
- * (`test/fix-07-evm-log-decode.test.ts` đối chiếu hai ABI và báo khi lệch).
- */
 export const IGNORED_EVENT_SIGNATURES = [
   'Approval(address,address,uint256)',
   'ComplianceAdded(address)',
@@ -38,12 +18,10 @@ export const IGNORED_EVENT_SIGNATURES = [
   'TokensUnfrozen(address,uint256)',
 ] as const;
 
-/** Topic đầu (chữ thường) của các sự kiện bỏ qua, tính lúc nạp mô-đun, không chép tay mã hex. */
 export const IGNORED_EVENT_TOPICS: ReadonlySet<string> = new Set(
   IGNORED_EVENT_SIGNATURES.map((signature) => toEventSelector(signature).toLowerCase()),
 );
 
-/** Chain đã cảnh báo "không giải mã được" trong bản nạp mô-đun này. */
 const warnedChains = new Set<string>();
 
 function warnUndecodable(chain: string, log: Log, error: unknown) {
@@ -70,11 +48,6 @@ const serializeEventArgs = (raw: unknown): IndexedEventArgs => {
   );
 };
 
-/**
- * Log thô của viem thành sự kiện Indexer lưu. `scope.vault` quyết định ABI giải mã (vault hay token), như
- * trước; log thiếu `blockNumber`, `logIndex`, `transactionHash` bị bỏ không cảnh báo; kết quả sắp theo block
- * rồi `logIndex`.
- */
 export function decodeEvmLogs(
   logs: readonly Log[],
   scope: { vault: string; token: string },

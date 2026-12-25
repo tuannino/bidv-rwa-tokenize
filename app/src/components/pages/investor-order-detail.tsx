@@ -11,18 +11,10 @@ import type { OrderDetailView } from '@/lib/bank/trade.service';
 import { OrderDetailContent } from '@/components/trading/order-detail-content';
 import { WalletNotBoundNotice } from '@/components/investor/wallet-not-bound-notice';
 
-/**
- * Màn CHI TIẾT LỆNH của Nhà đầu tư (FE-25 việc 11, 12): thông tin lệnh, tiến trình quyết toán năm
- * bước kèm mốc thời gian, nhật ký kiểm toán của lệnh.
- *
- * Phạm vi xem do `getOrderDetailAction` quyết định (đi qua `listOrders`, lọc theo ví ở máy chủ): dò
- * mã lệnh của ví khác nhận "không tìm thấy", không nhận lệnh đó.
- */
 export function InvestorOrderDetailPage({ orderId, mockWallet }: { orderId: string; mockWallet: string | null }) {
   const { address, isConnected } = useAccount();
   const { chain } = useSelectedChain();
   const wallet = chain === 'mock' ? mockWallet : address;
-  // FIX-01 E6: kết quả giữ khoá `chain|ví|mã lệnh` của lần gọi; khoá khác hiện tại thì bỏ.
   const [loaded, setLoaded] = useState<{
     key: string;
     data: OrderDetailView | null;

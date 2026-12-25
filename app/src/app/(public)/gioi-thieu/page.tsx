@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { LandingPage } from '@/components/landing/landing-page';
 
-/** FE-UX-07a: trang giới thiệu công khai, không cần vai, không có thanh bên (QĐ-1). */
 export const metadata: Metadata = {
   title: 'Giới thiệu, BIDV RWA token hoá dự án điện gió',
   description:

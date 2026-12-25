@@ -1,8 +1,3 @@
-/**
- * Dựng số dư WPT theo đúng luật SC-02: phát hành vào một ví SPV rồi chuyển hết
- * sang các nhà đầu tư. Helper không để lại WPT trong SPV để tổng cung tại
- * snapshot vẫn đúng mẫu số mà các bộ P7/P12 đang kiểm.
- */
 const { ethers } = require("hardhat");
 
 async function seedProjectBalances(project, admin, spv, allocations) {

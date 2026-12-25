@@ -1,10 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * FE-UX-06a: ba màn dữ liệu mẫu (`/assets`, `/kyc`, `/reconciliation`). Chỉ chạy trên project `mock` (không có trong
- * `testMatch` của project `hardhat`), vai Giao dịch viên; KHÔNG đổi dữ liệu (ba màn chỉ đọc số mẫu).
- */
-
 type SamplePath = '/assets' | '/kyc' | '/reconciliation';
 const PAGES: { path: SamplePath; title: string; kpis: number }[] = [
   { path: '/assets', title: 'Dự án điện gió đã token hoá', kpis: 4 },
@@ -12,7 +7,6 @@ const PAGES: { path: SamplePath; title: string; kpis: number }[] = [
   { path: '/reconciliation', title: 'Đối soát doanh thu điện', kpis: 3 },
 ];
 
-/** Số dự án vùng "Trên bờ, Ven biển" trong `MOCK_PROJECTS` (`lib/mock-data.ts`, hai dự án `ONSHORE_COASTAL`). */
 const COASTAL_PROJECTS = 2;
 
 async function actAsTeller(context: BrowserContext, baseURL: string) {
@@ -27,10 +21,6 @@ async function open(page: Page, path: SamplePath) {
   await page.waitForLoadState('networkidle');
 }
 
-/**
- * Số `role` trong `main` đo trên `release/ui-v2` @ 9eac384 TRƯỚC khi sửa, bằng chính ca 1 chạy trên máy chủ MỚI (spec
- * chép vào bản mốc).
- */
 type RoleCount = { status: number; note: number; alert: number };
 const ROLE_COUNTS: Record<SamplePath, RoleCount> = {
   '/assets': { status: 0, note: 0, alert: 0 },
@@ -46,7 +36,6 @@ async function countRoles(page: Page, path: SamplePath) {
   return counts;
 }
 
-/** Nhóm lọc: phần tử chứa đúng chữ nhãn nhóm (ví dụ "Vùng:"), tìm nút trong đó. */
 const filterGroup = (page: Page, label: string) =>
   page
     .getByRole('main')
@@ -138,7 +127,6 @@ test.describe('FE-UX-06a ba màn dữ liệu mẫu', () => {
     await firstProject.click();
     await expect(firstProject).toHaveAttribute('aria-pressed', 'true');
 
-    // Bàn phím trên /assets.
     await open(page, '/assets');
     const coastal = filterGroup(page, 'Vùng:').getByRole('button', { name: 'Trên bờ, Ven biển', exact: true });
     const highland = filterGroup(page, 'Vùng:').getByRole('button', { name: 'Trên bờ, Cao nguyên', exact: true });
@@ -153,7 +141,6 @@ test.describe('FE-UX-06a ba màn dữ liệu mẫu', () => {
     await page.keyboard.press('Enter');
     await expect(coastal).toHaveAttribute('aria-pressed', 'true');
     await expect(projectRows(page)).toHaveCount(COASTAL_PROJECTS);
-    // "Trên bờ, Cao nguyên" đứng TRƯỚC "Trên bờ, Ven biển" (thứ tự `REGION_LABELS`), nên lùi một nút.
     await page.keyboard.press('Shift+Tab');
     expect(await focused(highland), 'Shift+Tab sang "Trên bờ, Cao nguyên"').toBe(true);
     await page.keyboard.press('Space');
@@ -195,7 +182,6 @@ test.describe('FE-UX-06a ba màn dữ liệu mẫu', () => {
     }
   });
 
-  /** Số action khi mở màn, cách đếm như `fix-04-noi-du-lieu-that.spec.ts`, thêm chờ 1 giây. */
   test('ca 4: mở mỗi màn 0 action', async ({ browser, baseURL }) => {
     for (const { path } of PAGES) {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });

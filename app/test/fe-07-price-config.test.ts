@@ -4,14 +4,6 @@ import { resetServerEnvCache } from '@/lib/config/env';
 import { resetMockLedger, seedMockLedger } from '@/lib/ledger/mock.adapter';
 import { getStore, resetMemoryStore, resetStoreCache } from '@/lib/store';
 
-/**
- * FE-07: màn "Giá và phát hành" (ca 7) và MỘT NGUỒN GIÁ cho màn khách hàng (ca 8, lệch L-02).
- *
- * Chạy trên chain `mock`, bộ nhớ. Ca 8 cần một chain chốt lệnh theo giá trên hợp đồng mà giá đó
- * KHÁC giá trong database: khai địa chỉ OrderSettlement cho `mock` qua biến môi trường (cùng đường
- * `findContractAddress` đọc ở mọi chain), rồi đặt giá trong state ledger mock khác giá cấu hình.
- */
-
 const CHAIN = 'mock';
 const ALICE = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const ORDER_SETTLEMENT_ENV = 'NEXT_PUBLIC_ADDR_MOCK_ORDER_SETTLEMENT';

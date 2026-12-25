@@ -29,14 +29,6 @@ import {
 } from '@/components/trading/gates';
 import { orderStatusTone } from '@/components/trading/order-status-tone';
 
-/**
- * Màn QUẢN LÝ LỆNH của Nhà đầu tư (FE-25 việc 9, 10, 13, 14).
- *
- * Lọc ở MÁY CHỦ qua `listOrdersAction`, luôn kèm ví đang kết nối: nhà đầu tư chỉ nhận lệnh của mình
- * vì `listOrders` lọc theo ví ở tầng nghiệp vụ, không vì màn hình lọc. Sắp xếp là trình bày, làm ở
- * đây trên đúng tập máy chủ đã trả.
- */
-
 const COLUMNS: Array<{ key: OrderColumn; label: string; numeric?: boolean }> = [
   { key: 'id', label: 'Mã lệnh' },
   { key: 'createdAt', label: 'Thời điểm tạo' },
@@ -57,7 +49,6 @@ export function InvestorOrdersPage({ mockWallet }: { mockWallet: string | null }
     column: 'createdAt',
     direction: 'desc',
   });
-  // FIX-01 E6: kết quả giữ khoá của lần gọi (chain, ví, bộ lọc); khoá khác hiện tại thì bỏ.
   const [loaded, setLoaded] = useState<{
     key: string;
     rows: OrderView[] | null;

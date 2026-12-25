@@ -29,20 +29,7 @@ import {
 import { MOCK_VAULT_ADDRESS } from '@bidv/shared';
 import { bindWalletForTest } from './helpers/wallet-binding';
 
-/**
- * FE-25: màn Giao dịch token và Quản lý lệnh của Nhà đầu tư.
- *
- * Vitest chạy môi trường `node`, không dựng DOM. Mỗi ca kiểm ở hai tầng mà màn hình đứng lên, cùng
- * cách FE-22: (1) phép đọc / ghi của máy chủ màn hình gọi (`trade.service`, `purchase.service`), (2)
- * hàm thuần ở `components/trading/gates.ts` quyết định ô nào chặn, nút nào khoá.
- *
- * Chuỗi `mock` + bộ lưu trữ trong bộ nhớ. Giá đọc từ `WPT_ISSUE_PRICE_VND`, không gõ số. Nguồn cung
- * phát hành bằng đường dữ liệu thử (`issueInitialSupply` sau hai lớp chặn), cùng cách
- * `seller-channel.test.ts`, để bảng dự án chuyển `ISSUED` như ngoài đời.
- */
-
 const CHAIN = 'mock';
-/** BE-13 QĐ-G: Mint đầu trên mock phải vào vault logic, không còn vào ví `NB001`. */
 const SPV = MOCK_VAULT_ADDRESS;
 const ALICE = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const BOB = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';
@@ -61,7 +48,6 @@ async function ledger() {
   return getLedger(CHAIN);
 }
 
-/** Phát hành `supply` vào ví SPV và cấp KYC + `vndb` VNDB (kèm uỷ quyền) cho các ví nhà đầu tư. */
 async function seed(supply: bigint, vndb: bigint, investors: string[] = [ALICE]) {
   const { issueInitialSupply } = await import('@/lib/bank/issuance.service');
   actAs('TELLER');
@@ -85,7 +71,6 @@ async function context(wallet = ALICE) {
   const result = await getTradeContext({ chain: CHAIN, wallet });
   expect(result.ok, result.ok ? '' : result.error).toBe(true);
   if (!result.ok) throw new Error(result.error);
-  // FIX-01: ví chưa gắn không có số dư; các ca ở đây đều dùng ví đã gắn.
   const { balances } = result.data;
   if (!balances) throw new Error('Ví chưa được định danh');
   return { ...result.data, balances };
@@ -99,10 +84,8 @@ async function preview(wptAmount: string, side: 'BUY' | 'SELL' = 'BUY', wallet =
   return result.data;
 }
 
-/** Kết quả kiểm tra dưới dạng trạng thái màn hình giữ. */
 const asState = (data: Awaited<ReturnType<typeof preview>>): TradePreviewState => ({ kind: 'checked', ...data });
 
-/** Đặt lệnh như màn hình (vai INVESTOR), trả lệnh. */
 async function place(wptAmount: string, side: 'BUY' | 'SELL' = 'BUY', wallet = ALICE): Promise<OrderView> {
   const { placeOrder } = await purchase();
   actAs('INVESTOR');
@@ -216,12 +199,10 @@ describe('ca 3: một điều kiện trước lệnh không đạt thì nút xá
   it('ví chưa định danh: không xác nhận được lệnh', async () => {
     await seed(1_000n, 10n * PRICE, []);
     seedMockLedger({ paymentBalances: { [BOB]: 10n * PRICE }, paymentAllowances: { [BOB]: 10n * PRICE } });
-    // FIX-01 D2: ví chưa được ngân hàng gắn cho hồ sơ phiên bị chặn trước khối kiểm tra.
     const { previewTrade } = await trade();
     const result = await previewTrade({ chain: CHAIN, investorWallet: BOB, wptAmount: '1', side: 'BUY' });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.code).toBe('WALLET_NOT_BOUND');
-    // Ví đã gắn nhưng chưa whitelist trên chuỗi: điều kiện Định danh trượt như trước.
     await bindWalletForTest(CHAIN, BOB, 'NDT001');
     const data = await preview('1', 'BUY', BOB);
     expect(data.conditions.find((c) => c.key === 'identity')?.passed).toBe(false);
@@ -340,7 +321,6 @@ describe('ca 6: bộ lọc hoạt động theo từng tiêu chí; mọi cột s�
   it('mọi cột sắp xếp được hai chiều, số so theo giá trị', async () => {
     await threeOrders();
     const rows = await list(NO_FILTER);
-    // Giá trị của từng cột để kiểm thứ tự; số đổi sang `bigint` để so theo giá trị, không so chuỗi.
     const valueOf: Record<(typeof ORDER_COLUMNS)[number], (o: OrderView) => string | bigint> = {
       id: (o) => o.id,
       createdAt: (o) => o.createdAt,
@@ -361,7 +341,6 @@ describe('ca 6: bộ lọc hoạt động theo từng tiêu chí; mọi cột s�
       expect(ordered(asc, 1), `${column} tăng dần`).toBe(true);
       expect(ordered(desc, -1), `${column} giảm dần`).toBe(true);
     }
-    // "10" < "9" nếu so chuỗi; so giá trị thì 1 < 2 < 5.
     expect(sortOrders(rows, 'wptAmount', 'asc').map((o) => o.wptAmount)).toEqual(['1', '2', '5']);
   });
 
@@ -372,7 +351,6 @@ describe('ca 6: bộ lọc hoạt động theo từng tiêu chí; mọi cột s�
 
 describe('ca 7: nhà đầu tư không thấy lệnh của ví khác', () => {
   it('danh sách và màn chi tiết đều không lộ lệnh của BOB cho ALICE', async () => {
-    // FIX-01: BOB là ví thứ hai ngân hàng gắn cho cùng hồ sơ để đặt được lệnh; danh sách vẫn lọc theo ví.
     await bindWalletForTest(CHAIN, BOB, 'NDT001');
     await seed(1_000n, 10n * PRICE, [ALICE, BOB]);
     await place('1', 'BUY', ALICE);

@@ -243,8 +243,6 @@ describe.skipIf(!TEST_DATABASE_URL)('Postgres MockLedgerState', () => {
       chain: 'mock',
       tokenSymbol,
       amount: '700',
-      // BE-13 QĐ-G: Mint đầu trên mock phải vào vault logic. Whitelist ví hồi quy ở A vẫn được
-      // kiểm lại ở B (dưới) để giữ ý nghĩa "trạng thái đi qua Postgres, không qua bộ nhớ tiến trình".
       wallet: MOCK_VAULT_ADDRESS,
       reason: 'hồi quy OP-07 qua Worker isolate',
       documentRef: 'OP07-REGRESSION',

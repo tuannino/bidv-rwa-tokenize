@@ -7,20 +7,14 @@ import { LandingPage } from '@/components/landing/landing-page';
 import { LANDING_ROLES } from '@/components/landing/landing-data';
 import { MOCK_PROJECTS } from '@/lib/mock-data';
 
-// Form vào khu vực gọi server action `setChannel`; dựng HTML không cần action thật.
 vi.mock('@/app/actions/session', () => ({ setChannel: vi.fn() }));
 
-/**
- * FE-UX-07c: ảnh thật của ba dự án và bốn vai, bỏ câu ảnh tạm, dải footer BIDV (design mục 2).
- * Dựng `/gioi-thieu` ở server như `fe-ux-07a.test.ts`.
- */
 const APP = path.resolve(__dirname, '..');
 const html = renderToStaticMarkup(createElement(LandingPage));
 const between = (from: string, to: string) => html.slice(html.indexOf(from), html.indexOf(to));
 const text = (fragment: string) => fragment.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 const attr = (tag: string, name: string) => tag.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1];
 
-/** Bảng QĐ-1, QĐ-2 (kích thước theo requirements mục 3). */
 const PROJECT_PHOTOS: Record<string, [string, number, number]> = {
   'WIND-AVN-01': ['/landing/photos/dien-gio-an-vien.webp', 800, 450],
   'WIND-PQY-02': ['/landing/photos/dien-gio-phu-quy.webp', 777, 539],
@@ -33,7 +27,6 @@ const ROLE_PHOTOS: Record<string, [string, number, number]> = {
   controller: ['/landing/photos/kiem-soat-vien.webp', 640, 480],
 };
 
-/** Kích thước thật của tệp WebP, đọc phần đầu (khối `VP8 `, `VP8L` hoặc `VP8X`). */
 function webpSize(file: string): [number, number] {
   const b = readFileSync(file);
   expect(b.toString('ascii', 0, 4), file).toBe('RIFF');
@@ -48,7 +41,6 @@ function webpSize(file: string): [number, number] {
   throw new Error(`${file}: khối lạ ${chunk}`);
 }
 
-/** Một `<img>` ảnh mới: đúng tệp, kích thước khai báo bằng tệp thật, đủ thuộc tính QĐ-3. */
 function expectPhoto(tag: string, [src, width, height]: [string, number, number], name: string) {
   expect(attr(tag, 'src'), name).toBe(src);
   expect(attr(tag, 'alt'), name).toBe('');
@@ -68,7 +60,6 @@ describe('FE-UX-07c nhóm 1: ảnh ba dự án', () => {
       expect(images, project.id).toHaveLength(1);
       expectPhoto(images[0]!, PROJECT_PHOTOS[project.id], project.id);
       expect(articles[i], project.id).toContain(project.name);
-      // `TurbineScene` vẽ `<svg viewBox="0 0 800 300">`; thẻ dự án không còn cảnh này.
       expect(articles[i], project.id).not.toContain('viewBox="0 0 800 300"');
     });
   });

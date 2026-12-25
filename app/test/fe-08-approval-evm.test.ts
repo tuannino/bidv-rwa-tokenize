@@ -6,28 +6,13 @@ import type { ILedgerPort, TxResult } from '@/lib/ledger/ledger.port';
 import type { ISigner } from '@/lib/signer';
 import { placeSignedOrder } from './helpers/permit-signer';
 
-/**
- * FE-08 trên nút Hardhat THẬT (`TEST_HARDHAT_RPC`, nút vừa dựng lại bằng `scripts/evm-local.sh
- * reset`): ca 2 (bảng OP-05), 4 (số đổi trong lúc mở kỳ), 5 (vault PENDING, SENT, CONFLICT), 7
- * (cạnh tranh), 8 (tiếp tục, dừng ở từng khoảng hở). Chạy riêng một lệnh: ca 2 cần vault mới triển
- * khai để số khoá đúng bảng.
- *
- * Mọi giao dịch đi qua adapter EVM thật; vỏ bọc `@/lib/ledger` chỉ đếm số lần gửi và chen lỗi khi
- * một ca bật cờ.
- */
-
 const hook = vi.hoisted(() => ({
   openCalls: 0,
   batchCalls: 0,
   vaultCloseCalls: 0,
   beforeOpen: null as null | (() => Promise<void>),
-  /** Giao dịch chốt vault treo: trả mã giả, chưa gửi; `mined` khi ca kiểm cho vào khối. */
   deferVaultClose: false,
   deferred: null as null | { ref: bigint; amount: bigint; txHash: string; mined: boolean },
-  /**
-   * Tiến trình "chết" ngay sau khi gửi giao dịch chốt vault hoặc gửi một lô: từ lúc đó mọi lời gọi
-   * chuỗi đều thất bại (`dead`) cho tới khi ca kiểm "khởi động lại" bằng cách hạ cờ.
-   */
   dieAfter: null as null | 'vaultClose' | 'batch',
   dead: false,
 }));
@@ -177,7 +162,6 @@ live('FE-08 trên nút Hardhat thật', () => {
     trigger = await import('@/lib/bank/distribution-trigger.service');
     direct = createEvmLedger(CHAIN, signer);
 
-    // Bảng OP-05: Mint đầu 1.000.000 WPT vào vault, vault khoá PERCENT 20%, mua 100 rồi bán 40.
     for (const wallet of [INVESTOR, PAYOUT]) await confirmed(direct.whitelist(wallet));
     await confirmed(direct.mintInitialSupply(VAULT, 1_000_000n));
     await confirmed(direct.mintPayment(INVESTOR, 2_000_000_000n));
@@ -263,7 +247,6 @@ live('FE-08 trên nút Hardhat thật', () => {
     expect((await direct.vaultStatus())!.lastPeriodRef).toBe(vaultRef);
     expect([await investorVndb(), await vaultVndb()]).toEqual([before.investor, before.vault]);
 
-    // Tải lại (đọc lưu trữ bền): vẫn AMOUNT_CHANGED và hai số.
     actAs('TELLER');
     const overview = await approval.getDistributionOverview({ chain: CHAIN });
     expect(overview.ok && overview.data.active?.period).toMatchObject({
@@ -339,7 +322,6 @@ live('FE-08 trên nút Hardhat thật', () => {
   });
 
   it('ca 7: Kiểm soát viên duyệt đồng thời với keeper; hai Kiểm soát viên với hai số; hai mã khác ngày UTC: một kỳ hoạt động, không ai nhận hai lần', async () => {
-    // (a) duyệt và keeper cùng lúc.
     let expected = await fund(200_000n);
     let before = await investorVndb();
     let periods = (await store.getDistributionStore().listPeriods({ chain: CHAIN, limit: 100 })).length;
@@ -353,7 +335,6 @@ live('FE-08 trên nút Hardhat thật', () => {
     expect((await store.getDistributionStore().listPeriods({ chain: CHAIN, limit: 100 })).length).toBe(periods + 1);
     expect((await investorVndb()) - before).toBe((expected * 60n) / 1_000_000n);
 
-    // (b) hai Kiểm soát viên, hai số khác nhau.
     expected = await fund(200_000n);
     before = await investorVndb();
     periods += 1;
@@ -366,7 +347,6 @@ live('FE-08 trên nút Hardhat thật', () => {
     expect((await store.getDistributionStore().listPeriods({ chain: CHAIN, limit: 100 })).length).toBe(periods + 1);
     expect((await investorVndb()) - before).toBe((expected * 60n) / 1_000_000n);
 
-    // (c) hai lần duyệt cùng số, sinh hai mã kỳ khác ngày UTC: chốt hẹn ở bước giữ chỗ.
     expected = await fund(200_000n);
     before = await investorVndb();
     periods += 1;
@@ -415,7 +395,6 @@ live('FE-08 trên nút Hardhat thật', () => {
     expect(hook.batchCalls).toBe(1);
     if (!first.ok) return;
 
-    // Tiền mới vào quỹ trong lúc kỳ còn dở: số duyệt khớp quỹ nhưng chain đang có kỳ hoạt động.
     const more = await fund(5_000n);
     const again = await approveAs(more);
     expect(!again.ok && again.error).toMatch(/Đang có kỳ hoạt động/);
@@ -429,7 +408,6 @@ live('FE-08 trên nút Hardhat thật', () => {
   it('ca 8: dừng tiến trình sau mở kỳ, sau gửi chốt vault, sau gửi lô; tiếp tục không gửi trùng', async () => {
     const distribution = store.getDistributionStore();
 
-    // (1) Sau mở kỳ: giao dịch đã lên chuỗi, chưa ghi được mã giao dịch.
     let expected = await fund(100_000n);
     vi.spyOn(distribution, 'setOpenTxHash').mockRejectedValueOnce(new Error('tiến trình dừng sau khi gửi mở kỳ'));
     const died = await approveAs(expected);
@@ -441,7 +419,6 @@ live('FE-08 trên nút Hardhat thật', () => {
     expect(recovered.ok && recovered.data.outcome, recovered.ok ? '' : recovered.error).toBe('DISTRIBUTED');
     expect(hook.openCalls).toBe(1);
 
-    // (2) Sau gửi chốt vault.
     expected = await fund(100_000n);
     let ref = (await direct.vaultStatus())!.lastPeriodRef;
     hook.dieAfter = 'vaultClose';
@@ -457,7 +434,6 @@ live('FE-08 trên nút Hardhat thật', () => {
     expect(hook.vaultCloseCalls).toBe(closes);
     expect((await direct.vaultStatus())!.lastPeriodRef).toBe(ref + 1n);
 
-    // (3) Sau gửi lô.
     expected = await fund(100_000n);
     ref = (await direct.vaultStatus())!.lastPeriodRef;
     const before = await investorVndb();
@@ -471,7 +447,7 @@ live('FE-08 trên nút Hardhat thật', () => {
     const batches = hook.batchCalls;
     const afterBatch = await continueAs(batchPeriod.id);
     expect(afterBatch.ok && afterBatch.data.outcome).toBe('DISTRIBUTED');
-    expect(hook.batchCalls).toBe(batches); // ví đã nhận được đối soát từ chuỗi, không gửi lại
+    expect(hook.batchCalls).toBe(batches);
     expect((await investorVndb()) - before).toBe((expected * 60n) / 1_000_000n);
   });
 

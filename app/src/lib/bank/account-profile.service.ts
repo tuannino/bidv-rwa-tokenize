@@ -9,7 +9,6 @@ import { err, ok, type Result } from './result';
 import { accountWalletSchema } from './schemas';
 import { resolveWalletOwner } from './wallet-owner';
 
-/** Trạng thái dùng chung cho tài khoản mẫu; AU-01 sẽ thay bằng trạng thái từ phiên thật. */
 export type AccountStatus = 'ACTIVE' | 'LOCKED';
 export type IdentityStatus = 'APPROVED' | 'PENDING' | 'REJECTED';
 export type RiskRating = 'LOW' | 'MEDIUM' | 'HIGH';
@@ -30,7 +29,6 @@ export interface CustomerAccountProfile extends AccountProfileBase {
   kind: 'CUSTOMER';
   role: 'INVESTOR' | 'SELLER';
   customerType: 'INDIVIDUAL' | 'ORGANIZATION';
-  /** Người liên hệ của pháp nhân; cá nhân không có trường này. */
   contactPerson: string | null;
   identityStatus: IdentityStatus;
   riskRating: RiskRating;
@@ -46,12 +44,6 @@ export interface EmployeeAccountProfile extends AccountProfileBase {
 
 export type AccountProfileView = CustomerAccountProfile | EmployeeAccountProfile;
 
-/**
- * Hồ sơ mẫu duy nhất của bốn tài khoản demo.
- *
- * Đây là dữ liệu hồ sơ của PoC, không phải dữ liệu on-chain. AU-01 sẽ thay nguồn đọc bằng phiên
- * đăng nhập và kho người dùng; giữ nguyên kiểu trả về để trang tài khoản không phải đổi lại.
- */
 const SAMPLE_ACCOUNT_PROFILES: readonly AccountProfileView[] = [
   {
     kind: 'CUSTOMER',
@@ -126,25 +118,18 @@ const CUSTOMER_PROFILES = SAMPLE_ACCOUNT_PROFILES.filter(
   (profile): profile is CustomerAccountProfile => profile.kind === 'CUSTOMER',
 );
 
-/** Chỉ khớp khi CẢ mã người dùng và vai trong phiên cùng thuộc một hồ sơ. */
 export function findOwnAccountProfile(role: Role, actorId: string): AccountProfileView | null {
   return PROFILES_BY_SESSION.get(profileSessionKey(role, actorId)) ?? null;
 }
 
-/** Hồ sơ khách hàng theo mã (FIX-01: chủ ví, gắn ví). Nhân viên hoặc mã lạ: `null`. */
 export function findCustomerProfile(actorId: string): CustomerAccountProfile | null {
   return CUSTOMER_PROFILES.find((profile) => profile.actorId === actorId) ?? null;
 }
 
-/** Mọi hồ sơ khách hàng (Nhà đầu tư, Người bán), theo thứ tự khai báo. */
 export function listCustomerProfiles(): readonly CustomerAccountProfile[] {
   return CUSTOMER_PROFILES;
 }
 
-/**
- * Hồ sơ của CHÍNH phiên hiện tại. Không nhận mã hồ sơ từ trình duyệt nên vai này không thể yêu
- * cầu hồ sơ của vai khác bằng cách sửa tham số URL hay payload.
- */
 export async function getOwnAccountProfile(): Promise<Result<AccountProfileView>> {
   const role = await currentRole();
   const actorId = await currentActorId(role);
@@ -154,30 +139,16 @@ export async function getOwnAccountProfile(): Promise<Result<AccountProfileView>
     : err('UNKNOWN', `Không tìm thấy hồ sơ ${actorId} cho vai ${role}.`);
 }
 
-/**
- * Ví các màn Nhà đầu tư dùng trên chain `mock` (không có ví trình duyệt, FIX-01 QĐ-9): ví mẫu của hồ
- * sơ khách hàng phiên. Ví mẫu trên `mock` luôn được coi là đã định danh (`resolveWalletOwner`).
- */
 export async function ownMockWallet(): Promise<string | null> {
   const profile = await getOwnAccountProfile();
   return profile.ok && profile.data.kind === 'CUSTOMER' ? profile.data.wallet : null;
 }
 
-// =============================================================================
-//  VÍ THANH TOÁN TRÊN MÀN TÀI KHOẢN (FIX-01 F2, F3)
-// =============================================================================
-
 export interface AccountWalletView {
-  /** Ví đang xét: ví mẫu trên `mock`, ví đang kết nối trên chain khác; `null` khi chưa kết nối ví. */
   wallet: string | null;
-  /** Ví đã được ngân hàng gắn cho hồ sơ của phiên trên chain này. */
   bound: boolean;
 }
 
-/**
- * Trạng thái định danh của ví thanh toán cho CHÍNH hồ sơ phiên. Chỉ đọc, không ghi sổ kiểm toán. Vai
- * nhân viên không có ví thanh toán: `FORBIDDEN` (quyền `wallet:connect`).
- */
 export async function getAccountWallet(input: unknown): Promise<Result<AccountWalletView>> {
   const parsed = accountWalletSchema.safeParse(input);
   if (!parsed.success) return err('VALIDATION', 'Dữ liệu không hợp lệ.', parsed.error.flatten().fieldErrors);

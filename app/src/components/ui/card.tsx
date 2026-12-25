@@ -3,11 +3,6 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
-/**
- * FE-UX-02a: sắc thẻ. `default` giữ đúng lớp cũ (nền thẻ, viền `ring-border`); `tint` nền nhạt cho
- * khối trong thẻ; `hl`, `au`, `leaf`, `gold` dùng nền ô số liệu (utility `tile-*` trong `globals.css`,
- * tự ghi đè màu chữ của phần tử con).
- */
 const cardVariants = cva(
   "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-[22px] py-(--card-spacing) text-sm text-card-foreground [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-[22px] *:[img:last-child]:rounded-b-[22px]",
   {
@@ -68,7 +63,6 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-/** FE-UX-02a: biểu tượng tròn 32 px đặt cạnh tiêu đề thẻ (truyền biểu tượng lucide làm `children`). */
 function CardTitleIcon({ className, ...props }: React.ComponentProps<"span">) {
   return (
     <span

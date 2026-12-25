@@ -7,31 +7,13 @@ import { SAMPLE_ACCOUNTS } from '@/lib/session/channel';
 import { CONFIG_KEYS, WPT_ISSUE_PRICE_VND } from '@/lib/config/issue-terms';
 import type { ILedgerPort, TxResult } from '@/lib/ledger/ledger.port';
 
-/**
- * FE-08: Kiểm soát viên duyệt con số kỳ rồi hệ thống mới chia, trên chain `mock` (vault mock của
- * BE-13). Ca 1, 3, 4, 5, 6, 7 (bộ nhớ), 9, 10, 11, 12. Ca 2, 4, 5, 7, 8 trên nút Hardhat thật ở
- * `fe-08-approval-evm.test.ts`.
- *
- * Mọi ca về tiền đối chiếu SỐ DƯ THẬT trên chuỗi mock (`paymentBalanceOf`) và số lần gửi giao dịch
- * (vỏ bọc dưới), không chỉ đối chiếu sổ.
- */
-
 const hook = vi.hoisted(() => ({
   openCalls: 0,
   batchCalls: 0,
   vaultCloseCalls: 0,
-  /** Chạy ngay trước khi gửi `openDistribution`: chen tiền vào quỹ trong lúc mở kỳ (ca 4). */
   beforeOpen: null as null | (() => Promise<void>),
-  /**
-   * Giao dịch chốt kỳ vault TREO: trả mã giao dịch mà chưa vào khối (chưa đổi trạng thái vault, chưa
-   * có sự kiện), biên nhận còn `PENDING`. `mineDeferred` của ca kiểm cho nó vào khối sau.
-   */
   deferVaultClose: false,
   deferred: null as null | { ref: bigint; amount: bigint; txHash: string; mined: boolean },
-  /**
-   * HF-04: RPC đọc log đi sau RPC ghi: quét sự kiện không thấy `PeriodClosed`; chỉ tra theo mã giao dịch
-   * gợi ý (biên nhận qua RPC chính) mới thấy, như adapter EVM.
-   */
   hideCloseLogs: false,
 }));
 
@@ -115,10 +97,6 @@ function actAs(role: string, actor?: string) {
 let orderSeq = 0;
 const nextOrderId = () => `00000000-0000-4000-8000-${(++orderSeq).toString(16).padStart(12, '0')}`;
 
-/**
- * Bảng OP-05 trên mock: Mint đầu 1.000.000 WPT vào vault, nhà đầu tư mua 100 rồi bán 40 (còn 60),
- * vault khoá PERCENT 20%. Quỹ chia nhận 1.000.000 VNDB.
- */
 async function seedOp05() {
   const ledger = getLedger(CHAIN);
   await ledger.whitelist(INVESTOR);
@@ -204,9 +182,6 @@ afterEach(() => {
   resetStoreCache();
 });
 
-// ===========================================================================
-//  CA 12 (mock) và một phần ca 2: duyệt đúng số, vault DONE, chia đủ
-// ===========================================================================
 describe('FE-08 ca 12: mock cho cùng số với bảng OP-05', () => {
   it('duyệt 1.000.000: APPROVED, vault DONE, DISTRIBUTED; nhà đầu tư nhận 60, vault 999.940, percentLocked 200.000', async () => {
     const ledger = await seedOp05();
@@ -238,9 +213,6 @@ describe('FE-08 ca 12: mock cho cùng số với bảng OP-05', () => {
   });
 });
 
-// ===========================================================================
-//  CA 1: quyền
-// ===========================================================================
 describe('FE-08 ca 1: chỉ CONTROLLER duyệt, duyệt lại, tiếp tục; hai vai vận hành đọc được', () => {
   it.each(['TELLER', 'SELLER', 'INVESTOR', 'UNKNOWN_ROLE'])('vai %s: FORBIDDEN cả ba hành động, không gửi gì', async (role) => {
     await seedOp05();
@@ -253,7 +225,6 @@ describe('FE-08 ca 1: chỉ CONTROLLER duyệt, duyệt lại, tiếp tục; hai
       await approval.continueDistribution({ chain: CHAIN, periodId }),
     ];
 
-    // Vai lạ trong cookie hay env quy về vai mặc định TELLER (`currentRole`), nên cũng bị chặn.
     for (const result of results) expect(!result.ok && result.code).toBe('FORBIDDEN');
     expect(hook).toMatchObject({ openCalls: 0, batchCalls: 0, vaultCloseCalls: 0 });
     expect(await getDistributionStore().listPeriods({ limit: 10 })).toHaveLength(0);
@@ -313,13 +284,10 @@ describe('FE-08 ca 1: chỉ CONTROLLER duyệt, duyệt lại, tiếp tục; hai
   });
 });
 
-// ===========================================================================
-//  CA 3: số đổi trước khi duyệt
-// ===========================================================================
 describe('FE-08 ca 3: số trong quỹ đổi trước khi duyệt', () => {
   it('từ chối "số trong quỹ đã đổi", không gửi giao dịch, không tạo kỳ, sổ kiểm toán ghi mã người', async () => {
     await seedOp05();
-    await seedMockLedger({ profitPool: 1_000_500n }); // tiền vào sau khi Kiểm soát viên xem màn
+    await seedMockLedger({ profitPool: 1_000_500n });
 
     const result = await approveAs('1000000');
 
@@ -347,15 +315,12 @@ describe('FE-08 ca 3: số trong quỹ đổi trước khi duyệt', () => {
   });
 });
 
-// ===========================================================================
-//  CA 4: số đổi trong lúc mở kỳ
-// ===========================================================================
 describe('FE-08 ca 4: số đổi trong lúc mở kỳ (chen tiền)', () => {
   it('AMOUNT_CHANGED, không chốt vault, không lô; duyệt lại số sai bị từ chối; đúng số thì chốt vault và chia', async () => {
     const ledger = await seedOp05();
     const before = await balances(ledger);
     hook.beforeOpen = async () => {
-      await seedMockLedger({ profitPool: 1_000_100n }); // 100 VNDB vào quỹ giữa bước 3 và lúc thực thi
+      await seedMockLedger({ profitPool: 1_000_100n });
       hook.beforeOpen = null;
     };
 
@@ -374,7 +339,6 @@ describe('FE-08 ca 4: số đổi trong lúc mở kỳ (chen tiền)', () => {
     const mid = await balances(ledger);
     expect([mid.investor, mid.vault]).toEqual([before.investor, before.vault]);
 
-    // Tải lại: tổng quan đọc từ lưu trữ bền, thấy đúng AMOUNT_CHANGED và cả hai số.
     actAs('TELLER');
     const overview = await approval.getDistributionOverview({ chain: CHAIN });
     expect(overview.ok && overview.data.active).toMatchObject({
@@ -382,7 +346,6 @@ describe('FE-08 ca 4: số đổi trong lúc mở kỳ (chen tiền)', () => {
       period: { approvalStatus: 'AMOUNT_CHANGED', expectedAmount: '1000000', totalAmount: '1000100' },
     });
 
-    // Duyệt mới bị từ chối vì đang có kỳ hoạt động; duyệt lại số sai bị từ chối.
     expect((await approveAs('0100')).ok).toBe(false);
     const wrong = await approval.reapproveDistribution({ chain: CHAIN, periodId: changed.period.id, amount: '1000000' });
     expect(!wrong.ok && wrong.error).toMatch(/phải bằng đúng số trên chuỗi/);
@@ -402,7 +365,7 @@ describe('FE-08 ca 4: số đổi trong lúc mở kỳ (chen tiền)', () => {
     });
     expect(hook.vaultCloseCalls).toBe(1);
     const after = await balances(ledger);
-    expect(after.investor - before.investor).toBe(60n); // floor(1.000.100 × 60 / 1.000.000)
+    expect(after.investor - before.investor).toBe(60n);
     expect((await ledger.vaultStatus())!.lastDistributedPrev).toBe(1_000_100n);
 
     const history = await approval.listDistributionPeriods({ chain: CHAIN });
@@ -413,15 +376,11 @@ describe('FE-08 ca 4: số đổi trong lúc mở kỳ (chen tiền)', () => {
   });
 });
 
-// ===========================================================================
-//  CA 5: chốt vault chưa xong thì không trả
-// ===========================================================================
 describe('FE-08 ca 5: vault PENDING, SENT, CONFLICT không có lô nào', () => {
   it('PENDING: không lô, số dư không đổi; tiếp tục thì chốt rồi chia', async () => {
     const ledger = await seedOp05();
     const before = await balances(ledger);
     const store = getDistributionStore();
-    // Mọi lần giành quyền gửi chốt trong lần duyệt này đều thua (tiến trình khác đang giữ).
     vi.spyOn(store, 'transitionVaultClose').mockImplementation(async () => null);
 
     const pending = await approveOk('1000000');
@@ -440,7 +399,7 @@ describe('FE-08 ca 5: vault PENDING, SENT, CONFLICT không có lô nào', () => 
   it('SENT: không lô; đối soát xong thì tiếp tục được, không gửi chốt lần hai', async () => {
     const ledger = await seedOp05();
     const before = await balances(ledger);
-    hook.deferVaultClose = true; // giao dịch chốt đã gửi, chưa vào khối
+    hook.deferVaultClose = true;
 
     const sent = await approveOk('1000000');
 
@@ -453,17 +412,15 @@ describe('FE-08 ca 5: vault PENDING, SENT, CONFLICT không có lô nào', () => 
     const overview = await approval.getDistributionOverview({ chain: CHAIN });
     expect(overview.ok && overview.data.active).toMatchObject({ pendingOnChain: true, nextAction: 'CONTINUE' });
 
-    // Tiếp tục khi giao dịch vẫn treo: vẫn không lô nào, không gửi chốt lần hai.
     actAs('CONTROLLER', KSV);
     const still = await approval.continueDistribution({ chain: CHAIN, periodId: sent.period.id });
     expect(still.ok && still.data.outcome).toBe('VAULT_PENDING');
     expect(hook).toMatchObject({ batchCalls: 0, vaultCloseCalls: 1 });
 
-    // Giao dịch vào khối: đối soát thấy PeriodClosed khớp số, DONE, rồi chia.
     hook.deferVaultClose = false;
     await ledger.closeVaultPeriod(hook.deferred!.ref, hook.deferred!.amount);
     hook.deferred!.mined = true;
-    hook.vaultCloseCalls -= 1; // lần vừa rồi là "khối đào" giao dịch treo, không phải lần gửi mới
+    hook.vaultCloseCalls -= 1;
     const resumed = await approval.continueDistribution({ chain: CHAIN, periodId: sent.period.id });
     expect(resumed.ok && resumed.data.outcome).toBe('DISTRIBUTED');
     expect(hook.vaultCloseCalls).toBe(1);
@@ -477,7 +434,6 @@ describe('FE-08 ca 5: vault PENDING, SENT, CONFLICT không có lô nào', () => 
     vi.spyOn(store, 'transitionVaultClose').mockImplementation(async () => null);
     const pending = await approveOk('1000000');
     vi.restoreAllMocks();
-    // Một script chốt đúng mã kỳ vault đã giữ chỗ với số khác.
     await ledger.closeVaultPeriod(BigInt(pending.period.vaultPeriodRef!), 999n);
 
     const conflict = await approval.continueDistribution({ chain: CHAIN, periodId: pending.period.id });
@@ -492,9 +448,6 @@ describe('FE-08 ca 5: vault PENDING, SENT, CONFLICT không có lô nào', () => 
   });
 });
 
-// ===========================================================================
-//  HF-04: đọc log chậm không được thành CONFLICT; CONFLICT do lỗi đó tự hồi phục
-// ===========================================================================
 describe('HF-04: đối soát chốt kỳ vault khi RPC đọc log đi sau', () => {
   it('ca 1: giao dịch chốt của kỳ vào khối mà quét log chưa thấy: DONE qua biên nhận, chia đủ, không CONFLICT', async () => {
     const ledger = await seedOp05();
@@ -515,7 +468,6 @@ describe('HF-04: đối soát chốt kỳ vault khi RPC đọc log đi sau', () 
     hook.deferVaultClose = true;
     const sent = await approveOk('1000000');
     expect(sent.period.vaultCloseStatus).toBe('SENT');
-    // Giao dịch vào khối; trạng thái bị đẩy sang CONFLICT như sự cố 21/10 (đối soát đọc log chưa thấy).
     hook.deferVaultClose = false;
     await ledger.closeVaultPeriod(hook.deferred!.ref, hook.deferred!.amount);
     hook.deferred!.mined = true;
@@ -536,16 +488,13 @@ describe('HF-04: đối soát chốt kỳ vault khi RPC đọc log đi sau', () 
   });
 });
 
-// ===========================================================================
-//  CA 6: keeper
-// ===========================================================================
 describe('FE-08 ca 6: keeper chỉ tiếp tục kỳ đã duyệt', () => {
   async function cycle() {
     actAs('TELLER');
     const result = await runDistributionCycle({ chain: CHAIN });
     expect(result.ok, result.ok ? '' : result.error).toBe(true);
     if (!result.ok) throw new Error(result.error);
-    vi.setSystemTime(Date.now() + 1_000); // khoá vòng rỗng theo mốc thời gian không trùng
+    vi.setSystemTime(Date.now() + 1_000);
     return result.data;
   }
 
@@ -592,14 +541,7 @@ describe('FE-08 ca 6: keeper chỉ tiếp tục kỳ đã duyệt', () => {
   });
 });
 
-// ===========================================================================
-//  CA 7 (bộ nhớ): tối đa một kỳ hoạt động mỗi chain
-// ===========================================================================
 describe('FE-08 ca 7: cạnh tranh trên bản bộ nhớ', () => {
-  /**
-   * Chặn mọi lần giữ chỗ ở một chốt hẹn: cả hai lần duyệt đều đã qua phép đọc "chưa có kỳ hoạt động"
-   * rồi mới cùng ghi, nên chỉ ràng buộc `activeChain` (không phải phép đọc) quyết định.
-   */
   function gateReservations(count: number) {
     const store = getDistributionStore();
     const original = store.reservePeriod.bind(store);
@@ -626,7 +568,7 @@ describe('FE-08 ca 7: cạnh tranh trên bản bộ nhớ', () => {
     actAs('CONTROLLER', 'KSV001');
     const a = approval.approveDistribution({ chain: CHAIN, expectedAmount: '1000000' });
     await gate.first;
-    vi.setSystemTime(new Date('2026-10-22T00:00:30Z')); // qua ranh giới ngày UTC
+    vi.setSystemTime(new Date('2026-10-22T00:00:30Z'));
     actAs('CONTROLLER', 'KSV002');
     const b = approval.approveDistribution({ chain: CHAIN, expectedAmount: '1000000' });
     const results = await Promise.all([a, b]);
@@ -670,14 +612,11 @@ describe('FE-08 ca 7: cạnh tranh trên bản bộ nhớ', () => {
   });
 });
 
-// ===========================================================================
-//  CA 9: kỳ cũ chưa duyệt
-// ===========================================================================
 describe('FE-08 ca 9: kỳ hoạt động tạo trước FE-08 (approvalStatus null)', () => {
   it('không được trả bởi keeper, tiếp tục hay đường cũ cho tới khi duyệt lại số trên chuỗi', async () => {
     const ledger = await seedOp05();
     actAs('TELLER');
-    const legacy = await openPeriod({ chain: CHAIN, periodKey: 'mock:2026-Q3' }); // kỳ mở bằng đường cũ
+    const legacy = await openPeriod({ chain: CHAIN, periodKey: 'mock:2026-Q3' });
     expect(legacy.ok).toBe(true);
     if (!legacy.ok) return;
     expect(legacy.data).toMatchObject({ approvalStatus: null, expectedAmount: null });
@@ -695,9 +634,6 @@ describe('FE-08 ca 9: kỳ hoạt động tạo trước FE-08 (approvalStatus n
   });
 });
 
-// ===========================================================================
-//  HF-05 CA 8: màn chia hiện SỐ ĐÃ DUYỆT (approvedAmount), không phải số gõ lần đầu
-// ===========================================================================
 describe('HF-05 ca 8: ô "Số đã duyệt" và cột "Số duyệt" hiện approvedAmount', () => {
   it('duyệt X bị lệch, duyệt lại Y: ô và bảng hiện Y; AMOUNT_CHANGED hiện câu lệch', async () => {
     const { approvedAmountLabel } = await import('@/components/pages/distribution-amount-label');
@@ -743,16 +679,12 @@ describe('HF-05 ca 8: ô "Số đã duyệt" và cột "Số duyệt" hiện app
     expect(re.data.period.expectedAmount).toBeNull();
     expect(approvedAmountLabel(re.data.period, 'cell')).toBe(`${(1_000_000).toLocaleString('vi-VN')} VNDB`);
 
-    // Kỳ đang mở trên chuỗi, chưa so số: chưa có số đã duyệt, chỉ có số đang so.
     expect(
       approvedAmountLabel({ approvalStatus: null, expectedAmount: '500', approvedAmount: null }, 'cell'),
     ).toBe('Đang so số: 500 VNDB');
   });
 });
 
-// ===========================================================================
-//  CA 10: đọc
-// ===========================================================================
 describe('FE-08 ca 10: API đọc', () => {
   it('dự kiến bằng shareOf trên số dư hiện tại, có ví được 0; danh sách bị cắt thì khoá', async () => {
     await seedOp05();
@@ -815,7 +747,7 @@ describe('FE-08 ca 10: API đọc', () => {
       total = result.data.total;
       seen.push(...result.data.rows.map((row) => row.investorWallet.toLowerCase()));
     }
-    expect(total).toBe(5); // nhà đầu tư, vault, ba ví được 0
+    expect(total).toBe(5);
     expect(new Set(seen).size).toBe(5);
     expect(seen).toContain(LATE.toLowerCase());
 
@@ -835,9 +767,6 @@ describe('FE-08 ca 10: API đọc', () => {
   });
 });
 
-// ===========================================================================
-//  CA 11: chain không vault
-// ===========================================================================
 describe('FE-08 ca 11: chain không có vault (stellar)', () => {
   it('nút duyệt bị vô hiệu (lý do trên tổng quan) và service từ chối, không gửi gì', async () => {
     const stellarLedger = (await import('@/lib/ledger')).getLedger('stellar');
@@ -856,9 +785,6 @@ describe('FE-08 ca 11: chain không có vault (stellar)', () => {
   });
 });
 
-// ===========================================================================
-//  Địa chỉ quỹ chia trên mock (phục vụ e2e ca 13 và người trình diễn)
-// ===========================================================================
 describe('FE-08: địa chỉ quỹ chia logic trên mock', () => {
   it('là 20 byte cuối của keccak256 nhãn cố định, khác vault; chain thật trả địa chỉ triển khai', () => {
     const hash = keccak256(toHex('bidv-rwa-tokenize:mock:ProfitDistributor'));
@@ -876,9 +802,6 @@ describe('FE-08: địa chỉ quỹ chia logic trên mock', () => {
   });
 });
 
-// ===========================================================================
-//  Hiệu năng: màn chia mở bằng MỘT action (sau HF-01)
-// ===========================================================================
 describe('FE-08 hiệu năng: mở màn chia bằng một action, ba phần độc lập', () => {
   const page = { chain: CHAIN, page: 1, pageSize: 10, runLimit: 20 };
 
@@ -887,7 +810,6 @@ describe('FE-08 hiệu năng: mở màn chia bằng một action, ba phần đ�
     expect(source.match(/getDistributionPageAction\(/g)).toHaveLength(1);
     expect(source).not.toContain('getDistributionOverviewAction');
     expect(source).not.toContain('listDistributionRunsAction');
-    // Trang lịch sử chỉ gọi action riêng khi người xem đổi sang trang khác trang 1.
     expect(source).toMatch(/if \(next === 1\) return;\s*void listDistributionPeriodsAction\(/);
     const effects = source.match(/useEffect\(\(\) => \{[\s\S]*?\}, \[[^\]]*\]\);/g) ?? [];
     const loaders = effects.filter((body) => /Action\(/.test(body));

@@ -4,11 +4,6 @@ import { WalletBindingPage } from '@/components/pages/wallet-binding';
 import { can } from '@/lib/rbac';
 import { currentRole } from '@/lib/rbac/session';
 
-/**
- * Định danh ví (FIX-01 B1). Khu vực `(ops)` đã chặn hai vai ngoài ngân hàng; trang này chặn thêm theo
- * quyền `investor:whitelist` (chỉ Giao dịch viên): vai khác vào bằng đường dẫn chỉ thấy thông báo
- * chặn. Chốt chặn thật vẫn ở service.
- */
 export default async function WalletBinding() {
   const role = await currentRole();
 

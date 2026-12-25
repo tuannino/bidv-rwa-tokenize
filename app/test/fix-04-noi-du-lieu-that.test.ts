@@ -3,15 +3,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ILedgerPort } from '@/lib/ledger/ledger.port';
 
-/**
- * FIX-04: nối dữ liệu thật cho Tổng quan Nhà đầu tư, Người bán, Tài khoản; ghi chú "unverified".
- * Ca 1 tới 5, 8 kiểm hai lần đọc THÊM ở `portfolio.service` (B1 số dư VNDB, B2 tên dự án) trên chain
- * mock, kể cả khi lần đọc thêm lỗi. Ca 6, 6b kiểm phần logic thuần của hook dùng chung. Ca 7 quét mã.
- */
 const fault = vi.hoisted(() => ({
-  /** Lỗi `paymentBalanceOf` sẽ ném; `null` là đọc bình thường. */
   paymentBalance: null as Error | null,
-  /** `'throw'`: `findProject` ném; `'none'`: trả `null` như bảng không có dòng. */
   findProject: null as null | 'throw' | 'none',
 }));
 

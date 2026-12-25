@@ -58,7 +58,6 @@ describe('khởi tạo Postgres không chờ I/O của lượt khác', () => {
     const first = traceRead(idA, () => pgQuery('SELECT 1'));
     await started.promise;
     try {
-      // B phải hoàn tất TRƯỚC khi mở gate A. Cách cũ sẽ hết hạn chính ca này.
       await expect(within(traceRead(idB, () => pgQuery('SELECT 1')))).resolves.toEqual([{ value: 1 }]);
       expect(catalogs()).toHaveLength(2);
       expect(fake.clients[0]!.end).not.toHaveBeenCalled();

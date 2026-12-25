@@ -14,13 +14,11 @@ export {
 
 let cached: IKycProvider | undefined;
 
-/** Factory theo flag `USE_MOCK_KYC` (mặc định true). */
 export function getKycProvider(): IKycProvider {
   cached ??= serverEnv().useMockKyc ? createMockKycProvider() : createRealKycProvider();
   return cached;
 }
 
-/** Test dùng để nạp lại provider sau khi đổi flag. */
 export function resetKycProviderCache(): void {
   cached = undefined;
 }

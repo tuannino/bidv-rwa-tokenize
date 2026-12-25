@@ -11,13 +11,7 @@ import { vaultLockedAmount, vaultWithdrawable } from '@/lib/ledger/vault-lock';
 import { getConfigStore, getOrderStore, resetMemoryStore, resetStoreCache } from '@/lib/store';
 import { MOCK_VAULT_ADDRESS } from '@bidv/shared';
 
-/**
- * FE-21 — kênh Người bán, tầng nghiệp vụ. Chuỗi `mock`, bộ lưu trữ trong bộ nhớ.
- * Ca 5 ở tầng route đã do `four-roles-routes.test.ts` chốt; ở đây chốt tầng service.
- */
-
 const CHAIN = 'mock';
-/** BE-13 QĐ-G: Mint đầu trên mock phải vào vault logic, không còn vào ví `NB001`. */
 const SPV = MOCK_VAULT_ADDRESS;
 const INVESTOR = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 
@@ -33,12 +27,6 @@ async function ledger() {
   return getLedger(CHAIN);
 }
 
-/**
- * Phát hành bằng Giao dịch viên, chuyển `out` WPT ra ví nhà đầu tư, rồi quay về Người bán.
- *
- * FE-22: phát hành trực tiếp là đường DỮ LIỆU THỬ, sau hai lớp chặn `demo:mint-token` + cờ
- * `ENABLE_DEMO_TOKEN_MINT`. Bật cờ đúng trong lúc dựng nền rồi tắt, cùng cách `token-request.test.ts`.
- */
 async function issueAndDistribute(amount: bigint, out: bigint) {
   const { issueInitialSupply } = await import('@/lib/bank/issuance.service');
   process.env.ENABLE_DEMO_TOKEN_MINT = 'true';
@@ -105,8 +93,6 @@ describe('ca 1 — Tổng quan đủ sáu khối, số liệu lấy từ nghiệ
     if (!result.ok) return;
     const view = result.data;
 
-    // khối 1 — khớp trong ngày: chỉ lệnh COMPLETED
-    // BE-14: `sell` hết là `null` — chưa có lệnh bán nào nên ba số 0.
     expect(view.today).toEqual({
       buyCount: 2,
       buyWpt: '15',
@@ -114,7 +100,6 @@ describe('ca 1 — Tổng quan đủ sáu khối, số liệu lấy từ nghiệ
       sell: { count: 0, wpt: '0', vnd: '0' },
     });
 
-    // khối 2, 3, 4 — nguồn cung, thông tin token, tồn kho
     expect(view.tokens).toHaveLength(1);
     const [token] = view.tokens;
     const { getIssuanceStatus } = await import('@/lib/bank/issuance.service');
@@ -135,7 +120,6 @@ describe('ca 1 — Tổng quan đủ sáu khối, số liệu lấy từ nghiệ
       tradingFeePercent: WPT_TRADING_FEE_PERCENT,
     });
 
-    // khối 5, 6, ví: BE-13 QĐ-G, mock có vault nên khoá theo vault; vault UNSET khoá toàn bộ.
     expect(view.spvWallet?.toLowerCase()).toBe(SPV.toLowerCase());
     expect(view.wallet).toMatchObject({
       paymentWallet: SPV,
@@ -148,7 +132,6 @@ describe('ca 1 — Tổng quan đủ sáu khối, số liệu lấy từ nghiệ
       withdrawalsPaused: false,
       warning: null,
     });
-    // BE-13 QĐ-H: không còn trường phí rút.
     expect(view.wallet).not.toHaveProperty('withdrawFeeVnd');
   });
 });
@@ -217,7 +200,6 @@ describe('BE-14 — lệnh bán tách khỏi lệnh mua ở kênh Người bán'
 });
 
 describe('ca 3 — vượt hạn mức thì báo vượt', () => {
-  // BE-13 QĐ-H (ca 13): gỡ phí; số nhận bằng số rút. Trước BE-13 ca này trừ phí 10 ra số nhận 590.
   it('quoteWithdraw: đúng bằng phần được rút thì được, hơn một đồng thì vượt; số nhận bằng số rút', () => {
     expect(quoteWithdraw('600', '600')).toEqual({ receivedVnd: '600', exceedsLimit: false });
     expect(quoteWithdraw('601', '600').exceedsLimit).toBe(true);
@@ -228,10 +210,6 @@ describe('ca 3 — vượt hạn mức thì báo vượt', () => {
 });
 
 describe('ca 4 — đổi chế độ hạn mức trong cấu hình thì hạn mức đổi theo', () => {
-  /*
-   * BE-13 QĐ-G, QĐ-H (ca 13): khoá đọc từ vault; ba khoá cấu hình FE-21 có giá trị trong database
-   * không ảnh hưởng gì (trước BE-13 ca này khẳng định FIXED 250 và PERCENT 30 lấy từ cấu hình).
-   */
   it('FIXED khoá số cố định, PERCENT khoá phần trăm số dư; giá trị hỏng = chưa cấu hình', async () => {
     await issueAndDistribute(10n, 0n);
     seedMockLedger({ paymentBalances: { [SPV]: 1_000n } });
@@ -259,12 +237,9 @@ describe('ca 4 — đổi chế độ hạn mức trong cấu hình thì hạn m
 
     await ledger.setVaultPercentRate(3_000n);
     await ledger.setVaultLockMode('PERCENT');
-    // Chưa có lệnh mua nào qua vault: netProceeds = 0 nên khoá 0, như hợp đồng.
     expect(await wallet()).toMatchObject({ lockedVnd: '0', withdrawableVnd: '1000' });
   });
 
-  // BE-13 QĐ-H: `computeWithdrawLimit` (làm tròn lên, khoá không vượt số dư) bị gỡ; luật nay là của
-  // hợp đồng: khoá CÓ THỂ vượt số dư, phần được rút chặn ở 0, PERCENT làm tròn xuống.
   it('phần khoá theo hợp đồng: có thể vượt số dư, phần được rút chặn ở 0, PERCENT làm tròn xuống', () => {
     const base = { fixedLockAmount: 500n, percentRateBps: 1_000n, netProceeds: 101n, lastPeriodRef: 0n, percentLocked: 0n };
     expect(vaultLockedAmount({ ...base, lockMode: 'FIXED', vndbBalance: 100n })).toBe(500n);

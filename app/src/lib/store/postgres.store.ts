@@ -5,15 +5,6 @@ import type { Role } from '@/lib/rbac';
 import { pgQuery } from './postgres.pool';
 import type { AuditRecord, ITxnStore, NewAudit, NewTxn, TxnRecord } from './store.port';
 
-/**
- * Lưu Txn + audit vào Postgres (chế độ `docker compose up`, `USE_MOCK_DB=false`).
- *
- * Kết nối, việc áp lược đồ và lý do dùng `pg` thay vì Prisma Client: xem
- * `postgres.pool.ts` — một chỗ duy nhất cho cả năm cổng lưu trữ.
- *
- * Mọi câu lệnh đều tham số hoá ($1, $2, ...) — không nội suy chuỗi vào SQL.
- */
-
 interface TxnRow {
   id: string;
   chain: string;

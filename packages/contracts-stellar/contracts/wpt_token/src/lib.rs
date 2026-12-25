@@ -1,39 +1,15 @@
 #![no_std]
-//! WPT — Wind Power Token
-//! ---------------------------------------------------------------------------
-//! Token quyền hưởng lợi nhuận cho dự án điện mặt trời (RWA) trên Stellar/Soroban.
-//!
-//! Hợp đồng tuân thủ giao diện SEP-41 (Soroban Token Interface) và mở rộng thêm
-//! phần QUẢN TRỊ giống Stellar Asset Contract, để ngân hàng phát hành giữ quyền
-//! kiểm soát:
-//!   - Chỉ địa chỉ đã KYC (authorized = true) mới được nắm giữ / nhận token.
-//!   - Admin có quyền phát hành (mint), thu hồi cưỡng chế (clawback),
-//!     đóng băng / mở băng (set_authorized).
-//!   - Người nắm giữ tự đốt (burn) token của mình.
-//!
-//! Trên Stellar còn một cách làm KHÁC: dùng "classic asset" với các cờ ở tầng
-//! giao thức (auth_required, auth_revocable, clawback_enabled) rồi bọc bằng SAC.
-//! Cách đó không cần viết hợp đồng này; xem phần so sánh trong guide. Hợp đồng
-//! này là lựa chọn "token tùy biến bằng Soroban" khi cần logic riêng.
 
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, Address, Env, String, Symbol, Vec,
 };
 
-// ===========================================================================
-// Hằng số quản lý vòng đời lưu trữ (State Archival / TTL)
-// Soroban thu phí "thuê" cho mỗi ô lưu trữ; ta chủ động gia hạn để dữ liệu sống.
-// 1 ngày ~ 17.280 ledger (mỗi ledger ~5 giây).
-// ===========================================================================
 const DAY: u32 = 17_280;
 const INSTANCE_BUMP: u32 = 30 * DAY;
 const INSTANCE_THRESHOLD: u32 = INSTANCE_BUMP - DAY;
 const ENTRY_BUMP: u32 = 120 * DAY;
 const ENTRY_THRESHOLD: u32 = ENTRY_BUMP - DAY;
 
-// ===========================================================================
-// Khóa lưu trữ
-// ===========================================================================
 #[derive(Clone)]
 #[contracttype]
 pub struct AllowanceKey {
@@ -48,8 +24,6 @@ pub struct AllowanceValue {
     pub expiration_ledger: u32,
 }
 
-/// Một điểm chốt (checkpoint) số dư: giá trị TRƯỚC lần thay đổi đầu tiên trong kỷ
-/// nguyên của snapshot `snapshot_id`. Dùng để tính số dư tại thời điểm snapshot.
 #[contracttype]
 #[derive(Clone)]
 pub struct Checkpoint {
@@ -68,15 +42,11 @@ pub enum DataKey {
     Balance(Address),
     Authorized(Address),
     Allowance(AllowanceKey),
-    // --- Hỗ trợ snapshot (checkpoint số dư) cho mô hình chia lợi nhuận pull ---
-    SnapshotId,                    // bộ đếm snapshot hiện tại (u32), bắt đầu 0
-    AccountCheckpoints(Address),   // Vec<Checkpoint> theo từng địa chỉ
-    SupplyCheckpoints,             // Vec<Checkpoint> cho tổng cung
+    SnapshotId,
+    AccountCheckpoints(Address),
+    SupplyCheckpoints,
 }
 
-// ===========================================================================
-// Mã lỗi (trả về cho client thay vì panic khi lỗi nghiệp vụ)
-// ===========================================================================
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 #[repr(u32)]
@@ -93,9 +63,6 @@ pub enum Error {
 #[contract]
 pub struct WptToken;
 
-// ===========================================================================
-// Hàm nội bộ (helper) — đọc/ghi lưu trữ + gia hạn TTL
-// ===========================================================================
 fn read_admin(env: &Env) -> Address {
     let a: Option<Address> = env.storage().instance().get(&DataKey::Admin);
     a.unwrap()
@@ -123,7 +90,6 @@ fn read_balance(env: &Env, addr: &Address) -> i128 {
 
 fn write_balance(env: &Env, addr: &Address, amount: i128) {
     let key = DataKey::Balance(addr.clone());
-    // Chốt số dư CŨ vào checkpoint (nếu đang trong một kỳ snapshot) trước khi ghi mới.
     let old: i128 = env.storage().persistent().get(&key).unwrap_or(0);
     update_account_checkpoint(env, addr, old);
     env.storage().persistent().set(&key, &amount);
@@ -157,18 +123,15 @@ fn write_total_supply(env: &Env, v: i128) {
     env.storage().instance().set(&DataKey::TotalSupply, &v);
 }
 
-// --------------------- Hỗ trợ snapshot (checkpoint) ------------------------
 fn current_snapshot_id(env: &Env) -> u32 {
     let v: Option<u32> = env.storage().instance().get(&DataKey::SnapshotId);
     v.unwrap_or(0)
 }
 
-/// Ghi checkpoint số dư cũ của một địa chỉ cho kỳ snapshot hiện tại, mỗi kỳ tối đa
-/// một lần (lần thay đổi số dư ĐẦU TIÊN sau khi snapshot được chụp).
 fn update_account_checkpoint(env: &Env, addr: &Address, old_balance: i128) {
     let cur = current_snapshot_id(env);
     if cur == 0 {
-        return; // chưa có snapshot nào
+        return;
     }
     let key = DataKey::AccountCheckpoints(addr.clone());
     let mut cps: Vec<Checkpoint> = env
@@ -215,8 +178,6 @@ fn update_supply_checkpoint(env: &Env, old_supply: i128) {
     }
 }
 
-/// Tra giá trị tại thời điểm snapshot: checkpoint đầu tiên có snapshot_id >= yêu cầu;
-/// nếu không có (số dư không đổi kể từ snapshot) thì trả giá trị hiện tại.
 fn value_at(env: &Env, cps: &Vec<Checkpoint>, snapshot_id: u32, current: i128) -> i128 {
     let n = cps.len();
     let mut i = 0u32;
@@ -294,7 +255,6 @@ fn check_nonneg(amount: i128) -> Result<(), Error> {
 fn do_transfer(env: &Env, from: &Address, to: &Address, amount: i128) -> Result<(), Error> {
     check_nonneg(amount)?;
     extend_instance(env);
-    // KYC gate: cả bên gửi và bên nhận phải nằm trong danh sách trắng.
     if !is_authorized(env, from) || !is_authorized(env, to) {
         return Err(Error::HolderNotAuthorized);
     }
@@ -324,12 +284,8 @@ fn do_burn(env: &Env, from: &Address, amount: i128) -> Result<(), Error> {
     Ok(())
 }
 
-// ===========================================================================
-// Giao diện công khai
-// ===========================================================================
 #[contractimpl]
 impl WptToken {
-    /// Khởi tạo: đặt admin và metadata. Chỉ gọi được một lần.
     pub fn initialize(
         env: Env,
         admin: Address,
@@ -349,8 +305,6 @@ impl WptToken {
         Ok(())
     }
 
-    // ------------------------- QUY TRÌNH: MINT -----------------------------
-    /// Phát hành token cho nhà đầu tư đã KYC. Chỉ admin.
     pub fn mint(env: Env, to: Address, amount: i128) -> Result<(), Error> {
         check_nonneg(amount)?;
         read_admin(&env).require_auth();
@@ -366,9 +320,6 @@ impl WptToken {
         Ok(())
     }
 
-    // ------------------------- QUY TRÌNH: CLAWBACK -------------------------
-    /// Thu hồi cưỡng chế token từ một địa chỉ (không cần địa chỉ đó đồng ý).
-    /// Dùng khi vi phạm tuân thủ, sự cố pháp lý, lệnh cơ quan quản lý. Chỉ admin.
     pub fn clawback(env: Env, from: Address, amount: i128) -> Result<(), Error> {
         check_nonneg(amount)?;
         read_admin(&env).require_auth();
@@ -384,9 +335,6 @@ impl WptToken {
         Ok(())
     }
 
-    // ------------------- QUY TRÌNH: FREEZE / WHITELIST ---------------------
-    /// Bật/tắt quyền nắm giữ của một địa chỉ (danh sách trắng KYC + đóng băng).
-    /// authorize=true: cho phép nắm giữ/nhận; false: đóng băng. Chỉ admin.
     pub fn set_authorized(env: Env, id: Address, authorize: bool) -> Result<(), Error> {
         read_admin(&env).require_auth();
         extend_instance(&env);
@@ -400,7 +348,6 @@ impl WptToken {
         is_authorized(&env, &id)
     }
 
-    /// Chuyển quyền admin. Chỉ admin hiện tại.
     pub fn set_admin(env: Env, new_admin: Address) -> Result<(), Error> {
         read_admin(&env).require_auth();
         extend_instance(&env);
@@ -414,7 +361,6 @@ impl WptToken {
         read_admin(&env)
     }
 
-    // --------------------------- SEP-41 lõi -------------------------------
     pub fn transfer(env: Env, from: Address, to: Address, amount: i128) -> Result<(), Error> {
         from.require_auth();
         do_transfer(&env, &from, &to, amount)
@@ -462,14 +408,11 @@ impl WptToken {
         read_balance(&env, &id)
     }
 
-    // --------------------------- QUY TRÌNH: BURN --------------------------
-    /// Người nắm giữ tự đốt token của mình.
     pub fn burn(env: Env, from: Address, amount: i128) -> Result<(), Error> {
         from.require_auth();
         do_burn(&env, &from, amount)
     }
 
-    /// Đốt token thông qua hạn mức ủy quyền (spender đốt hộ from).
     pub fn burn_from(env: Env, spender: Address, from: Address, amount: i128) -> Result<(), Error> {
         spender.require_auth();
         check_nonneg(amount)?;
@@ -477,15 +420,10 @@ impl WptToken {
         do_burn(&env, &from, amount)
     }
 
-    // --------------------------- Metadata ---------------------------------
     pub fn total_supply(env: Env) -> i128 {
         read_total_supply(&env)
     }
 
-    // --------------------- QUY TRÌNH: SNAPSHOT ----------------------------
-    /// Chụp một snapshot: tăng bộ đếm và trả về snapshot_id mới (bắt đầu từ 1).
-    /// Số dư của mọi địa chỉ tại thời điểm này về sau tra được bằng balance_at.
-    /// Chỉ admin (thường do hợp đồng phân phối gọi khi mở kỳ chia). 
     pub fn snapshot(env: Env) -> u32 {
         read_admin(&env).require_auth();
         extend_instance(&env);
@@ -499,7 +437,6 @@ impl WptToken {
         current_snapshot_id(&env)
     }
 
-    /// Số dư của `id` tại thời điểm snapshot `snapshot_id`.
     pub fn balance_at(env: Env, id: Address, snapshot_id: u32) -> Result<i128, Error> {
         let cur = current_snapshot_id(&env);
         if snapshot_id == 0 || snapshot_id > cur {
@@ -513,7 +450,6 @@ impl WptToken {
         Ok(value_at(&env, &cps, snapshot_id, read_balance(&env, &id)))
     }
 
-    /// Tổng cung tại thời điểm snapshot `snapshot_id`.
     pub fn total_supply_at(env: Env, snapshot_id: u32) -> Result<i128, Error> {
         let cur = current_snapshot_id(&env);
         if snapshot_id == 0 || snapshot_id > cur {
@@ -560,10 +496,8 @@ mod test {
             &String::from_str(&env, "WPT"),
         );
 
-        // Chưa KYC (authorized=false) -> mint phải lỗi.
         assert!(c.try_mint(&inv, &1_000).is_err());
 
-        // Sau khi đưa vào danh sách trắng -> mint được.
         c.set_authorized(&inv, &true);
         c.mint(&inv, &1_000);
         assert_eq!(c.balance(&inv), 1_000);
@@ -593,7 +527,6 @@ mod test {
         assert_eq!(c.balance(&a), 600);
         assert_eq!(c.balance(&b), 400);
 
-        // Thu hồi cưỡng chế từ b.
         c.clawback(&b, &400);
         assert_eq!(c.balance(&b), 0);
         assert_eq!(c.total_supply(), 600);
@@ -616,7 +549,6 @@ mod test {
         );
         c.set_authorized(&a, &true);
         c.mint(&a, &1_000);
-        // b chưa được KYC -> chuyển sang b phải lỗi.
         assert!(c.try_transfer(&a, &b, &100).is_err());
     }
 
@@ -640,11 +572,9 @@ mod test {
         c.mint(&a, &700);
         c.mint(&b, &300);
 
-        // Chụp snapshot 1 với trạng thái a=700, b=300, tổng=1000.
         let snap = c.snapshot();
         assert_eq!(snap, 1);
 
-        // Sau snapshot, a chuyển hết cho b. Số dư hiện tại đổi nhưng balance_at giữ nguyên.
         c.transfer(&a, &b, &700);
         assert_eq!(c.balance(&a), 0);
         assert_eq!(c.balance(&b), 1000);

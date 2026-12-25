@@ -1,10 +1,4 @@
-/**
- * ABI tối giản của ProjectToken sau SC-09.
- * Chỉ giữ bề mặt app dùng trực tiếp, ERC-3643 core cần chẩn đoán và ERC-2612 permit.
- * ABI đầy đủ sinh vào packages/shared/generated để kiểm tra chữ ký, không ship lên web.
- */
 export const projectTokenAbi = [
-  // --- ERC-3643: registry, compliance, freeze, pause ---
   {
     type: 'function',
     name: 'identityRegistry',
@@ -84,7 +78,6 @@ export const projectTokenAbi = [
     outputs: [{ name: '', type: 'bool' }],
   },
 
-  // --- ERC-20 / SC-02 ---
   {
     type: 'function',
     name: 'balanceOf',
@@ -175,7 +168,6 @@ export const projectTokenAbi = [
     outputs: [],
   },
 
-  // --- Snapshot ---
   {
     type: 'function',
     name: 'balanceOfAt',
@@ -208,7 +200,6 @@ export const projectTokenAbi = [
     outputs: [{ name: '', type: 'uint256' }],
   },
 
-  // --- Phân quyền ---
   {
     type: 'function',
     name: 'hasRole',
@@ -234,7 +225,6 @@ export const projectTokenAbi = [
     outputs: [{ name: '', type: 'bytes32' }],
   },
 
-  // --- ERC-2612 ---
   {
     type: 'function',
     name: 'permit',
@@ -258,8 +248,6 @@ export const projectTokenAbi = [
     outputs: [{ name: '', type: 'uint256' }],
   },
   {
-    // ERC-5267 (FE-05 QĐ-B): domain EIP-712 THẬT của token cho chữ ký permit. Không dùng
-    // `version()` của ProjectToken: đó là phiên bản nghiệp vụ, không phải version EIP-712.
     type: 'function',
     name: 'eip712Domain',
     stateMutability: 'view',
@@ -292,7 +280,6 @@ export const projectTokenAbi = [
     outputs: [{ name: '', type: 'uint256' }],
   },
 
-  // --- Events ---
   {
     type: 'event',
     name: 'Transfer',
@@ -326,7 +313,6 @@ export const projectTokenAbi = [
     inputs: [{ name: 'id', type: 'uint256', indexed: false }],
   },
 
-  // --- Custom errors cần dịch ở adapter ---
   {
     type: 'error',
     name: 'AccessControlUnauthorizedAccount',
@@ -398,7 +384,6 @@ export const projectTokenAbi = [
       { name: 'owner', type: 'address' },
     ],
   },
-  // SC-10: trần tổng cung cố định lúc triển khai.
   {
     "inputs": [],
     "name": "InvalidSupplyCap",

@@ -64,7 +64,6 @@ export const spvPaymentVaultAbi = [
       { name: 'operator', type: 'address', indexed: true },
     ],
   },
-  // BE-13 QĐ-C1: bốn sự kiện cấu hình là nguồn sự thật của lịch sử cấu hình.
   { type: 'event', name: 'LockModeChanged', inputs: [{ name: 'mode', type: 'uint8', indexed: false }] },
   { type: 'event', name: 'FixedLockSet', inputs: [{ name: 'amount', type: 'uint256', indexed: false }] },
   {

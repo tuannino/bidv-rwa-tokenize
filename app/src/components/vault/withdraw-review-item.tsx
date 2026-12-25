@@ -3,11 +3,6 @@ import { fieldClass } from '@/components/ui/field';
 import type { WithdrawReviewView } from '@/lib/bank/withdraw.service';
 import { amount, short } from './display';
 
-/**
- * Một dòng "Lệnh rút cần xem xét" (FE-UX-03c QĐ-5): dời nguyên văn từ thân `rows.map` của `WithdrawReviewCard`
- * (`vault-status.tsx`), chỉ thay ô nhập và lời chốt bằng prop. Không gọi action, không có effect; thẻ giữ
- * `field`, `setField`, `resolve` và truyền xuống.
- */
 export function WithdrawReviewItem({
   row,
   canResolve,

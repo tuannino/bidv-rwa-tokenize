@@ -1,27 +1,9 @@
-//! SPEC TEST - P12 TẤT TOÁN / HOÀN VỐN (Stellar / Soroban)
-//!
-//! Kiểm acceptance criteria của `.kiro/specs/p12-redemption-stellar/`.
-//! Chạy bằng `cargo test` (không cần mạng).
-//!
-//! Cách bật: thêm vào cuối `src/lib.rs` của crate này:
-//! ```ignore
-//! #[cfg(test)]
-//! mod spec_tests;
-//! ```
-//!
-//! Khác biệt cần nhớ so với bản EVM:
-//!   - KHÔNG cần approve trước khi redeem (Soroban burn chính chủ, không dùng
-//!     allowance). Chữ ký của nhà đầu tư phủ luôn lời gọi con `wpt.burn`.
-//!   - Kho VNDB nạp bằng mint/transfer thẳng vào ĐỊA CHỈ hợp đồng.
-//!   - Tỷ giá có thang SCALE = 1e7: preview = wpt * rate / SCALE.
-
 #![cfg(test)]
 
 use super::*;
 use soroban_sdk::testutils::Address as _;
 use wpt_token::{WptToken, WptTokenClient};
 
-/// 1 WPT đổi 10.000 VNDB (đơn vị nhỏ nhất).
 const RATE_PER_WPT: i128 = 10_000;
 
 struct Ctx<'a> {
@@ -33,7 +15,6 @@ struct Ctx<'a> {
     red_id: Address,
 }
 
-/// Dựng: nhà đầu tư giữ `wpt_amount` WPT, kho VNDB của hợp đồng = `treasury`.
 fn setup(env: &Env, wpt_amount: i128, treasury: i128) -> Ctx<'static> {
     let admin = Address::generate(env);
     let inv = Address::generate(env);
@@ -60,7 +41,6 @@ fn setup(env: &Env, wpt_amount: i128, treasury: i128) -> Ctx<'static> {
     let red = RedemptionClient::new(env, &red_id);
     red.initialize(&admin, &wpt_id, &vnd_id, &(RATE_PER_WPT * SCALE));
 
-    // Wiring: authorize cả nhà đầu tư VÀ địa chỉ hợp đồng trên hai token.
     for who in [&inv, &red_id] {
         wpt.set_authorized(who, &true);
         vnd.set_authorized(who, &true);
@@ -75,10 +55,6 @@ fn setup(env: &Env, wpt_amount: i128, treasury: i128) -> Ctx<'static> {
 
     Ctx { admin, inv, wpt, vnd, red, red_id }
 }
-
-// ===========================================================================
-//  CẤU HÌNH CỦA NGÂN HÀNG
-// ===========================================================================
 
 #[test]
 fn p12_1_rate_readable_and_updatable() {
@@ -108,13 +84,8 @@ fn p12_3_preview_uses_scale() {
     env.mock_all_auths();
     let c = setup(&env, 100, 2_000_000);
 
-    // 100 WPT * 10.000 = 1.000.000 VNDB
     assert_eq!(c.red.preview(&100), 1_000_000);
 }
-
-// ===========================================================================
-//  LUỒNG TẤT TOÁN THÀNH CÔNG
-// ===========================================================================
 
 #[test]
 fn p12_4_redeem_burns_wpt_and_pays_vndb() {
@@ -160,22 +131,15 @@ fn p12_7_no_approve_needed_unlike_evm() {
     env.mock_all_auths();
     let c = setup(&env, 100, 2_000_000);
 
-    // Bản EVM đòi approve WPT cho hợp đồng trước (vì dùng burnFrom).
-    // Bản Soroban KHÔNG cần: burn là chính chủ, chữ ký nhà đầu tư phủ lời gọi con.
     assert_eq!(
         c.wpt.allowance(&c.inv, &c.red_id),
         0,
         "cố ý không approve"
     );
 
-    // Vẫn phải tất toán được.
     assert_eq!(c.red.redeem(&c.inv, &100), 1_000_000);
     assert_eq!(c.wpt.balance(&c.inv), 0);
 }
-
-// ===========================================================================
-//  CÁC CA BỊ CHẶN
-// ===========================================================================
 
 #[test]
 fn p12_8_paused_blocks_redeem() {
@@ -214,7 +178,6 @@ fn p12_10_negative_amount_rejected() {
 fn p12_11_insufficient_treasury_rejected_without_burning() {
     let env = Env::default();
     env.mock_all_auths();
-    // Kho chỉ 1.000 VNDB, cần 1.000.000 -> phải từ chối.
     let c = setup(&env, 100, 1_000);
 
     assert!(

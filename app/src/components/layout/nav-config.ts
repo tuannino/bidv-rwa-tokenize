@@ -1,31 +1,5 @@
 import type { Role } from '@/lib/rbac';
 
-/**
- * Cấu hình điều hướng theo VAI TRÒ.
- *
- * Để ở file riêng (không nằm trong `sidebar.tsx`) để thêm vai chỉ cần thêm một hằng số ở
- * đây, không phải sửa component.
- *
- * ⚠️ File này PHẢI là DỮ LIỆU THUẦN, không import component, không import module
- * `server-only`. Nó bị `sidebar.tsx` (`'use client'`) nhập vào.
- *
- * Lý do không phải giả thuyết: `AppLayout` được dùng bên trong từng page (Server Component)
- * còn `Sidebar` là `'use client'`, nên `NavSection` bắt buộc đi qua biên server → client.
- * FE-01 v1 để `icon` là component và gặp lỗi thật:
- *
- *   Error: Functions cannot be passed directly to Client Components unless you explicitly
- *   expose it by marking it with "use server".
- *   {$$typeof: ..., render: function UserCheck}
- *
- * Vì vậy `icon` là TÊN biểu tượng dạng chuỗi, tra sang component qua bảng `NAV_ICONS`
- * đặt trong `sidebar.tsx` (phía client).
- *
- * Cách "thêm 'use client' vào file này" KHÔNG giải quyết gốc: prop vẫn phải tuần tự hoá khi
- * qua biên, và nó buộc `AppLayout` thành Client Component, mất khả năng render phía server
- * của mọi trang đang dùng.
- */
-
-/** Tên biểu tượng — phải có khoá tương ứng trong `NAV_ICONS` của `sidebar.tsx`. */
 export type NavIconName =
   | 'LayoutDashboard'
   | 'Wind'
@@ -45,19 +19,8 @@ export type NavIconName =
   | 'Undo2'
   | 'BadgeCheck';
 
-/**
- * Mục menu nào mang **số việc đang chờ**.
- *
- * Là KHOÁ (chuỗi), không phải con số: `nav-config.ts` là dữ liệu tĩnh, còn con số phải đọc
- * lúc chạy. Để con số ngay đây thì nó bị đóng băng vào module và không có chỗ nào nối dữ liệu
- * thật vào mà không sửa lại chính bảng menu.
- *
- * Tài liệu yêu cầu chỉ định đúng hai mục: Lập lệnh của Giao dịch viên, Phê duyệt lệnh của
- * Kiểm soát viên.
- */
 export type PendingWorkKey = 'draft' | 'approval';
 
-/** Số việc đang chờ theo khoá. `Record` đủ khoá nên thêm khoá mà quên nguồn số là lỗi biên dịch. */
 export type PendingWorkCounts = Record<PendingWorkKey, number>;
 
 export interface NavItem {
@@ -65,46 +28,21 @@ export interface NavItem {
   label: string;
   icon: NavIconName;
   shortcut: string;
-  /**
-   * Mục đã có trong lộ trình nhưng chưa có trang: hiển thị mờ kèm chú thích "sắp có" thay vì
-   * ẩn đi, để người dùng thấy lộ trình. Mục `disabled` KHÔNG bọc `Link` nên không điều hướng
-   * được — nhờ vậy không cần tạo trang chỗ trống. Khi trang xong thì bỏ cờ này.
-   *
-   * ⚠️ FE-20 KHÔNG dùng cờ này cho các màn mới: yêu cầu 8 đòi trang chỗ trống ghi rõ task sẽ
-   * thay thế, mà mục `disabled` thì bấm không ra trang nào nên không có chỗ ghi. Cờ giữ lại
-   * cho trường hợp thật sự chưa có đường dẫn.
-   */
   disabled?: boolean;
-  /** Có mang số việc đang chờ thì ghi khoá ở đây; `sidebar.tsx` tra số theo khoá. */
   pendingWork?: PendingWorkKey;
-  /** UIUX-02 QĐ-8: mô tả ngắn chức năng màn, hiện khi dừng chuột trên mục menu (`HoverHint`). */
   hint: string;
 }
 
 export interface NavGroup {
-  /** `null` = nhóm trên cùng, không có tiêu đề. */
   label: string | null;
   items: readonly NavItem[];
-  /**
-   * FIX-01 C1: nhóm thu gọn được. Mặc định thu gọn; mở sẵn khi trang đang xem nằm trong nhóm.
-   * Nhóm thu gọn phải có `label` (tiêu đề là nút mở, đóng).
-   */
   collapsible?: boolean;
 }
 
-/**
- * Menu của một vai = danh sách nhóm.
- *
- * FE-20 đổi từ hình dạng cũ (`main` + một `moduleLabel` + `modules`) sang danh sách nhóm vì
- * Kiểm soát viên cần **ba** nhóm theo tài liệu yêu cầu: Vận hành, Kiểm soát, Tài khoản.
- * Hình dạng cũ chỉ chứa được hai nhóm, nên nhồi nhóm thứ ba vào đó sẽ phải trộn "Phê duyệt
- * lệnh" chung với một nhóm khác — tức bày sai cấu trúc mà tài liệu đã chốt.
- */
 export interface NavSection {
   groups: readonly NavGroup[];
 }
 
-/** Nhà đầu tư — một nhóm, đúng sáu mục theo tài liệu yêu cầu. */
 export const INVESTOR_NAV: NavSection = {
   groups: [
     {
@@ -138,10 +76,6 @@ export const INVESTOR_NAV: NavSection = {
           shortcut: 'R',
           hint: 'Chuyển VNDB từ ví của bạn sang ví nhận đã đăng ký, xác nhận bằng mã một lần.',
         },
-        /**
-         * Kết nối ví KHÔNG có trong bản tài liệu yêu cầu hiện tại nhưng đã làm ở FE-02 và
-         * Owner đã xác nhận giữ. Tài liệu sẽ được bổ sung sau.
-         */
         {
           href: '/wallet',
           label: 'Kết nối ví',
@@ -161,7 +95,6 @@ export const INVESTOR_NAV: NavSection = {
   ],
 };
 
-/** Người bán — một nhóm, đúng năm mục theo tài liệu yêu cầu. */
 export const SELLER_NAV: NavSection = {
   groups: [
     {
@@ -207,7 +140,6 @@ export const SELLER_NAV: NavSection = {
   ],
 };
 
-/** Giao dịch viên — hai nhóm: Vận hành, Tài khoản. */
 export const TELLER_NAV: NavSection = {
   groups: [
     {
@@ -235,10 +167,6 @@ export const TELLER_NAV: NavSection = {
           shortcut: 'G',
           hint: 'Theo dõi mọi lệnh mua bán và xử lý lệnh bị kẹt.',
         },
-        /**
-         * FE-08 QĐ-A: Giao dịch viên chỉ xem màn chia; người duyệt và bấm chia là Kiểm soát viên
-         * (`distribution:approve`). Nhãn nói rõ để người dùng không đi tìm nút không có.
-         */
         {
           href: '/distribution',
           label: 'Chia lợi nhuận (chỉ xem)',
@@ -253,7 +181,6 @@ export const TELLER_NAV: NavSection = {
           shortcut: 'K',
           hint: 'Xem lượng WPT, VNDB đang giữ và phần tiền bị khoá trong vault của SPV.',
         },
-        /** FE-07: Giao dịch viên đặt giá; Kiểm soát viên xem cùng màn, không có khối "Đổi giá". */
         {
           href: '/config',
           label: 'Giá và phát hành',
@@ -285,7 +212,6 @@ export const TELLER_NAV: NavSection = {
   ],
 };
 
-/** Kiểm soát viên — ba nhóm: Vận hành, Kiểm soát, Tài khoản. */
 export const CONTROLLER_NAV: NavSection = {
   groups: [
     {
@@ -305,7 +231,6 @@ export const CONTROLLER_NAV: NavSection = {
           shortcut: 'G',
           hint: 'Theo dõi mọi lệnh mua bán và bước quyết toán hiện tại.',
         },
-        /** FE-08: Kiểm soát viên duyệt tổng số của kỳ rồi chia (`distribution:approve`). */
         {
           href: '/distribution',
           label: 'Chia lợi nhuận',
@@ -320,7 +245,6 @@ export const CONTROLLER_NAV: NavSection = {
           shortcut: 'K',
           hint: 'Xem số dư vault của SPV, đối soát lệnh rút và cấu hình mức khoá.',
         },
-        /** FE-07: Giao dịch viên đặt giá; Kiểm soát viên xem cùng màn, không có khối "Đổi giá". */
         {
           href: '/config',
           label: 'Giá và phát hành',
@@ -365,11 +289,6 @@ export const CONTROLLER_NAV: NavSection = {
   ],
 };
 
-/**
- * Mục Nạp VNDB mô phỏng (BE-16). KHÔNG nằm trong menu tĩnh của vai nào: nó chỉ xuất hiện khi chốt
- * chặn phía máy chủ cho phép (cờ `ENABLE_DEMO_PAYMENT_MINT` bật VÀ vai có `demo:mint-payment`), và
- * menu theo tài liệu yêu cầu không có mục này.
- */
 export const DEMO_PAYMENT_NAV_ITEM: NavItem = {
   href: '/demo-payment',
   label: 'Nạp VNDB',
@@ -378,7 +297,6 @@ export const DEMO_PAYMENT_NAV_ITEM: NavItem = {
   hint: 'Nạp VNDB thử vào ví để trình diễn, chỉ dùng trong PoC.',
 };
 
-/** Mục Định danh ví (FIX-01 C2): chỉ vai có `investor:whitelist`, tức Giao dịch viên. */
 export const WALLET_BINDING_NAV_ITEM: NavItem = {
   href: '/wallet-binding',
   label: 'Định danh ví',
@@ -389,12 +307,6 @@ export const WALLET_BINDING_NAV_ITEM: NavItem = {
 
 export const HIDDEN_OPS_GROUP_LABEL = 'Nghiệp vụ ẩn';
 
-/**
- * Chèn nhóm thu gọn "Nghiệp vụ ẩn" ngay sau nhóm đầu tiên (FIX-01 QĐ-5, C2): Nạp VNDB (khi
- * `demoPayment`) rồi Định danh ví (khi `walletBinding`). Không có mục nào thì menu giữ nguyên. Hai cờ
- * PHẢI tính ở máy chủ (`AppLayout`) bằng đúng hàm chốt chặn của trang: `canMintDemoPayment(role)` và
- * `can(role, 'investor:whitelist')`, để menu và chốt chặn đọc cùng một nguồn.
- */
 export function withHiddenOps(
   nav: NavSection,
   input: { demoPayment: boolean; walletBinding: boolean },
@@ -408,13 +320,6 @@ export function withHiddenOps(
   return { groups: [first, { label: HIDDEN_OPS_GROUP_LABEL, collapsible: true, items }, ...rest] };
 }
 
-/**
- * Menu theo vai — `Record` đủ bốn vai nên thêm vai mà quên menu là lỗi biên dịch.
- *
- * Tra theo VAI chứ không theo cookie khu vực là có chủ ý: vai là thứ `ChannelGuard` dùng để
- * quyết định cho vào hay không. Tra theo khu vực thì một cookie khu vực đặt tay có thể bày
- * menu Giao dịch viên cho người mang vai nhà đầu tư — menu nói một đằng, guard làm một nẻo.
- */
 export const NAV_BY_ROLE: Record<Role, NavSection> = {
   INVESTOR: INVESTOR_NAV,
   SELLER: SELLER_NAV,

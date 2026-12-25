@@ -1,113 +1,20 @@
 #!/usr/bin/env node
-// =============================================================================
-//  QUÉT ĐIỂM CẮM — đọc marker @pending / @blocked / @flow trong mã nguồn
-//
-//  Chạy từ GỐC repo:
-//    node scripts/scan-pending.mjs            in bảng cho người đọc (mã thoát 0)
-//    node scripts/scan-pending.mjs --json     in JSON ra stdout, KHÔNG in gì khác
-//    node scripts/scan-pending.mjs --check    mã thoát 1 nếu marker có lỗi
-//
-//  Quy ước đầy đủ: .kiro/steering/make-control.md
-//  Nguồn trạng thái task: .kiro/task-status.json (nguồn DUY NHẤT)
-//
-// -----------------------------------------------------------------------------
-//  CÚ PHÁP NHẬN DẠNG
-// -----------------------------------------------------------------------------
-//    @pending <MÃ-TASK> | <đã sẵn những gì>     code ĐÃ chạy được, chờ người gọi
-//    @blocked <MÃ-TASK> | <thiếu gì>            code CHƯA chạy được, đang ném lỗi
-//    @flow <tên-luồng>:<số bước> | <việc của bước này>
-//
-//  <MÃ-TASK> dạng [A-Z]{2,3}-\d{2} và phải nằm trong hợp done+inProgress+planned
-//  của .kiro/task-status.json. <tên-luồng> chỉ được là một trong năm tên:
-//  purchase, issue, distribute, settle, onboard.
-//
-//  Marker phải đứng NGAY SAU dấu mở chú thích (`// @pending ...`, `# @flow ...`,
-//  `* @blocked ...`). Câu văn chỉ NHẮC TÊN từ khóa giữa dòng không bị coi là
-//  marker sai cú pháp — xem chú thích ở hằng COMMENT_OPEN để biết vì sao.
-//
-//  Một dòng mang TỐI ĐA MỘT marker. Dòng vừa có marker đúng vừa có từ khóa bị cấm
-//  thì chỉ báo lỗi từ khóa bị cấm — dòng đó đang ở trạng thái lỗi nên không đếm
-//  vào bảng.
-//
-// -----------------------------------------------------------------------------
-//  --check BÁO ĐỎ ĐÚNG NHỮNG TRƯỜNG HỢP SAU, KHÔNG HƠN
-// -----------------------------------------------------------------------------
-//    BAD_SYNTAX        có từ khóa nhưng không khớp cú pháp đầy đủ (thiếu mã task,
-//                      thiếu dấu |, mô tả rỗng, số bước thập phân, sai chữ hoa)
-//    UNKNOWN_TASK      mã task không có trong .kiro/task-status.json
-//    STALE_TASK        marker lạc hậu: mã task đã nằm trong danh sách done
-//    VAGUE_NOTE        mô tả có mà chung chung: quá ngắn, hoặc gần như chỉ gồm một
-//                      cụm vô nghĩa kiểu "chờ làm" / "tbd"
-//    FORBIDDEN_KEYWORD biến thể bị cấm theo steering mục 5
-//    BAD_FLOW_NAME     tên luồng ngoài năm tên đã chốt
-//    BAD_FLOW_STEP     số bước trùng, không bắt đầu từ 1, hoặc nhảy cách
-//    BAD_TASK_STATUS   .kiro/task-status.json vi phạm bất biến "một mã ở đúng một
-//                      danh sách" — khi đó UNKNOWN_TASK và STALE_TASK vô nghĩa nên
-//                      phải đỏ chứ không được im lặng bỏ qua
-//
-//  CÒN NHIỀU ĐIỂM CẮM LÀ BÌNH THƯỜNG, KHÔNG LÀM ĐỎ. Điểm cắm là trạng thái công
-//  việc, không phải lỗi. Đừng thêm phép kiểm "số điểm cắm phải giảm".
-//
-// -----------------------------------------------------------------------------
-//  VÌ SAO PHẢI TỰ LOẠI TRỪ BA TỆP (đừng xóa danh sách SELF_EXCLUDED)
-// -----------------------------------------------------------------------------
-//  Chính tệp này chứa chuỗi marker trong khối chú thích và trong biểu thức chính
-//  quy. app/test/pending-markers.test.ts (Bước 4) chứa marker giả làm dữ liệu
-//  kiểm thử. scripts/gen-flow-diagram.mjs (Bước 9) cũng khớp cùng cú pháp.
-//
-//  Nếu quét luôn ba tệp đó thì --check đỏ vì marker GIẢ — lỗi không có thật, và
-//  người sửa sẽ đi tìm nguyên nhân ở chỗ không có gì sai. Vì vậy ba tệp này bị
-//  loại theo đường dẫn tường minh. Thêm tệp mới vào danh sách chỉ khi tệp đó
-//  thật sự là công cụ/kiểm thử của chính cơ chế marker, không phải để "cho xanh".
-//
-// -----------------------------------------------------------------------------
-//  CẤU TRÚC --json (ổn định, test và scripts/gen-flow-diagram.mjs đọc vào)
-// -----------------------------------------------------------------------------
-//  {
-//    "markers": [ { "kind": "pending"|"blocked", "task": "FE-05",
-//                   "file": "app/src/...", "line": 12,
-//                   "note": "...", "symbol": "placeOrderAction"|null } ],
-//    "flows":   [ { "flow": "purchase", "step": 3, "file": "...", "line": 12,
-//                   "note": "...", "symbol": "..."|null } ],
-//    "byTask":  { "FE-05": 3 },                       tổng điểm cắm + điểm chặn
-//    "errors":  [ { "code": "...", "file": "...", "line": 0, "message": "..." } ],
-//    "summary": { "pending": 0, "blocked": 0, "flows": 0, "errors": 0 }
-//  }
-//
-//  "symbol" là tên hàm/biến ở dòng khai báo ngay dưới marker, dùng để vẽ sơ đồ
-//  luồng. Suy không ra thì là null — KHÔNG đoán.
-//  Mã thoát của --json luôn là 0: nó là bản xuất dữ liệu, lỗi nằm trong "errors".
-//
-//  Môi trường: Node 20 trở lên, ESM thuần, KHÔNG phụ thuộc gói ngoài.
-//  Không dùng fs.globSync (chỉ có từ Node 22) — tự đi cây thư mục.
-// =============================================================================
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// --- Vị trí gốc repo: tệp này nằm ở <gốc>/scripts/ ---------------------------
 const REPO_ROOT = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
 const TASK_STATUS_FILE = '.kiro/task-status.json';
 
-// --- Kiểu của báo cáo --------------------------------------------------------
-// Khai bằng JSDoc để bên nhập vào (app/test/pending-markers.test.ts chạy dưới
-// TypeScript, scripts/gen-flow-diagram.mjs) đọc được kiểu thật thay vì `Object`.
-// Đổi cấu trúc --json thì phải đổi ở đây, không khai lại kiểu ở phía người dùng.
 /**
- * @typedef {{kind:'pending'|'blocked', task:string, file:string, line:number,
- *            note:string, symbol:string|null}} Marker
- * @typedef {{flow:string, step:number, file:string, line:number,
- *            note:string, symbol:string|null}} FlowStep
+ * @typedef {{kind:'pending'|'blocked', task:string, file:string, line:number, note:string, symbol:string|null}} Marker
+ * @typedef {{flow:string, step:number, file:string, line:number, note:string, symbol:string|null}} FlowStep
  * @typedef {{code:string, file:string, line:number, message:string}} MarkerError
  * @typedef {{pending:number, blocked:number, flows:number, errors:number}} ScanSummary
- * @typedef {{markers:Marker[], flows:FlowStep[], byTask:Record<string,number>,
- *            errors:MarkerError[], summary:ScanSummary}} ScanReport
+ * @typedef {{markers:Marker[], flows:FlowStep[], byTask:Record<string,number>, errors:MarkerError[], summary:ScanSummary}} ScanReport
  */
 
-// --- Phạm vi quét ------------------------------------------------------------
-// Marker sống trong MÃ NGUỒN. docs/ và .kiro/ bị loại có chủ đích: hai thư mục
-// đó chứa VÍ DỤ về marker (steering, spec, checkpoint), quét vào là báo lỗi giả.
 const SCAN_ROOTS = [
   'app/src',
   'app/test',
@@ -138,51 +45,33 @@ const CODE_EXTENSIONS = new Set([
   '.sol', '.rs', '.sh',
 ]);
 
-// Xem khối "VÌ SAO PHẢI TỰ LOẠI TRỪ BA TỆP" ở đầu tệp trước khi sửa danh sách này.
 const SELF_EXCLUDED = new Set([
   'scripts/scan-pending.mjs',
   'scripts/gen-flow-diagram.mjs',
   'app/test/pending-markers.test.ts',
 ]);
 
-// --- Cú pháp -----------------------------------------------------------------
-// Đây là NƠI DUY NHẤT định nghĩa cú pháp marker. Bước 9 và test nhập từ đây,
-// không viết lại biểu thức chính quy ở chỗ khác.
 export const TASK_CODE_SOURCE = '[A-Z]{2,3}-\\d{2}';
 
-// Marker phải nằm NGAY SAU dấu mở chú thích. Steering mục 6 đã đòi thế (marker
-// đứng một mình trên dòng ngay trên khai báo), và điều kiện này loại hẳn một lớp
-// dương tính giả: câu văn trong chú thích NHẮC TÊN từ khóa để giải thích cơ chế
-// (ví dụ scripts/run-local-all.sh: "marker @pending / @blocked / @flow đúng quy
-// ước") không phải là marker sai cú pháp. Không có điều kiện này thì mọi tệp
-// trong phạm vi quét vĩnh viễn không được phép nhắc tên từ khóa.
-// Vẫn nhận marker viết ở cuối dòng mã (`doSomething(); // @pending FE-05 | ...`).
 const COMMENT_OPEN = String.raw`(?:^|[ \t])(?:\/\/+|\/\*+|\*+|#+|--+)[ \t]*`;
 
-/** `@pending FE-05 | mô tả` hoặc `@blocked SC-02 | mô tả` */
 export const MARKER_RE = new RegExp(
   `${COMMENT_OPEN}@(pending|blocked)[ \\t]+(${TASK_CODE_SOURCE})[ \\t]*\\|(.*)$`,
 );
 
-/** `@flow purchase:3 | mô tả` — số bước là số nguyên, không thập phân */
 export const FLOW_RE = new RegExp(
   `${COMMENT_OPEN}@flow[ \\t]+([a-z][a-z0-9-]*):(\\d{1,3})[ \\t]*\\|(.*)$`,
 );
 
-/** Dò "có từ khóa ở vị trí marker" để phân biệt "sai cú pháp" với "không phải marker" */
 export const LOOSE_RE = new RegExp(`${COMMENT_OPEN}@(pending|blocked|flow)`, 'i');
 
-/** Biến thể dạng marker bị cấm (steering mục 5) — so không phân biệt chữ hoa */
 export const FORBIDDEN_MARKER_RE = new RegExp(
   `${COMMENT_OPEN}(@waiting|@blocked-by|@pending-on|@todo)`,
   'gi',
 );
 
-/** Từ khóa ghi chú bị cấm — CHỈ dạng chữ hoa, để không bắt oan chữ thường
- *  trong câu văn tiếng Anh thông thường (ví dụ từ "hack" trong một câu giải thích) */
 export const FORBIDDEN_WORD_RE = /\b(TODO|FIXME|HACK|XXX)\b/g;
 
-/** Năm tên luồng đã chốt (steering mục 4) */
 export const FLOW_NAMES = Object.freeze([
   'purchase',
   'issue',
@@ -191,54 +80,23 @@ export const FLOW_NAMES = Object.freeze([
   'onboard',
 ]);
 
-// -----------------------------------------------------------------------------
-//  MÔ TẢ CHUNG CHUNG (VAGUE_NOTE)
-// -----------------------------------------------------------------------------
-//  Mô tả sau dấu `|` là LÝ DO marker tồn tại. Người nhận task đọc nó để biết mình
-//  KHÔNG phải viết lại cái gì (`@pending`) hoặc còn thiếu đúng cái gì (`@blocked`).
-//  Steering mục 1 nói thẳng: ghi "chờ làm giao diện" thì không giúp được gì, còn ghi
-//  "đã sẵn validate + kiểm quyền + ghi sổ" thì họ biết ngay chỉ phải gọi.
-//
-//  Phép kiểm nằm Ở ĐÂY, không nằm trong test, vì hai lẽ: `--check` trong
-//  scripts/run-local-all.sh phải chặn được luôn, và quy ước chỉ được khai một nơi.
-//
-//  Hai điều kiện, đủ một là đỏ:
-//    (a) mô tả ngắn hơn MIN_NOTE_CHARS ký tự  → không chứa nổi thông tin cụ thể
-//    (b) bỏ cụm vô nghĩa + từ đệm + mã task đi thì phần còn lại ngắn hơn
-//        MIN_INFORMATIVE_CHARS ký tự → "gần như chỉ có cụm đó"
-//
-//  Điều kiện (b) tồn tại để KHÔNG bắt oan câu dài có chứa cụm vô nghĩa ở giữa:
-//  "expireStaleOrders đã sẵn validate + kiểm quyền, BE-07 sẽ làm phần gọi theo lịch"
-//  vẫn nói đủ thông tin dù có chữ "sẽ làm".
-//
-//  Với `@flow` chỉ áp điều kiện (b), KHÔNG áp (a). Mô tả `@flow` là nhãn trên một ô
-//  của sơ đồ, đứng cạnh tên tệp và tên hàm nên ngắn là đúng — chính design.md QĐ-5
-//  dùng nhãn "nhập số lượng" (13 ký tự). Ngưỡng nào bác ví dụ của chính quy ước thì
-//  ngưỡng đó sai.
-
-/** Mô tả `@pending`/`@blocked` ngắn hơn mức này thì không nói được gì cụ thể */
 export const MIN_NOTE_CHARS = 15;
 
-/** Phần còn lại sau khi bỏ cụm vô nghĩa; ngắn hơn mức này = "gần như chỉ có cụm đó" */
 export const MIN_INFORMATIVE_CHARS = 8;
 
-/** Cụm trả lời một câu hỏi mà người đọc marker đã biết câu trả lời — so không phân biệt hoa thường */
 export const VAGUE_PHRASES = Object.freeze([
   'chờ làm', 'sẽ làm', 'chưa làm', 'cần làm', 'làm sau', 'xem sau',
   'chờ task', 'chờ fe', 'chờ be', 'sau này', 'tbd', 'wip', 'n/a',
 ]);
 
-/** Từ đệm: bỏ đi không mất thông tin, nên không tính là nội dung của mô tả */
 const FILLER_WORDS = Object.freeze([
   'cần', 'còn', 'vẫn', 'chỉ', 'nữa', 'thêm', 'nhé', 'đi', 'nốt', 'phần',
   'này', 'cho', 'xong', 'rồi', 'thì', 'là', 'và', 'các', 'một', 'nó',
 ]);
 
 /**
- * Mô tả có chung chung không. Trả về lý do (tiếng Việt, dùng làm thông báo lỗi)
- * hoặc null nếu mô tả đủ nội dung.
- * @param {string} note mô tả đã trim, KHÔNG rỗng (rỗng là BAD_SYNTAX, kiểm trước đó)
- * @param {{checkLength?: boolean}} [options] `checkLength: false` cho `@flow`
+ * @param {string} note
+ * @param {{checkLength?: boolean}} [options]
  * @returns {string|null}
  */
 export function vagueNoteReason(note, options = {}) {
@@ -253,7 +111,6 @@ export function vagueNoteReason(note, options = {}) {
   const found = VAGUE_PHRASES.filter((phrase) => normalized.includes(phrase));
   if (found.length === 0) return null;
 
-  // Bỏ cụm vô nghĩa, mã task (mã đã nằm ở đầu marker, nhắc lại không thêm tin) và từ đệm
   let rest = normalized;
   for (const phrase of found) rest = rest.split(phrase).join(' ');
   rest = rest.replace(new RegExp(TASK_CODE_SOURCE, 'gi'), ' ');
@@ -268,12 +125,9 @@ export function vagueNoteReason(note, options = {}) {
   return null;
 }
 
-// Nhãn tiếng Việt cho hai loại marker
 const KIND_LABEL = { pending: 'điểm cắm', blocked: 'điểm chặn' };
 const KIND_TAG = { pending: '[cắm] ', blocked: '[chặn]' };
 
-// --- Suy tên ký hiệu từ dòng khai báo ngay dưới marker -----------------------
-// Thứ tự quan trọng: mẫu hẹp trước, mẫu method chung chung để cuối.
 const SYMBOL_PATTERNS = [
   /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/,
   /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)/,
@@ -283,16 +137,14 @@ const SYMBOL_PATTERNS = [
   /^\s*(?:public\s+|private\s+|protected\s+|static\s+|readonly\s+)*(?:async\s+)?(?:get\s+|set\s+)?\*?\s*([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\(/,
 ];
 
-/** Dòng chỉ chứa chú thích, thuộc tính, hoặc rỗng — bỏ qua khi tìm khai báo */
 function isSkippableLine(line) {
   const t = line.trim();
   if (t === '') return true;
   if (t.startsWith('//') || t.startsWith('/*') || t.startsWith('*') || t.startsWith('#')) return true;
-  if (t.startsWith('@')) return true; // decorator TS
+  if (t.startsWith('@')) return true;
   return false;
 }
 
-/** Tên hàm/biến ở khai báo ngay dưới marker; null nếu suy không ra */
 export function inferSymbol(lines, markerIndex) {
   for (let i = markerIndex + 1; i < lines.length && i <= markerIndex + 5; i += 1) {
     const line = lines[i];
@@ -301,21 +153,11 @@ export function inferSymbol(lines, markerIndex) {
       const m = re.exec(line);
       if (m) return m[1];
     }
-    return null; // gặp dòng mã nhưng không nhận ra khai báo → đừng đoán
+    return null;
   }
   return null;
 }
 
-// --- Đọc nguồn trạng thái task ----------------------------------------------
-/**
- * Đọc .kiro/task-status.json và kiểm bất biến "một mã ở đúng một danh sách".
- * Trả về { done:Set, inProgress:string[], valid:Set, errors:[] }.
- *
- * `inProgress` là MẢNG, giữ đúng thứ tự trong tệp: scripts/check-checkpoint.mjs
- * (MC-02) dùng nó để biết phải kiểm checkpoint của task nào. Để ở đây thay vì đọc
- * lại JSON ở script kia vì bất biến "một mã ở đúng một danh sách" chỉ được kiểm ở
- * MỘT chỗ — hai nơi cùng đọc thì sớm muộn hai nơi hiểu bất biến khác nhau.
- */
 export function readTaskStatus(repoRoot = REPO_ROOT) {
   const errors = [];
   const abs = path.join(repoRoot, TASK_STATUS_FILE);
@@ -358,8 +200,6 @@ export function readTaskStatus(repoRoot = REPO_ROOT) {
   };
 }
 
-// --- Đi cây thư mục (không dùng fs.globSync vì nó chỉ có từ Node 22) ---------
-// Chỉ hỗ trợ đúng một đoạn `*` (đủ cho `packages/*/src`), không cần glob tổng quát.
 function expandRoot(repoRoot, pattern) {
   const segments = pattern.split('/');
   const starIndex = segments.indexOf('*');
@@ -401,7 +241,6 @@ function walkFiles(repoRoot, relDir, acc) {
   return acc;
 }
 
-/** Danh sách tệp trong phạm vi quét, đường dẫn tương đối gốc repo */
 export function listScannedFiles(repoRoot = REPO_ROOT) {
   const files = [];
   for (const pattern of SCAN_ROOTS) {
@@ -412,8 +251,6 @@ export function listScannedFiles(repoRoot = REPO_ROOT) {
   return [...new Set(files)].sort();
 }
 
-// --- Bóc nội dung marker ----------------------------------------------------
-/** Bỏ đuôi chú thích khối và khoảng trắng hai đầu của phần mô tả */
 function cleanNote(raw) {
   return raw.replace(/\*\/\s*$/, '').replace(/-->\s*$/, '').trim();
 }
@@ -422,22 +259,16 @@ function findForbidden(line) {
   const hits = new Set();
   let m;
 
-  // Biến thể dạng marker: chỉ tính khi đứng ở vị trí marker (ngay sau dấu mở chú thích)
   FORBIDDEN_MARKER_RE.lastIndex = 0;
   while ((m = FORBIDDEN_MARKER_RE.exec(line)) !== null) hits.add(m[1]);
 
-  // Từ khóa ghi chú: tính ở BẤT KỲ vị trí nào trong dòng, vì steering cấm hẳn cách
-  // ghi chú này chứ không chỉ cấm nó ở vị trí marker
   FORBIDDEN_WORD_RE.lastIndex = 0;
   while ((m = FORBIDDEN_WORD_RE.exec(line)) !== null) hits.add(m[1]);
 
   return [...hits];
 }
 
-// --- Kiểm số bước của một luồng ---------------------------------------------
-// Bước 9 và app/test/pending-markers.test.ts dùng lại hàm này, không cài lại.
 /**
- * Số bước trong cùng một luồng phải bắt đầu từ 1, cách nhau 1, không trùng.
  * @param {Array<{flow:string, step:number, file:string, line:number}>} flows
  * @returns {Array<{code:string,file:string,line:number,message:string}>}
  */
@@ -452,7 +283,6 @@ export function validateFlowSteps(flows) {
   for (const [flowName, items] of [...byFlow.entries()].sort()) {
     const sorted = [...items].sort((a, b) => a.step - b.step);
 
-    // Trùng số bước
     const bySt = new Map();
     for (const it of sorted) {
       if (!bySt.has(it.step)) bySt.set(it.step, []);
@@ -472,7 +302,6 @@ export function validateFlowSteps(flows) {
       }
     }
 
-    // Không bắt đầu từ 1
     const steps = [...bySt.keys()].sort((a, b) => a - b);
     if (steps.length > 0 && steps[0] !== 1) {
       const first = bySt.get(steps[0])[0];
@@ -485,7 +314,6 @@ export function validateFlowSteps(flows) {
       });
     }
 
-    // Nhảy cách
     for (let i = 1; i < steps.length; i += 1) {
       const gap = steps[i] - steps[i - 1];
       if (gap > 1) {
@@ -506,10 +334,8 @@ export function validateFlowSteps(flows) {
   return errors;
 }
 
-// --- Quét ------------------------------------------------------------------
 /**
- * Quét toàn bộ phạm vi, trả về báo cáo đầy đủ.
- * @param {string} [repoRoot] gốc repo cần quét; mặc định là gốc repo thật
+ * @param {string} [repoRoot]
  * @returns {ScanReport}
  */
 export function scan(repoRoot = REPO_ROOT) {
@@ -616,8 +442,6 @@ export function scan(repoRoot = REPO_ROOT) {
           });
           continue;
         }
-        // Nhãn sơ đồ được phép ngắn, nhưng không được là cụm vô nghĩa — xem khối
-        // "MÔ TẢ CHUNG CHUNG" để biết vì sao chỉ áp một trong hai điều kiện.
         const vagueFlow = vagueNoteReason(note, { checkLength: false });
         if (vagueFlow !== null) {
           errors.push({
@@ -676,7 +500,6 @@ export function scan(repoRoot = REPO_ROOT) {
   };
 }
 
-// --- In bảng cho người đọc --------------------------------------------------
 export function formatTable(report) {
   const out = [];
   out.push('ĐIỂM CẮM ĐANG CHỜ');
@@ -738,46 +561,17 @@ export function formatTable(report) {
   return out.join('\n');
 }
 
-// =============================================================================
-//  MỤC ĐIỂM CẮM TRONG docs/tech-report.md — SINH TỰ ĐỘNG
-// =============================================================================
-//  R10.2 đòi báo cáo công nghệ có mục điểm cắm và mục đó PHẢI sinh từ script. Bài toán:
-//  `docs/tech-report.md` là tệp VIẾT TAY, chỉ MỘT mục trong đó là máy sinh — nên không thể
-//  ghi đè cả tệp như `docs/flows/*.md` của gen-flow-diagram.mjs.
-//
-//  Cách giải: khoanh vùng bằng cặp mốc HTML comment. `--write-report` chỉ thay phần GIỮA hai
-//  mốc, mọi chữ ngoài đó không bị chạm. Không tìm thấy mốc thì DỪNG, không đoán chỗ chèn:
-//  chèn sai chỗ trong một tệp 1000 dòng viết tay là thiệt hại khó lần ra.
-//
-//  Một ĐƯỜNG SINH DUY NHẤT (`renderReportSection`) dùng cho cả ghi và kiểm — cùng lý do đã
-//  ghi ở `renderFlowDoc` của gen-flow-diagram.mjs: hai đường sinh khác nhau thì `--check-report`
-//  sẽ báo lệch vì lý do không liên quan gì tới marker, và người sửa đi tìm nguyên nhân ở chỗ
-//  không có gì sai.
-//
-//  Phép kiểm cắm vào `app/test/pending-markers.test.ts`, KHÔNG thêm mục thứ tám vào
-//  scripts/run-local-all.sh: nó cùng họ với phép kiểm sơ đồ luồng đã ở đó, và đặt cạnh nhau
-//  thì người sửa marker thấy mọi nghĩa vụ trong một lần chạy.
-
 export const REPORT_FILE = 'docs/tech-report.md';
 export const REPORT_BEGIN = '<!-- BEGIN:diem-cam (sinh tự động — ĐỪNG SỬA TAY) -->';
 export const REPORT_END = '<!-- END:diem-cam -->';
 
 const REPORT_KIND_LABEL = { pending: 'cắm', blocked: 'chặn' };
 
-/**
- * Nội dung marker đi vào một ô bảng Markdown. Chỉ `|` phải thoát — nó đóng ô sớm và làm
- * lệch mọi ô còn lại của dòng. Backtick, ngoặc kép, dấu ngoặc thì để nguyên: trong ô bảng
- * chúng vô hại và thoát đi chỉ làm nội dung khó đọc hơn.
- */
 function cellText(text) {
   return String(text).replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|');
 }
 
 /**
- * Toàn bộ khối giữa hai mốc, KÈM hai dòng mốc.
- *
- * Hàm THUẦN: không đọc đĩa, không ghi đĩa. Đây là đường sinh duy nhất.
- *
  * @param {ScanReport} report
  * @returns {string}
  */
@@ -834,13 +628,11 @@ export function renderReportSection(report) {
   return out.join('\n');
 }
 
-/** Cắt chuỗi dài để thông báo lệch chỉ được vào chỗ cần xem */
 function shorten(text, max = 110) {
   const t = String(text ?? '');
   return t.length <= max ? t : `${t.slice(0, max)}…`;
 }
 
-/** Dòng đầu tiên khác nhau giữa hai khối, để chỉ đúng chỗ cần sửa */
 function firstDiffLine(onDisk, fresh) {
   const a = onDisk.split('\n');
   const b = fresh.split('\n');
@@ -856,10 +648,7 @@ function firstDiffLine(onDisk, fresh) {
   return null;
 }
 
-/**
- * Bóc khối giữa hai mốc trong tệp báo cáo.
- * @returns {{ok:true, before:string, block:string, after:string}|{ok:false, reason:string}}
- */
+/** @returns {{ok:true, before:string, block:string, after:string}|{ok:false, reason:string}} */
 function readReportBlock(repoRoot = REPO_ROOT) {
   const abs = path.join(repoRoot, REPORT_FILE);
   let text;
@@ -897,7 +686,6 @@ function readReportBlock(repoRoot = REPO_ROOT) {
 }
 
 /**
- * Mục điểm cắm trong báo cáo có còn khớp marker hiện tại hay không.
  * @param {ScanReport} report
  * @param {string} [repoRoot]
  * @returns {{ok:true}|{ok:false, reason:string}}
@@ -921,7 +709,6 @@ export function checkReportSection(report, repoRoot = REPO_ROOT) {
   };
 }
 
-/** Ghi lại phần giữa hai mốc. Mọi chữ ngoài vùng đó không bị chạm. */
 function writeReportSection(report, repoRoot = REPO_ROOT) {
   const cut = readReportBlock(repoRoot);
   if (!cut.ok) {
@@ -943,7 +730,6 @@ function writeReportSection(report, repoRoot = REPO_ROOT) {
   return 0;
 }
 
-// --- CLI -------------------------------------------------------------------
 const USAGE = `Dùng: node scripts/scan-pending.mjs [--json | --check | --write-report | --check-report]
 
   (không cờ)      in bảng điểm cắm cho người đọc, mã thoát 0
@@ -975,9 +761,6 @@ function main(argv) {
     return 0;
   }
 
-  // Sinh mục điểm cắm từ dữ liệu marker CÒN LỖI là ghi vào báo cáo một bảng thiếu hoặc sai
-  // dòng, mà người đọc báo cáo không có cách nào biết. Từ chối, chỉ sang --check — cùng lý lẽ
-  // với "từ chối sinh sơ đồ khi số bước sai" của gen-flow-diagram.mjs.
   if (flags.includes('--write-report') || flags.includes('--check-report')) {
     if (report.errors.length > 0) {
       process.stderr.write(
@@ -1020,7 +803,6 @@ function main(argv) {
   return 0;
 }
 
-// Chỉ chạy CLI khi gọi trực tiếp; khi được import (test, gen-flow-diagram) thì không.
 const invokedDirectly = process.argv[1]
   && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (invokedDirectly) {

@@ -22,23 +22,8 @@ import {
 } from '@/lib/store/token-request.store.port';
 import { TokenScopeSelect } from '@/components/token/token-scope-select';
 
-/**
- * Màn **Phê duyệt lệnh** — vai Kiểm soát viên (FE-22 việc 8, 9).
- *
- * Ba thẻ số liệu, hai hàng chờ (tạo token, huỷ token) và lịch sử phê duyệt (UIUX-01). Duyệt /
- * từ chối làm ở màn chi tiết `/approvals/<mã>`, nơi có đủ khối thông tin token và nhật ký để quyết.
- *
- * Bộ lọc trạng thái gửi lên máy chủ; ô tìm kiếm chỉ lọc các dòng ĐÃ tải về theo chữ — nó không
- * quyết định gì về nghiệp vụ, chỉ giúp tìm một dòng trong bảng.
- *
- * FE-UX-03a: 3 ô số liệu `Kpi` sắc thường (giữ `aria-label`, chưa có số thì "–"); thẻ có biểu tượng tiêu
- * đề; lỗi là `Alert bad` không `role`; bảng chưa có dữ liệu hiện khung đang tải (`RequestTable loading`).
- */
-
-/** Đủ rộng cho hàng chờ của một PoC; chạm ngưỡng thì màn hình nói ra, không cắt lặng lẽ. */
 const QUEUE_LIMIT = 200;
 
-/** Giá trị ô số liệu: chưa đọc được là "–", không phải 0. */
 const kpiValue = (value: number | null) => (value === null ? '–' : formatAmount(value));
 
 export function ApprovalsPage() {
@@ -102,10 +87,6 @@ export function ApprovalsPage() {
   );
 }
 
-/**
- * Thẻ "Lịch sử phê duyệt" (UIUX-01 A3): đọc `history` đi kèm action thẻ số liệu, không gọi thêm
- * action. Lỗi đọc dùng chung câu lỗi của thẻ số liệu.
- */
 function ApprovalHistory({
   stats,
 }: {
@@ -145,7 +126,6 @@ function ApprovalHistory({
   );
 }
 
-/** `ALL` = không lọc trạng thái. */
 type StatusFilter = TokenRequestStatus | 'ALL';
 
 function Queue({ chain, type, title }: { chain: ChainKey; type: TokenRequestType; title: string }) {

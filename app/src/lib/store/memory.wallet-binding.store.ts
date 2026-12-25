@@ -5,11 +5,6 @@ import { memoryState } from './memory.state';
 import { UniqueConstraintError } from './store.errors';
 import type { IWalletBindingStore, WalletBindingRecord } from './wallet-binding.store.port';
 
-/**
- * Ví đã gắn trong bộ nhớ. Nghiêm ngặt ngang bản Postgres: khoá `(chain, ví viết thường)`. Thân hàm
- * chạy đồng bộ giữa hai lần `await`, nên kiểm và ghi là nguyên tử.
- */
-
 const rowKey = (chain: ChainKey, wallet: string) => `${chain}:${wallet.toLowerCase()}`;
 
 const state = (): Map<string, WalletBindingRecord> =>

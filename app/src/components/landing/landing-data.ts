@@ -1,16 +1,7 @@
 import type { Channel } from '@/lib/session/channel';
 
-/**
- * FE-UX-07a: dữ liệu thuần của trang giới thiệu (dùng được ở server và client).
- */
-
-/** Mã video tạm trên YouTube (QĐ-13), sẽ thay bằng video chính thức. Chỗ DUY NHẤT chứa mã này. */
 export const LANDING_VIDEO_ID = 'M52hkUDVe5w';
 
-/**
- * Bốn thẻ vai ở khối "Một nền tảng, bốn vai" (design mục 1 khối 6). Mỗi thẻ là một form gọi
- * `setChannel(channel)` (QĐ-4), nên trang đích là `CHANNEL_HOME[channel]`.
- */
 export const LANDING_ROLES: readonly {
   channel: Channel;
   code: string;
@@ -53,20 +44,10 @@ export const LANDING_ROLES: readonly {
   },
 ];
 
-/** Cuộn quá mốc này (px) thì thanh trên mới được ẩn. */
 const NAV_HIDE_AFTER = 160;
-/** Quãng cuộn tối thiểu (px) tính từ điểm đảo chiều gần nhất để đổi trạng thái thanh trên. */
 const NAV_THRESHOLD = 6;
-/** Nút về đầu trang hiện khi đã cuộn quá tỷ lệ này của chiều cao cửa sổ. */
 const TO_TOP_AFTER = 0.8;
 
-/**
- * QĐ-10: trạng thái thanh trên và nút về đầu trang sau một lần cuộn tới `y`.
- *
- * Ngưỡng tính từ ĐIỂM ĐẢO CHIỀU GẦN NHẤT `anchorY` (không từ sự kiện trước, nên cuộn chậm vài px
- * mỗi sự kiện vẫn cộng dồn đủ ngưỡng): đang hiện thì `anchorY` theo điểm thấp nhất đã qua, đang ẩn
- * thì theo điểm cao nhất; mỗi lần đổi trạng thái đặt `anchorY = y`.
- */
 export function landingChromeState(input: {
   y: number;
   anchorY: number;

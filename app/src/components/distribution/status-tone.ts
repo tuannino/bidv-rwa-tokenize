@@ -6,13 +6,8 @@ import type {
   VaultCloseStatus,
 } from '@/lib/store/distribution.store.port';
 
-/** Sắc nhãn trạng thái (biến thể `Badge` FE-UX-02a). */
 export type StatusTone = 'ok' | 'warn' | 'bad' | 'info';
 
-/**
- * Sắc các nhãn trạng thái của màn Chia lợi nhuận (FE-UX-03b QĐ-4). `Record` đủ khoá: thêm trạng thái mới mà
- * quên gán sắc thì typecheck báo lỗi. Hàm nhận `string` và tra bảng sau khi kiểm khoá; giá trị lạ là `info`.
- */
 const PERIOD_TONES: Record<DistributionPeriodStatus, StatusTone> = {
   OPENING: 'warn',
   OPEN: 'info',

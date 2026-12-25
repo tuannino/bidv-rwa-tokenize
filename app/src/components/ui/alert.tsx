@@ -4,10 +4,6 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
-/**
- * Khối thông báo có sắc (FE-UX-02a). KHÔNG tự đặt `role`: nơi dùng truyền đúng `role` đang có
- * (`status`, `alert`, `note`) hoặc không truyền; mọi thuộc tính khác (`aria-*`, `data-*`) chuyển tiếp.
- */
 const alertVariants = cva("flex items-start gap-3 rounded-[18px] px-4 py-3.5 text-[13px]", {
   variants: {
     tone: {

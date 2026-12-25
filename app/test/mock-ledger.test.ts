@@ -9,23 +9,12 @@ import { createMockLedger, resetMockLedger, seedMockLedger } from '@/lib/ledger/
 import { InvalidAddressError } from '@/lib/ledger/address';
 import { settlementOrder } from './helpers/settlement-order';
 
-/**
- * BE-16: thay `simulateContract` của viem để dựng đúng lần revert "thiếu vai" của `VNDToken.mint`
- * mà không cần node. Chỉ hai hàm dựng client bị thay; mock adapter không dùng tới chúng.
- */
 const simulateContract = vi.fn();
 vi.mock('viem', async (importOriginal) => ({
   ...(await importOriginal<typeof import('viem')>()),
   createPublicClient: () => ({ simulateContract }),
   createWalletClient: () => ({ writeContract: vi.fn() }),
 }));
-
-/**
- * Mock ledger phải NGHIÊM NGẶT NGANG contract thật.
- *
- * Nếu mock dễ tính hơn `ProjectToken._update`, demo sẽ "xanh ở mock, đỏ ở chain thật" —
- * đúng loại lỗi mà mock phải ngăn, không phải tạo ra.
- */
 
 const INVESTOR = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const OTHER = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';
@@ -86,7 +75,6 @@ describe('mock ledger', () => {
     await ledger.mint(INVESTOR, 30n);
     await ledger.freeze(INVESTOR, true);
 
-    // Bên nhận chưa KYC -> vẫn chặn, giống require trong forcedTransfer().
     await expect(ledger.forcedTransfer(INVESTOR, RECOVERY, 30n)).rejects.toThrow(/chưa KYC/);
 
     await ledger.whitelist(RECOVERY);
@@ -128,33 +116,14 @@ describe('chuẩn hoá địa chỉ theo EIP-55', () => {
 
   it('từ chối địa chỉ hoa-thường lẫn lộn có checksum sai (bắt lỗi gõ/copy)', async () => {
     const ledger = createMockLedger();
-    // Đổi 1 ký tự sang chữ hoa -> checksum EIP-55 không còn khớp.
     const broken = `0x70997970c51812DC3A010C7d01b50e0d17dc79C8`;
     await expect(ledger.whitelist(broken)).rejects.toThrow(/Checksum EIP-55/);
   });
 });
 
-// =============================================================================
-//  BA LUỒNG MỚI (BE-01) — mỗi describe dưới đây phủ một nhóm ràng buộc ở
-//  docs/be-01-ledger-port/design.md mục 3. Mock dễ tính hơn contract thật là lỗi,
-//  nên mỗi ca TỪ CHỐI đều kiểm luôn "trạng thái không đổi", không chỉ kiểm có ném lỗi.
-// =============================================================================
-
-/** Ví thanh toán SPV — giữ WPT chưa bán, nhận VNDB khi khớp lệnh. */
 const SPV = '0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65';
-/**
- * Giá bán mặc định của mock, ĐỌC TỪ NGUỒN DUY NHẤT `lib/config/issue-terms.ts`.
- *
- * Không gõ lại `100_000n` ở đây (BE-04 việc 16): giá là DỮ LIỆU của các ca dưới — chúng suy ra số
- * VNDB phải trả rồi đối chiếu số dư. Gõ lại con số thì đổi giá mặc định ở nguồn sẽ làm cả nhóm ca
- * này đỏ, dù không ca nào trong đó nói gì về việc giá phải bằng bao nhiêu.
- *
- * `createMockLedger()` trong tệp này gọi KHÔNG truyền `readInitialPrice`, nên nó chạy bằng đúng
- * mặc định trong mã và không cần cơ sở dữ liệu.
- */
 const PRICE = BigInt(WPT_ISSUE_PRICE_VND);
 
-/** Dựng sẵn: SPV + nhà đầu tư đã KYC, nguồn cung đã phát hành vào ví SPV. */
 async function issuedLedger(supply = 1_000n) {
   const ledger = createMockLedger();
   await ledger.whitelist(SPV);
@@ -178,7 +147,6 @@ describe('R1 — phát hành một lần vào ví thanh toán SPV', () => {
     expect((await ledger.tokenInfo()).totalSupply).toBe(1_000n);
   });
 
-  // design mục 3, dòng "Phát hành lần hai"
   it('CHẶN phát hành lần hai và không làm phình tổng cung', async () => {
     const ledger = await issuedLedger(1_000n);
 
@@ -187,7 +155,6 @@ describe('R1 — phát hành một lần vào ví thanh toán SPV', () => {
     expect(await ledger.balanceOf(SPV)).toBe(1_000n);
   });
 
-  // design mục 3, dòng "Số lượng bằng 0 hoặc âm"
   it('CHẶN phát hành số lượng <= 0 và không đánh dấu đã phát hành', async () => {
     const ledger = createMockLedger();
     await ledger.whitelist(SPV);
@@ -203,18 +170,14 @@ describe('R1 — phát hành một lần vào ví thanh toán SPV', () => {
     expect(await ledger.isInitialSupplyMinted()).toBe(false);
   });
 
-  // spvWallet() thêm ở BE-02: không có nó thì tầng nghiệp vụ không lấy được địa chỉ để
-  // kiểm "ví SPV còn đủ WPT" trước khi gửi giao dịch (BE-02 QĐ-2, phép kiểm thứ 3).
   it('spvWallet trả null khi chưa phát hành, trả đúng ví sau khi phát hành', async () => {
     const ledger = createMockLedger();
-    // `null` là câu trả lời có nghĩa ("chưa phát hành"), không phải lỗi.
     expect(await ledger.spvWallet()).toBeNull();
 
     await ledger.whitelist(SPV);
     await ledger.mintInitialSupply(SPV, 1_000n);
 
     expect(await ledger.spvWallet()).toBe(SPV);
-    // Địa chỉ trả về phải dùng được ngay làm tham số đọc số dư — đó là mục đích duy nhất.
     expect(await ledger.balanceOf((await ledger.spvWallet()) as string)).toBe(1_000n);
   });
 });
@@ -229,13 +192,6 @@ describe('R2 — khớp lệnh mua', () => {
     await expect(ledger.quotePurchase(0n)).rejects.toThrow(/lớn hơn 0/);
   });
 
-  /**
-   * BE-04 — `setPurchasePrice` phải đổi CÙNG con số mà `quotePurchase` đọc.
-   *
-   * Đây là phát biểu quan trọng nhất của method mới. Nếu nó ghi vào một ô state khác thì
-   * `quotePurchase` vẫn trả giá cũ, và tầng nghiệp vụ tưởng đã đẩy giá xuống chuỗi thành công —
-   * ra đúng tình trạng "giá hiển thị khác giá khớp lệnh" mà BE-04 dựng ra để dẹp.
-   */
   it('đặt giá xong thì báo giá đổi theo ngay, không cần dựng lại ledger', async () => {
     const ledger = createMockLedger();
     const newPrice = PRICE * 3n;
@@ -246,7 +202,6 @@ describe('R2 — khớp lệnh mua', () => {
     expect(await ledger.quotePurchase(4n)).toBe(4n * newPrice);
   });
 
-  /** Giá mới phải áp vào TIỀN THẬT BỊ TRỪ, không chỉ vào con số báo giá. */
   it('đặt giá xong thì khớp lệnh trừ tiền theo giá mới', async () => {
     const ledger = await issuedLedger(1_000n);
     const newPrice = 250_000n;
@@ -265,10 +220,6 @@ describe('R2 — khớp lệnh mua', () => {
     expect(await ledger.balanceOf(INVESTOR)).toBe(2n);
   });
 
-  /**
-   * Giá 0 làm khớp lệnh thành "mua không mất tiền", nên phải bị chặn — và chặn TRƯỚC khi
-   * state đổi, không phải sau. Ca này kiểm luôn "giá cũ còn nguyên".
-   */
   it.each([[0n], [-1n]])('CHẶN đặt giá %s và giữ nguyên giá cũ', async (bad) => {
     const ledger = createMockLedger();
 
@@ -276,10 +227,6 @@ describe('R2 — khớp lệnh mua', () => {
     expect(await ledger.quotePurchase(1n)).toBe(PRICE);
   });
 
-  /**
-   * `setPurchasePrice` và `setNavRate` là HAI điều khoản khác nhau dù khởi tạo cùng một số.
-   * Gộp chúng lại thì đổi giá bán sẽ âm thầm đổi giá hoàn vốn của đợt tất toán đang mở.
-   */
   it('đặt giá bán KHÔNG làm đổi giá NAV', async () => {
     const ledger = createMockLedger();
     const navBefore = await ledger.navRate();
@@ -304,7 +251,6 @@ describe('R2 — khớp lệnh mua', () => {
     expect(await ledger.paymentBalanceOf(INVESTOR)).toBe(0n);
     expect(await ledger.paymentBalanceOf(SPV)).toBe(cost);
     expect(await ledger.paymentAllowanceOf(INVESTOR)).toBe(0n);
-    // Khớp lệnh KHÔNG phát hành thêm: tổng cung giữ nguyên.
     expect((await ledger.tokenInfo()).totalSupply).toBe(1_000n);
   });
 
@@ -335,12 +281,11 @@ describe('R2 — khớp lệnh mua', () => {
     expect(await ledger.balanceOf(SPV)).toBe(1_000n);
   });
 
-  // design mục 3, dòng "Khớp lệnh khi nhà đầu tư thiếu VNDB"
   it('CHẶN khớp lệnh khi nhà đầu tư thiếu VNDB, và KHÔNG chuyển WPT', async () => {
     const ledger = await issuedLedger(1_000n);
     const cost = 10n * PRICE;
     seedMockLedger({
-      paymentBalances: { [INVESTOR]: cost - 1n }, // thiếu đúng 1 đồng
+      paymentBalances: { [INVESTOR]: cost - 1n },
       paymentAllowances: { [INVESTOR]: cost },
     });
 
@@ -350,7 +295,6 @@ describe('R2 — khớp lệnh mua', () => {
     expect(await ledger.paymentBalanceOf(INVESTOR)).toBe(cost - 1n);
   });
 
-  // design mục 3, dòng "Khớp lệnh khi thiếu ủy quyền"
   it('CHẶN khớp lệnh khi thiếu ủy quyền VNDB dù số dư đủ', async () => {
     const ledger = await issuedLedger(1_000n);
     const cost = 10n * PRICE;
@@ -364,9 +308,8 @@ describe('R2 — khớp lệnh mua', () => {
     expect(await ledger.paymentBalanceOf(INVESTOR)).toBe(cost);
   });
 
-  // design mục 3, dòng "Khớp lệnh khi ví thanh toán SPV thiếu WPT"
   it('CHẶN khớp lệnh khi ví SPV thiếu WPT, và KHÔNG trừ VNDB', async () => {
-    const ledger = await issuedLedger(5n); // nguồn cung chỉ 5 WPT
+    const ledger = await issuedLedger(5n);
     const cost = 10n * PRICE;
     seedMockLedger({
       paymentBalances: { [INVESTOR]: cost },
@@ -380,7 +323,6 @@ describe('R2 — khớp lệnh mua', () => {
     expect(await ledger.balanceOf(INVESTOR)).toBe(0n);
   });
 
-  // tasks mục 4.2 — kiểm riêng: thất bại thì KHÔNG bên nào đổi số dư
   it('khớp lệnh thất bại thì KHÔNG bên nào đổi số dư (WPT lẫn VNDB)', async () => {
     const ledger = await issuedLedger(1_000n);
     seedMockLedger({ paymentBalances: { [INVESTOR]: 1n }, paymentAllowances: { [INVESTOR]: 1n } });
@@ -435,15 +377,9 @@ describe('R2 — khớp lệnh mua', () => {
   });
 });
 
-/**
- * BE-14 — khớp lệnh BÁN: chiều ngược của `executePurchase`, cùng kỷ luật nguyên khối.
- *
- * Nhà đầu tư có WPT bằng cách MUA trước (không có hàm nạp WPT): đúng đường đi ngoài đời.
- */
 describe('BE-14 — executeSale: WPT về ví SPV, VNDB về nhà đầu tư, cùng một lần gọi', () => {
   beforeEach(() => resetMockLedger());
 
-  /** Nhà đầu tư mua `held` WPT, ví SPV có VNDB từ lần mua đó. */
   async function investorHolding(held: bigint) {
     const ledger = await issuedLedger(1_000n);
     const cost = held * PRICE;
@@ -486,7 +422,6 @@ describe('BE-14 — executeSale: WPT về ví SPV, VNDB về nhà đầu tư, c�
 
   it('CHẶN khi ví SPV thiếu VNDB, KHÔNG bên nào đổi số dư', async () => {
     const ledger = await investorHolding(10n);
-    // Ví SPV chỉ còn đủ trả cho 1 WPT.
     seedMockLedger({ paymentBalances: { [SPV]: PRICE } });
     const before = await balances(ledger);
 
@@ -512,17 +447,14 @@ describe('R3 — canTransfer: kiểm trước, có lý do đọc được', () =
     await ledger.whitelist(INVESTOR);
     await ledger.mint(INVESTOR, 10n);
 
-    // Bên nhận chưa KYC
     let check = await ledger.canTransfer(INVESTOR, OTHER, 5n);
     expect(check).toMatchObject({ allowed: false });
     expect(check.allowed === false && check.reason).toMatch(/Bên nhận chưa KYC/);
 
-    // Thiếu số dư
     await ledger.whitelist(OTHER);
     check = await ledger.canTransfer(INVESTOR, OTHER, 11n);
     expect(check.allowed === false && check.reason).toMatch(/Số dư WPT không đủ/);
 
-    // Bên nhận bị băng
     await ledger.freeze(OTHER, true);
     check = await ledger.canTransfer(INVESTOR, OTHER, 5n);
     expect(check.allowed === false && check.reason).toMatch(/Bên nhận đang bị đóng băng/);
@@ -548,7 +480,6 @@ describe('R3 — canTransfer: kiểm trước, có lý do đọc được', () =
 
     const check = await ledger.canTransfer(INVESTOR, OTHER, 5n);
     expect(check.allowed).toBe(false);
-    // canTransfer nói "bên nhận chưa KYC" thì transfer cũng phải chết vì đúng lý do đó.
     await expect(ledger.transfer(INVESTOR, OTHER, 5n)).rejects.toThrow(/Bên nhận chưa KYC/);
   });
 
@@ -581,14 +512,13 @@ describe('R4 — chốt quyền và đọc số dư theo thời điểm', () => 
     await ledger.mint(INVESTOR, 100n);
 
     const { snapshotId } = await ledger.takeSnapshot();
-    await ledger.mint(INVESTOR, 50n); // biến động SAU thời điểm chốt
+    await ledger.mint(INVESTOR, 50n);
 
     expect(await ledger.balanceOfAt(INVESTOR, snapshotId)).toBe(100n);
     expect(await ledger.totalSupplyAt(snapshotId)).toBe(100n);
     expect(await ledger.balanceOf(INVESTOR)).toBe(150n);
   });
 
-  // tasks mục 4.3 — kiểm riêng: mua WPT sau khi chốt quyền không làm đổi ảnh chụp cũ
   it('mua WPT sau khi chốt quyền thì balanceOfAt ở mã snapshot cũ KHÔNG đổi', async () => {
     const ledger = await issuedLedger(1_000n);
     const cost = 10n * PRICE;
@@ -600,19 +530,15 @@ describe('R4 — chốt quyền và đọc số dư theo thời điểm', () => 
 
     await ledger.executePurchase(await settlementOrder(ledger, INVESTOR, 10n));
 
-    // Số dư hiện thời đổi...
     expect(await ledger.balanceOf(INVESTOR)).toBe(10n);
-    // ...nhưng ảnh chụp cũ thì không.
     expect(await ledger.balanceOfAt(INVESTOR, snapshotId)).toBe(0n);
     expect(await ledger.balanceOfAt(SPV, snapshotId)).toBe(1_000n);
     expect(await ledger.totalSupplyAt(snapshotId)).toBe(1_000n);
   });
 
-  // design mục 3, dòng "Đọc số dư tại mã snapshot không tồn tại"
   it('CHẶN đọc tại mã snapshot không tồn tại, lý do nêu mã hợp lệ hiện có', async () => {
     const ledger = createMockLedger();
 
-    // Chưa chốt lần nào -> hướng người gọi đi gọi takeSnapshot.
     await expect(ledger.balanceOfAt(INVESTOR, 1)).rejects.toThrow(/Chưa chốt quyền lần nào/);
 
     await ledger.takeSnapshot();
@@ -633,7 +559,6 @@ describe('R4 — chốt quyền và đọc số dư theo thời điểm', () => 
 describe('R5 — chia lợi nhuận theo lô', () => {
   beforeEach(() => resetMockLedger());
 
-  /** SPV giữ 700, hai nhà đầu tư giữ 200 và 100; quỹ lợi nhuận 1.000.000 VNDB. */
   async function fundedLedger() {
     const ledger = await issuedLedger(1_000n);
     await ledger.whitelist(OTHER);
@@ -643,7 +568,6 @@ describe('R5 — chia lợi nhuận theo lô', () => {
     return ledger;
   }
 
-  /** SC-06: kỳ chia mở bằng nhãn, mã kỳ đọc lại từ "chuỗi". */
   async function openedPeriod(ledger: Awaited<ReturnType<typeof fundedLedger>>, label = 'mock:R5') {
     await ledger.openDistribution(label);
     const found = await ledger.findDistribution(label);
@@ -657,7 +581,6 @@ describe('R5 — chia lợi nhuận theo lô', () => {
 
     await ledger.distributeBatch(id, [INVESTOR, OTHER]);
 
-    // 1.000.000 * 200/1000 = 200.000 ; * 100/1000 = 100.000
     expect(await ledger.paymentBalanceOf(INVESTOR)).toBe(200_000n);
     expect(await ledger.paymentBalanceOf(OTHER)).toBe(100_000n);
     expect(await ledger.profitPoolBalance()).toBe(700_000n);
@@ -679,29 +602,25 @@ describe('R5 — chia lợi nhuận theo lô', () => {
     const ledger = await fundedLedger();
     const id = await openedPeriod(ledger);
 
-    await ledger.distributeBatch(id, [INVESTOR, INVESTOR]); // trùng trong lô
+    await ledger.distributeBatch(id, [INVESTOR, INVESTOR]);
     expect(await ledger.paymentBalanceOf(INVESTOR)).toBe(200_000n);
 
-    await ledger.distributeBatch(id, [INVESTOR]); // chia lại lần hai
+    await ledger.distributeBatch(id, [INVESTOR]);
     expect(await ledger.paymentBalanceOf(INVESTOR)).toBe(200_000n);
     expect(await ledger.profitPoolBalance()).toBe(800_000n);
     expect(await ledger.isDistributionPaid(id, INVESTOR)).toBe(true);
     expect(await ledger.isDistributionPaid(id, OTHER)).toBe(false);
   });
 
-  // design mục 3, dòng "Chia khi ví lợi nhuận thiếu tiền"
   it('CHẶN chia khi quỹ thiếu tiền, TRƯỚC khi chuyển cho bất kỳ ai', async () => {
     const ledger = await fundedLedger();
     const id = await openedPeriod(ledger);
 
-    // Rút quỹ xuống dưới mức phải trả cho lô. Ở chain thật tương đương số dư VNDB
-    // của hợp đồng chia bị hụt (BURNER_ROLE đốt trong quỹ: giả định tin cậy).
     seedMockLedger({ profitPool: 1_000n });
 
     await expect(ledger.distributeBatch(id, [INVESTOR, OTHER])).rejects.toThrow(
       /không đủ tiền: cần 300000 VNDB cho lô này, chỉ có 1000/,
     );
-    // KHÔNG ai nhận được đồng nào, quỹ cũng không bị trừ.
     expect(await ledger.paymentBalanceOf(INVESTOR)).toBe(0n);
     expect(await ledger.paymentBalanceOf(OTHER)).toBe(0n);
     expect(await ledger.profitPoolBalance()).toBe(1_000n);
@@ -729,10 +648,9 @@ describe('R5 — chia lợi nhuận theo lô', () => {
     const ledger = await fundedLedger();
     const id = await openedPeriod(ledger);
 
-    seedMockLedger({ profitPool: 5_000_000n }); // nạp thêm SAU khi chốt
+    seedMockLedger({ profitPool: 5_000_000n });
     await ledger.distributeBatch(id, [INVESTOR]);
 
-    // Vẫn là 1.000.000 * 200/1000, không phải 5.000.000 * 200/1000.
     expect(await ledger.paymentBalanceOf(INVESTOR)).toBe(200_000n);
   });
 });
@@ -757,11 +675,9 @@ describe('R6 — tất toán', () => {
     expect(await ledger.navRate()).toBe(123_456n);
 
     await expect(ledger.setNavRate(0n)).rejects.toThrow(/lớn hơn 0/);
-    expect(await ledger.navRate()).toBe(123_456n); // không bị ghi đè bởi lần gọi lỗi
+    expect(await ledger.navRate()).toBe(123_456n);
   });
 
-  // design mục 3, hai dòng "Chuyển nhượng khi đang tất toán" + "Đốt khi đang tất toán"
-  // (tasks mục 4.4 — kiểm riêng)
   it('đang tất toán thì chuyển nhượng bị chặn, đốt vẫn chạy', async () => {
     const ledger = createMockLedger();
     await ledger.whitelist(INVESTOR);
@@ -774,7 +690,6 @@ describe('R6 — tất toán', () => {
     expect(await ledger.balanceOf(INVESTOR)).toBe(100n);
     expect(await ledger.balanceOf(OTHER)).toBe(0n);
 
-    // Đốt là chính việc phải làm khi tất toán -> phải chạy được.
     await ledger.burn(INVESTOR, 40n);
     expect(await ledger.balanceOf(INVESTOR)).toBe(60n);
     expect((await ledger.tokenInfo()).totalSupply).toBe(60n);
@@ -818,7 +733,6 @@ describe('BE-16 — mintPayment: nạp VNDB vào ví chỉ định', () => {
 
     expect(result.status).toBe('CONFIRMED');
     expect(await ledger.paymentBalanceOf(INVESTOR)).toBe(505n);
-    // Lệch contract có chủ ý (Owner chốt): mock cộng luôn ủy quyền bằng số vừa nạp.
     expect(await ledger.paymentAllowanceOf(INVESTOR)).toBe(500n);
     expect(await ledger.paymentBalanceOf(OTHER)).toBe(0n);
     expect(await ledger.balanceOf(INVESTOR)).toBe(0n);

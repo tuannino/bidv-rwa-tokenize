@@ -12,11 +12,6 @@ import { LedgerError } from '@/lib/ledger/ledger.port';
 import type { ISigner } from '@/lib/signer';
 import { placeSignedOrder } from './helpers/permit-signer';
 
-/**
- * BE-13 trên nút Hardhat thật: ca 7 (cấu hình và rút qua service) rồi cổng cấu hình và rút của
- * adapter EVM. Chạy riêng một lệnh trên nút vừa dựng lại (`scripts/evm-local.sh reset`): ca 7 cần
- * vault mới triển khai để `withdrawable` đúng 8.000.000 sau một lệnh mua 100 WPT.
- */
 const HARDHAT_RPC = process.env.TEST_HARDHAT_RPC;
 const ADMIN = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' as const;
 const PAYOUT = SAMPLE_WALLETS.NB001;
@@ -79,7 +74,6 @@ live('BE-13 ca 7: Kiểm soát viên cấu hình, Người bán rút qua service
     const { getStore, getVaultStore } = await import('@/lib/store');
 
     await actAs('CONTROLLER', 'KSV001');
-    // FIX-01 QĐ-8: cấu hình không còn ví nhận; Người bán chọn ví nhận ở lệnh rút bên dưới.
     const saved = await saveVaultConfig({ chain: 'hardhat-local', mode: 'PERCENT', percent: '20' });
     expect(saved.ok, saved.ok ? '' : saved.error).toBe(true);
     expect(saved.ok && saved.data.steps.map((step) => step.kind)).toEqual(['setPercentRate', 'setLockMode']);
@@ -104,7 +98,6 @@ live('BE-13 ca 7: Kiểm soát viên cấu hình, Người bán rút qua service
     expect(created.ok, created.ok ? '' : created.error).toBe(true);
     if (!created.ok) return;
     expect(created.data).toMatchObject({ status: 'COMPLETED', amount: '3000000', payoutWallet: PAYOUT });
-    // Vault mới triển khai chưa có ví nhận: lệnh tự đặt ví nhận (G5 bước 7) rồi mới rút.
     expect(created.data.payoutTxHash).toMatch(/^0x[0-9a-f]{64}$/);
     expect(await ledger.paymentBalanceOf(PAYOUT)).toBe(payoutBefore + 3_000_000n);
     expect((await ledger.vaultStatus())?.withdrawable).toBe(5_000_000n);
@@ -128,7 +121,6 @@ live('BE-13 ca 7: Kiểm soát viên cấu hình, Người bán rút qua service
       const saved = await saveVaultConfig({ chain: 'hardhat-local', ...input });
       expect(saved.ok, saved.ok ? '' : saved.error).toBe(true);
     }
-    // Script khẩn cấp: cùng ví admin #0 ký nhưng không đi qua app, nên không có dòng Txn.
     execFileSync('npx', ['hardhat', 'run', 'scripts/vault-admin.js', '--network', 'localhost'], {
       cwd: path.resolve(__dirname, '../../packages/contracts-evm'),
       env: { ...process.env, VAULT_ADMIN_ACTION: 'set-rate', VAULT_PERCENT_BPS: '3000', VAULT_ADMIN_CONFIRM: 'yes' },
@@ -144,7 +136,6 @@ live('BE-13 ca 7: Kiểm soát viên cấu hình, Người bán rút qua service
       { param: 'LOCK_MODE', oldValue: 'PERCENT', newValue: 'FIXED', actor: app },
       { param: 'FIXED_LOCK', oldValue: '0', newValue: '500', actor: app },
       { param: 'PERCENT_RATE', oldValue: '2000', newValue: '2500', actor: app },
-      // FIX-01: ví nhận do lệnh rút của Người bán ở ca 7 đặt, sau khi Kiểm soát viên lưu cấu hình.
       { param: 'PAYOUT_WALLET', oldValue: null, newValue: PAYOUT, actor: { ...app, role: 'SELLER' } },
       { param: 'LOCK_MODE', oldValue: 'UNSET', newValue: 'PERCENT', actor: app },
       { param: 'PERCENT_RATE', oldValue: '0', newValue: '2000', actor: app },
@@ -171,7 +162,6 @@ live('BE-13: cổng cấu hình và rút vault trên nút Hardhat thật', () =>
     resetChainRegistryCache();
   });
 
-  /** Gọi thẳng hàm vault không có trong cổng (tạm dừng rút), như `vault-admin.js`. */
   async function adminWrite(functionName: string) {
     const account: Account = { address: ADMIN, type: 'json-rpc' };
     const publicClient = createPublicClient({ chain: hardhat, transport: http(HARDHAT_RPC) });
@@ -237,7 +227,6 @@ live('BE-13: cổng cấu hình và rút vault trên nút Hardhat thật', () =>
     expect(await ledger.findVaultWithdrawals({ fromBlock: claimedBlock, to: PAYOUT, amount: 299n })).toEqual([]);
     expect(await ledger.findVaultWithdrawals({ fromBlock: receipt!.withdrawals[0].blockNumber + 1n })).toEqual([]);
 
-    // Giao dịch khác của vault: có biên nhận, không có sự kiện rút. Mã lạ: chưa có biên nhận.
     const configTx = await confirmed(ledger.setVaultFixedLock(100n));
     expect((await ledger.vaultWithdrawalReceipt(configTx))?.withdrawals).toEqual([]);
     expect(await ledger.vaultWithdrawalReceipt(`0x${'ab'.repeat(32)}`)).toBeNull();

@@ -12,7 +12,6 @@ describe("ERC-3643 (T-REX) — bộ thật của Tokeny", function () {
     suite = await deployFullSuite({ deployer, tokenIssuer, claimIssuer }, { name: "Wind Power Token", symbol: "WPT", decimals: 0 });
     token = suite.token;
     ir = suite.identityRegistry;
-    // Token deploy ở trạng thái paused => agent mở khoá để giao dịch được
     await (await token.connect(tokenIssuer).unpause()).wait();
   });
 
@@ -25,11 +24,9 @@ describe("ERC-3643 (T-REX) — bộ thật của Tokeny", function () {
   });
 
   it("chỉ nhà đầu tư đã KYC (isVerified) mới nhận được mint", async () => {
-    // Chưa onboard => chưa verified => mint phải revert
     expect(await ir.isVerified(alice.address)).to.equal(false);
     await expect(token.connect(tokenIssuer).mint(alice.address, 1000)).to.be.reverted;
 
-    // Onboard Alice & Bob
     await onboardInvestor(suite, tokenIssuer, claimIssuer, alice);
     await onboardInvestor(suite, tokenIssuer, claimIssuer, bob);
     expect(await ir.isVerified(alice.address)).to.equal(true);
@@ -45,16 +42,13 @@ describe("ERC-3643 (T-REX) — bộ thật của Tokeny", function () {
     await (await token.connect(alice).transfer(bob.address, 1000)).wait();
     expect(await token.balanceOf(bob.address)).to.equal(5000);
 
-    // Mallory chưa KYC => nhận token bị chặn bởi IdentityRegistry
     await expect(token.connect(alice).transfer(mallory.address, 100)).to.be.reverted;
   });
 
   it("agent đóng băng ví và thu hồi (forcedTransfer) — đúng quyền lực compliance ERC-3643", async () => {
-    // Đóng băng Bob: Bob không chuyển đi được
     await (await token.connect(tokenIssuer).setAddressFrozen(bob.address, true)).wait();
     await expect(token.connect(bob).transfer(alice.address, 1)).to.be.reverted;
 
-    // Gỡ băng rồi thu hồi cưỡng bức 500 từ Bob về Alice (kịch bản toà án/khôi phục)
     await (await token.connect(tokenIssuer).setAddressFrozen(bob.address, false)).wait();
     const bobBefore = await token.balanceOf(bob.address);
     await (await token.connect(tokenIssuer).forcedTransfer(bob.address, alice.address, 500)).wait();

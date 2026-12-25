@@ -16,12 +16,6 @@ import {
 import { createMockLedger, resetMockLedger, seedMockLedger } from '@/lib/ledger/mock.adapter';
 import { mulDivFloor, vaultLockedAmount, vaultWithdrawable } from '@/lib/ledger/vault-lock';
 
-/**
- * BE-13 ca 12 (QĐ-G): vault mô phỏng trên chain mock. Bảng số khoá đọc từ cùng tệp mà kiểm thử
- * hợp đồng `packages/contracts-evm/test/be-13-vault-lock-parity.test.js` chạy trên
- * `SpvPaymentVault` thật, nên khớp bảng ở đây là khớp hợp đồng trên cùng bộ số. Ca dòng JSONB cũ
- * trên Postgres thật nằm ở `mock-ledger-state-store.test.ts` (cùng dòng `mock`, chạy tuần tự).
- */
 type Step = {
   op: string;
   bps?: string;
@@ -46,7 +40,6 @@ const INVESTOR = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const PAYOUT = SAMPLE_WALLETS.NB001;
 const OPERATOR = '0x0000000000000000000000000000000000000001';
 
-/** Dựng chain mock đã Mint đầu vào vault, nhà đầu tư có VNDB, ví nhận là NB001. */
 async function preparedMock(price: bigint): Promise<ILedgerPort> {
   await resetMockLedger();
   const ledger = createMockLedger('mock');
@@ -143,7 +136,6 @@ describe('BE-13 ca 12: bảng số khoá: vault mock và hàm thuần khớp h�
         expect(status.vndbBalance, `${label} vndbBalance`).toBe(BigInt(want.vndbBalance));
         expect(status.lockedAmount, `${label} locked`).toBe(BigInt(want.locked));
         expect(status.withdrawable, `${label} withdrawable`).toBe(BigInt(want.withdrawable));
-        // Hàm thuần trên cùng biến trạng thái ra cùng số (QĐ-G "một hàm thuần dùng chung").
         expect(vaultLockedAmount(status), `${label} hàm thuần locked`).toBe(BigInt(want.locked));
         expect(vaultWithdrawable(status), `${label} hàm thuần withdrawable`).toBe(BigInt(want.withdrawable));
         if (want.percentLocked !== undefined) expect(status.percentLocked).toBe(BigInt(want.percentLocked));
@@ -192,7 +184,6 @@ describe('BE-13 ca 12: cấu hình, rút và chốt kỳ chạy trên mock', () 
     await expect(ledger.setVaultLockMode('UNSET' as 'FIXED')).rejects.toThrow('Chưa cấu hình');
     await expect(ledger.setVaultPayoutWallet(INVESTOR)).rejects.toThrow('chưa được xác minh');
     await expect(ledger.closeVaultPeriod(2n, 0n)).rejects.toThrow('tăng tuần tự');
-    // Lần từ chối không tốn "block" nào.
     expect(await ledger.latestBlockNumber()).toBe(before);
   });
 
@@ -204,7 +195,7 @@ describe('BE-13 ca 12: cấu hình, rút và chốt kỳ chạy trên mock', () 
     await seedMockLedger({ paymentBalances: { [MOCK_VAULT_ADDRESS]: 1_000n } });
     await expect(ledger.withdrawFromVault(1n)).rejects.toThrow('chưa cấu hình ví nhận');
     await ledger.setVaultPayoutWallet(PAYOUT);
-    await expect(ledger.withdrawFromVault(1n)).rejects.toThrow('vượt phần VNDB'); // UNSET khoá toàn bộ
+    await expect(ledger.withdrawFromVault(1n)).rejects.toThrow('vượt phần VNDB');
     await ledger.setVaultFixedLock(400n);
     await ledger.setVaultLockMode('FIXED');
     await expect(ledger.withdrawFromVault(0n)).rejects.toThrow('lớn hơn 0');
@@ -230,7 +221,6 @@ describe('BE-13 ca 12: cấu hình, rút và chốt kỳ chạy trên mock', () 
       status: 'CONFIRMED',
       withdrawals: events,
     });
-    // Mã của giao dịch khác (cấu hình) có biên nhận nhưng không có sự kiện rút; mã chưa cấp là null.
     const config = await ledger.setVaultFixedLock(400n);
     expect((await ledger.vaultWithdrawalReceipt(config.txHash))?.withdrawals).toEqual([]);
     expect(await ledger.vaultWithdrawalReceipt(`0x${'f'.repeat(64)}`)).toBeNull();
@@ -290,5 +280,4 @@ describe('BE-13 ca 12: dòng MockLedgerState cũ thiếu trường vault', () =>
   });
 });
 
-// Kho bộ nhớ mặc định dùng chung giữa các tệp: dọn để không rò trạng thái vault sang tệp khác.
 afterAll(() => resetMockLedger(memoryMockLedgerStateStore));

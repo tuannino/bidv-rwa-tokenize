@@ -1,9 +1,5 @@
 import { cn } from '@/lib/utils';
 
-/**
- * Nhãn cho số liệu ĐỌC TỪ CHUỖI. Chỉ dùng ở chỗ đứng cạnh số liệu mẫu, để phân biệt hai loại
- * trong cùng một khung nhìn — dùng tràn lan thì thành nhiễu.
- */
 export function OnChainBadge({ className }: { className?: string }) {
   return (
     <span

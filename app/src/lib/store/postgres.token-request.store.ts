@@ -24,13 +24,6 @@ import {
   type TokenRequestType,
 } from './token-request.store.port';
 
-/**
- * Yêu cầu Mint / Burn trong Postgres (`USE_MOCK_DB=false`).
- *
- * Mọi GIÁ TRỊ đi vào câu lệnh dưới dạng tham số `$n`. Chỗ duy nhất nội suy vào SQL là TÊN CỘT
- * lấy từ hằng số trong tệp này.
- */
-
 interface TokenRequestRow {
   id: string;
   chain: string;
@@ -91,7 +84,6 @@ const toRequest = (row: TokenRequestRow): TokenRequestRecord => ({
   updatedAt: row.updatedAt.toISOString(),
 });
 
-/** Cột ghi được qua `transitionRequest` — tên cột là hằng số, không đến từ input. */
 const TRANSITION_COLUMNS = [
   'checkerId',
   'checkerRole',
@@ -156,7 +148,6 @@ export function createPostgresTokenRequestStore(
         params.push(value);
         sets.push(`"${column}" = $${params.length}`);
       }
-      // IN-04 QĐ-6: cách thực hiện và bối cảnh ký ghi TRONG câu chiếm quyền, không câu riêng.
       if (transition.custody !== undefined) {
         params.push(assertTokenRequestCustody(transition.custody));
         sets.push(`"custody" = $${params.length}`);
@@ -169,8 +160,6 @@ export function createPostgresTokenRequestStore(
       if (OUTCOME_STATUSES.includes(to)) sets.push('"completedAt" = CURRENT_TIMESTAMP');
       params.push(from);
 
-      // Điều kiện trạng thái nằm TRONG câu UPDATE: hai người duyệt cùng lúc thì cơ sở dữ liệu
-      // chỉ cho một câu đổi được dòng, câu kia nhận 0 dòng và người gọi dừng.
       const rows = await mapPgConstraintError(() =>
         query<TokenRequestRow>(
           `UPDATE "TokenRequest" SET ${sets.join(', ')}
@@ -207,8 +196,6 @@ export function createPostgresTokenRequestStore(
     },
 
     async setCustodyCall({ id, contract, callDataHash }) {
-      // Đọc bối cảnh hiện có rồi ghi lại CÓ ĐIỀU KIỆN: bối cảnh chỉ ghi ở câu chiếm quyền và ở đây,
-      // nên so đúng chuỗi cũ trong câu UPDATE là đủ chặn ghi đè lẫn nhau.
       const current = await query<TokenRequestRow>(
         `SELECT * FROM "TokenRequest" WHERE "id" = $1 AND "status" = $2`,
         [id, 'EXECUTING' satisfies TokenRequestStatus],
@@ -232,7 +219,6 @@ export function createPostgresTokenRequestStore(
     },
 
     async claimTxHash({ id, txHash }) {
-      // QĐ-16: điều kiện "chưa có mã" nằm TRONG câu UPDATE: hai lượt cùng thấy mã thì một lượt thắng.
       const rows = await mapPgConstraintError(() =>
         query<TokenRequestRow>(
           `UPDATE "TokenRequest"
@@ -249,10 +235,6 @@ export function createPostgresTokenRequestStore(
       const to = assertTokenRequestStatus(input.to);
       assertTokenRequestTransition(['EXECUTING'], to);
 
-      // MỘT transaction trên MỘT connection (`pgTransaction`): đổi trạng thái, ghi mốc phát
-      // hành, ghi sổ. Lỗi ở bất kỳ câu nào thì lùi hết: yêu cầu còn `EXECUTING`, đối soát lại
-      // được. Sổ kiểm toán ghi bằng câu SQL ngay trong transaction, không qua `appendAudit` (kết
-      // nối khác, không lùi được).
       return mapPgConstraintError(() =>
         transaction(async (run) => {
           const params: unknown[] = [input.id, to, 'EXECUTING' satisfies TokenRequestStatus];
@@ -275,11 +257,9 @@ export function createPostgresTokenRequestStore(
               RETURNING *`,
             params,
           );
-          // 0 dòng: lượt khác đã chốt. Không ghi gì; transaction rỗng commit vô hại.
           if (!rows[0]) return null;
 
           if (input.markIssuedProjectId !== undefined) {
-            // 0 dòng là bình thường: mốc đã có.
             await run(
               `UPDATE "Project"
                   SET "issuedAt" = CURRENT_TIMESTAMP,

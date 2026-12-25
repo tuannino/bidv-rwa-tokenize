@@ -51,29 +51,11 @@ import {
   TrackedOrder,
 } from '@/components/trading/trade-panels';
 
-/**
- * Màn GIAO DỊCH TOKEN của Nhà đầu tư (FE-25 việc 1 đến 8).
- *
- * Mọi con số và mọi kết luận lấy từ máy chủ: trần số lượng và số dư từ `getTradeContextAction`, năm
- * điều kiện và tổng giá trị từ `previewTradeAction`, tiến trình từ `listOrdersAction`. Component không
- * nhập `viem` và không gọi chuỗi (LUẬT #1).
- *
- * Lệnh hợp lệ được hệ thống tự quyết toán bằng ví ngân hàng; quyền `order:execute` vẫn tách riêng
- * và chỉ dùng khi Giao dịch viên can thiệp lệnh kẹt. Kết quả của lời gọi đặt lệnh đã mang trạng
- * thái cuối; polling chỉ là lưới an toàn cho trạng thái đang dở.
- */
-
-/** Hoãn lời gọi kiểm tra sau khi người dùng ngừng gõ: service không có bộ nhớ đệm. */
 const PREVIEW_DEBOUNCE_MS = 400;
-/** Nhịp làm mới tiến trình lệnh vừa gửi. */
 const TRACK_INTERVAL_MS = 3_000;
 
 type Keyed<T> = { key: string; value: T };
 
-/**
- * Bước của nút ký trên chain thật (FE-05 QĐ-I): chuẩn bị typed data, chờ người dùng ký trong ví,
- * gửi lệnh. `idle` là chưa làm gì hoặc vừa quay lại hộp xác nhận.
- */
 type SignPhase = 'idle' | 'preparing' | 'signing' | 'sending';
 
 const SIGN_PHASE_LABELS: Record<Exclude<SignPhase, 'idle'>, string> = {
@@ -85,11 +67,8 @@ const SIGN_PHASE_LABELS: Record<Exclude<SignPhase, 'idle'>, string> = {
 export function InvestorTradePage({ mockWallet }: { mockWallet: string | null }) {
   const { address, isConnected, connector } = useAccount();
   const { chain } = useSelectedChain();
-  // FE-05: chain EVM thật đặt lệnh bằng chữ ký permit của ví; mock giữ nguyên hành vi cũ.
   const needsPermit = CHAINS[chain].family === 'evm';
   const walletStatus = useWalletStatus();
-  // Chain mock không ký giao dịch: dùng đúng ví trong hồ sơ của phiên để bản demo chạy không cần
-  // extension. Chain thật vẫn chỉ tin địa chỉ do connector ví cung cấp.
   const wallet = chain === 'mock' ? mockWallet : address;
 
   const [side, setSide] = useState<OrderSide>('BUY');
@@ -103,12 +82,9 @@ export function InvestorTradePage({ mockWallet }: { mockWallet: string | null })
   const [tracked, setTracked] = useState<OrderView | null>(null);
   const requestRef = useRef<{ intent: string; id: string } | null>(null);
   const [signPhase, setSignPhase] = useState<SignPhase>('idle');
-  /** Typed data đã chuẩn bị, gắn với ý định lệnh để không ký số của một lệnh khác. */
   const [prepared, setPrepared] = useState<Keyed<PermitPreparationView> | null>(null);
-  /** Câu báo trong hộp xác nhận (huỷ ký, lỗi chuẩn bị/ký); khác `submitError` hiện ngoài hộp. */
   const [dialogNote, setDialogNote] = useState<string | null>(null);
 
-  // --- Bối cảnh: token, số dư, giá, trần hai chiều -------------------------------
   const contextKey = wallet ? `${chain}|${wallet}|${contextTick}` : null;
   useEffect(() => {
     if (!contextKey || !wallet) return;
@@ -127,9 +103,7 @@ export function InvestorTradePage({ mockWallet }: { mockWallet: string | null })
   const freshContext = context?.key === contextKey ? context.value : null;
   const ctx = freshContext?.data ?? null;
 
-  // --- Khối kiểm tra: gọi lại khi đổi chiều / số lượng, đã hoãn ---------------------
   const caps = ctx?.caps ?? null;
-  // FIX-01 E2: ví chưa gắn cho hồ sơ phiên thì khoá ô số lượng và nút gửi, không xem trước.
   const walletBound = ctx?.walletBound ?? true;
   const quantityReason = quantityBlockReason(quantity, side, caps, walletBound);
   const amount = quantityReason === null ? parseQuantity(quantity)!.toString() : null;
@@ -162,7 +136,6 @@ export function InvestorTradePage({ mockWallet }: { mockWallet: string | null })
   const blockReason = confirmBlockReason(quantity, side, caps, preview, tradeBlocked, walletBound);
   const total = preview.kind === 'checked' && preview.wptAmount === amount ? preview.vndAmount : null;
 
-  // --- Theo dõi lệnh vừa gửi tới khi có kết cục -------------------------------------
   const trackingId = tracked && !isSettled(tracked) ? tracked.id : null;
   useEffect(() => {
     if (!trackingId || !wallet) return;
@@ -173,7 +146,6 @@ export function InvestorTradePage({ mockWallet }: { mockWallet: string | null })
         const order = result.ok ? result.data[0] : undefined;
         if (!order) return;
         setTracked(order);
-        // Có kết cục thì đọc lại số dư từ chuỗi (việc 8).
         if (isSettled(order)) setContextTick((tick) => tick + 1);
       });
     }, TRACK_INTERVAL_MS);
@@ -186,7 +158,6 @@ export function InvestorTradePage({ mockWallet }: { mockWallet: string | null })
   const intent = wallet && amount ? `${chain}|${wallet.toLowerCase()}|${side}|${amount}` : null;
   const freshPrepared = prepared && prepared.key === intent ? prepared.value : null;
 
-  /** FE-05 QĐ-A bước 1: máy chủ dựng typed data đúng số của lệnh. `null` khi không chuẩn bị được. */
   async function preparePermit(): Promise<PermitPreparationView | null> {
     if (!wallet || !amount || !intent) return null;
     setSignPhase('preparing');
@@ -203,13 +174,11 @@ export function InvestorTradePage({ mockWallet }: { mockWallet: string | null })
   function openConfirm() {
     setDialogNote(null);
     setConfirmOpen(true);
-    // Chuẩn bị ngay khi mở hộp để câu xác nhận nêu đúng số sẽ ký và giờ hết hạn.
     if (needsPermit && !freshPrepared) void preparePermit();
   }
 
   async function submit() {
     if (!wallet || !amount || !intent) return;
-    // BE-17: một mã chống trùng cho MỘT ý định lệnh, giữ qua mọi lần thử lại, kể cả khi ký lại.
     if (requestRef.current?.intent !== intent) {
       requestRef.current = { intent, id: crypto.randomUUID() };
     }
@@ -231,7 +200,6 @@ export function InvestorTradePage({ mockWallet }: { mockWallet: string | null })
         const signature = await signPermitWithWallet(provider, data.typedData);
         permit = { value: data.value, deadline: data.deadline, nonce: data.nonce, signature };
       } catch (error) {
-        // Từ chối ký là lựa chọn của người dùng, không phải sự cố: quay lại hộp xác nhận, không gửi gì.
         setDialogNote(
           isUserRejection(error)
             ? 'Bạn đã huỷ ký. Chưa có lệnh nào được gửi.'
@@ -254,7 +222,6 @@ export function InvestorTradePage({ mockWallet }: { mockWallet: string | null })
     });
     setSignPhase('idle');
     setSubmitting(false);
-    // Chữ ký đã dùng cho lần gửi này; lần thử sau chuẩn bị lại (nonce, giá, hạn có thể đã đổi).
     setPrepared(null);
     setConfirmOpen(false);
     if (!result.ok) {
@@ -289,7 +256,6 @@ export function InvestorTradePage({ mockWallet }: { mockWallet: string | null })
       ) : freshContext.error ? (
         <Alert tone="bad">{freshContext.error}</Alert>
       ) : ctx ? (
-        // Lưới 12 cột từ 1100 px: Đặt lệnh 7 cột, cột phải 5 cột (Tóm tắt lệnh rồi Thông tin token); dưới đó một cột.
         <div className="grid gap-6 min-[1100px]:grid-cols-12">
           <Card className="min-[1100px]:col-span-7">
             <CardHeader>
@@ -317,7 +283,6 @@ export function InvestorTradePage({ mockWallet }: { mockWallet: string | null })
                 disabled={tradeBlocked}
               />
 
-              {/* FIX-02 A4: chỉ một chiều (Nhà đầu tư chỉ mua) thì không dựng cụm nút; `side` giữ BUY. */}
               {tradeSides(ctx.sellEnabled).length > 1 && (
               <div role="tablist" aria-label="Chiều lệnh" className="grid w-full grid-cols-2 gap-1 rounded-full bg-muted p-1">
                 {tradeSides(ctx.sellEnabled).map((value) => (

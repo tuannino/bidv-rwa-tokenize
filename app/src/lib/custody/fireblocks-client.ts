@@ -2,16 +2,6 @@ import 'server-only';
 
 import { fireblocksConfig, pemToDer, type FireblocksConfig } from './fireblocks-config';
 
-/**
- * IN-04: khách REST nhỏ của Fireblocks (QĐ-10): `fetch` và Web Crypto, không SDK. Chỉ ba lời gọi:
- * tạo giao dịch gọi hợp đồng, tra theo `externalTxId`, tra theo mã Fireblocks.
- *
- * Khách CHỈ giữ `baseUrl`, khoá API, khoá RSA. Vault và mã tài sản luôn do người gọi truyền vào từ
- * bối cảnh ký đã ghi trên yêu cầu (requirements B1), không đọc cấu hình toàn cục.
- *
- * Không ghi khoá, JWT, chữ ký vào câu lỗi (QĐ-11).
- */
-
 export interface FireblocksTx {
   id: string;
   status: string;
@@ -29,15 +19,10 @@ export interface FireblocksClient {
     data: string;
     note: string;
   }): Promise<{ id: string; status: string }>;
-  /** `null` CHỈ khi Fireblocks trả HTTP 404 kèm mã 1439 ("No such External Tx ID"); lỗi khác ném. */
   getByExternalTxId(externalTxId: string): Promise<FireblocksTx | null>;
   getById(id: string): Promise<FireblocksTx>;
 }
 
-/**
- * Phản hồi khác 2xx. `message` là đúng thông điệp Fireblocks trả (không kèm khoá, JWT); `code` là mã
- * lỗi Fireblocks trong thân (nếu có). `describe()` cho câu đầy đủ kèm HTTP và mã.
- */
 export class FireblocksHttpError extends Error {
   readonly status: number;
   readonly code: number | null;
@@ -53,7 +38,6 @@ export class FireblocksHttpError extends Error {
   }
 }
 
-/** Lỗi mạng, hết giờ: không biết Fireblocks đã nhận yêu cầu hay chưa. */
 export class FireblocksNetworkError extends Error {
   constructor(message: string) {
     super(message);
@@ -63,18 +47,10 @@ export class FireblocksNetworkError extends Error {
 
 export const DUPLICATE_EXTERNAL_TX_ID = 1438;
 export const NO_SUCH_EXTERNAL_TX_ID = 1439;
-/**
- * QĐ-7c: mã từ chối ĐỒNG BỘ khi tạo giao dịch (dữ liệu sai, tài sản sai, vault sai, không đủ quyền,
- * không đủ số dư, địa chỉ sai, xác thực sai): Fireblocks không tạo giao dịch.
- */
 export const CREATE_REJECTED_CODES: ReadonlySet<number> = new Set([
   900, 1409, 1502, 1503, 1004, 11001, 1407, 1402, 1404, 1424, 1432, -7, -8,
 ]);
 
-/**
- * Phân loại lỗi khi tạo giao dịch (QĐ-7c): mã lỗi Fireblocks trước, HTTP sau. Phản hồi 5xx mang mã
- * thuộc nhóm từ chối vẫn là `REJECTED`; 429, 5xx không mã, lỗi mạng, mã lạ là `UNKNOWN`.
- */
 export function classifyCreateError(error: unknown): 'DUPLICATE' | 'REJECTED' | 'UNKNOWN' {
   if (!(error instanceof FireblocksHttpError) || error.code === null) return 'UNKNOWN';
   if (error.code === DUPLICATE_EXTERNAL_TX_ID) return 'DUPLICATE';
@@ -96,7 +72,6 @@ const base64url = (bytes: Uint8Array): string => {
 const hex = (bytes: ArrayBuffer): string =>
   Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
 
-/** Khoá nhập một lần mỗi isolate, theo chính chuỗi PEM (đổi khoá thì nhập lại). */
 const importedKeys = new Map<string, Promise<CryptoKey>>();
 
 function signingKey(privateKeyPem: string): Promise<CryptoKey> {
@@ -110,16 +85,11 @@ function signingKey(privateKeyPem: string): Promise<CryptoKey> {
       ['sign'],
     );
     importedKeys.set(privateKeyPem, key);
-    // Nhập lỗi thì không giữ lời hứa hỏng: lần sau nhập lại.
     key.catch(() => importedKeys.delete(privateKeyPem));
   }
   return key;
 }
 
-/**
- * JWT RS256 cho MỘT yêu cầu (requirements B2): `uri` là đường dẫn kể cả `/v1` và chuỗi truy vấn,
- * `bodyHash` là SHA-256 hex của ĐÚNG chuỗi thân gửi đi (chuỗi rỗng với GET).
- */
 export async function signJwt(
   auth: { apiKey: string; privateKeyPem: string },
   path: string,
@@ -164,7 +134,6 @@ function toTx(raw: unknown): FireblocksTx {
   };
 }
 
-/** Mã lỗi Fireblocks trong thân phản hồi; chuỗi số thì đổi sang số. */
 function errorCodeOf(body: Record<string, unknown>): number | null {
   const raw = body.code;
   if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
@@ -177,7 +146,6 @@ export function createFireblocksClient(
   fetchImpl: typeof fetch = fetch,
 ): FireblocksClient {
   const call = async (method: 'GET' | 'POST', path: string, payload?: unknown): Promise<unknown> => {
-    // Dựng thân MỘT lần: cùng chuỗi này vừa băm vào JWT vừa gửi đi.
     const body = payload === undefined ? '' : JSON.stringify(payload);
     const token = await signJwt(config, path, body);
     let response: Response;
@@ -217,7 +185,6 @@ export function createFireblocksClient(
 
   return {
     async createContractCall({ externalTxId, vaultId, assetId, contract, data, note }) {
-      // KHÔNG gửi `Idempotency-Key` (QĐ-7): lời gọi tạo giao dịch chống trùng bằng `externalTxId`.
       const created = (await call('POST', '/v1/transactions', {
         operation: 'CONTRACT_CALL',
         assetId,
@@ -252,12 +219,10 @@ export function createFireblocksClient(
 
 let clientOverride: FireblocksClient | null = null;
 
-/** CHỈ dùng trong test: thay khách thật bằng khách giả. `null` là bỏ ghi đè. */
 export function setFireblocksClientForTest(client: FireblocksClient | null): void {
   clientOverride = client;
 }
 
-/** Khách theo cấu hình hiện tại. Thiếu cấu hình là lỗi lập trình: người gọi phải kiểm trước. */
 export function getFireblocksClient(): FireblocksClient {
   if (clientOverride) return clientOverride;
   const { config, reason } = fireblocksConfig();

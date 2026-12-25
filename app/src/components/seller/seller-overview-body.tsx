@@ -9,18 +9,12 @@ import type { ProjectStatus } from '@/lib/store/project.store.port';
 import { tradingStatusLabel } from '@/components/recall/gates';
 import { describePolicy, nf } from '@/components/seller/format';
 
-/**
- * Phần có số liệu của màn Tổng quan Người bán (nhánh có dữ liệu), dời nguyên văn từ `seller-overview.tsx`
- * (FE-UX-05a QĐ-4) để dựng được các trạng thái không có trên mock bằng dữ liệu giả.
- */
-
 const TOKEN_STATUS_LABELS: Record<ProjectStatus, string> = {
   DRAFT: 'Chưa phát hành',
   ISSUED: 'Đã phát hành',
   CLOSED: 'Đã tất toán',
 };
 
-/** Định nghĩa từng chỉ tiêu nguồn cung — yêu cầu 2 bắt hiện kèm số. */
 const SUPPLY_METRICS = [
   ['cap', 'Trần phát hành', 'Tổng số token tối đa được phát hành, theo hồ sơ dự án.'],
   ['remaining', 'Số còn được phát hành', 'Trần phát hành trừ tổng cung hiện tại.'],
@@ -29,10 +23,8 @@ const SUPPLY_METRICS = [
   ['circulating', 'Đang lưu hành', 'Token đã nằm trong ví nhà đầu tư: tổng cung trừ phần chưa phân phối.'],
 ] as const;
 
-/** Một dòng của danh sách nhãn và giá trị, kẻ ngăn giữa các dòng. */
 const ROW = 'flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0';
 
-/** `highlight`: ô còn rút được nền vàng (`tile-gold` vẽ `::before` tuyệt đối nên ô cần định vị và cắt tràn). */
 function Stat({
   label,
   value,
@@ -87,7 +79,6 @@ export function SellerOverviewBody({ data }: { data: SellerOverviewView }) {
           </CardTitleIcon>
           Token khớp lệnh trong ngày
         </h2>
-        {/* Mỗi ô bọc `div.rounded-lg`: `fix-04-noi-du-lieu-that.spec.ts:64` tìm ô "Số lượng bán" theo khung này. */}
         <div className="grid gap-4 min-[640px]:grid-cols-2 min-[1100px]:grid-cols-4">
           <div className="rounded-lg">
             <Kpi

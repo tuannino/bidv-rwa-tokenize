@@ -22,24 +22,12 @@ import {
   type TokenRequestTransition,
 } from './token-request.store.port';
 
-/**
- * Yêu cầu Mint / Burn trong bộ nhớ — mặc định, chạy được ở free-tier.
- *
- * ⚠️ Phải NGHIÊM NGẶT NGANG bản Postgres (BE-09 QĐ-3): cùng ràng buộc `TokenRequest_txHash_key`,
- * cùng bảng chuyển tiếp một chiều, cùng lớp lỗi.
- *
- * Mỗi hàm ghi chạy đồng bộ từ lúc tìm dòng tới lúc đổi dòng (không `await` ở giữa), nên hai lời
- * gọi đồng thời trên cùng tiến trình cũng chỉ một bên đổi được — cùng kết quả với câu `UPDATE`
- * có điều kiện của bản Postgres.
- */
-
 interface TokenRequestState {
   requests: TokenRequestRecord[];
 }
 
 const state = (): TokenRequestState => memoryState('tokenRequest', () => ({ requests: [] }));
 
-/** Bản sao trả ra ngoài: bối cảnh ký là đối tượng lồng nên chép riêng, người gọi sửa không lây vào kho. */
 const copy = (record: TokenRequestRecord): TokenRequestRecord => ({
   ...record,
   custodyContext: record.custodyContext ? { ...record.custodyContext } : null,
@@ -48,11 +36,9 @@ const copy = (record: TokenRequestRecord): TokenRequestRecord => ({
 const newestFirst = (a: TokenRequestRecord, b: TokenRequestRecord) =>
   b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
 
-/** UIUX-01: lịch sử phê duyệt, mới quyết định trước; cùng thứ tự với bản Postgres. */
 const newestDecidedFirst = (a: TokenRequestRecord, b: TokenRequestRecord) =>
   (b.decidedAt ?? '').localeCompare(a.decidedAt ?? '') || newestFirst(a, b);
 
-/** Postgres coi mỗi NULL là khác nhau, nên chỉ kiểm khi có mã giao dịch. */
 function assertTxHashFree(txHash: string | undefined, ownerId: string): void {
   if (txHash === undefined) return;
   const clash = state().requests.find((r) => r.txHash === txHash && r.id !== ownerId);
@@ -69,7 +55,6 @@ export function createMemoryTokenRequestStore(): ITokenRequestStore {
     kind: 'memory',
 
     async createRequest(request: NewTokenRequest) {
-      // Mọi phép kiểm chạy TRƯỚC mọi thay đổi trạng thái.
       const now = new Date().toISOString();
       const record: TokenRequestRecord = {
         id: randomUUID(),
@@ -82,7 +67,6 @@ export function createMemoryTokenRequestStore(): ITokenRequestStore {
         wallet: request.wallet,
         reason: request.reason,
         documentRef: request.documentRef ?? null,
-        // Chuẩn hoá về cùng dạng bản Postgres trả ra (`timestamptz` → ISO UTC).
         effectiveDate: request.effectiveDate
           ? new Date(request.effectiveDate).toISOString()
           : null,
@@ -131,7 +115,6 @@ export function createMemoryTokenRequestStore(): ITokenRequestStore {
       if (transition.txHash !== undefined) found.txHash = transition.txHash;
       if (transition.custody !== undefined) found.custody = assertTokenRequestCustody(transition.custody);
       if (transition.custodyContext !== undefined) {
-        // Đi qua JSON như bản Postgres: kiểm dạng và tách khỏi đối tượng của người gọi.
         found.custodyContext = parseCustodyContext(serializeCustodyContext(transition.custodyContext));
       }
       if (DECISION_STATUSES.includes(to)) found.decidedAt = now;
@@ -179,8 +162,6 @@ export function createMemoryTokenRequestStore(): ITokenRequestStore {
     },
 
     async finalizeTokenRequest(input: TokenRequestFinalization) {
-      // Mọi phép kiểm chạy trước mọi phép ghi; từ đây tới `return` KHÔNG có `await`, nên đoạn
-      // kiểm-rồi-ghi ba chỗ là nguyên tử như transaction của bản Postgres.
       const to = assertTokenRequestStatus(input.to);
       assertTokenRequestTransition(['EXECUTING'], to);
 

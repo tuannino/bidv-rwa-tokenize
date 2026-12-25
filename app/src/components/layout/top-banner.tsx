@@ -6,7 +6,6 @@ const MAX_PULL = 100;
 const RELEASE_DELAY = 120;
 const INTERACTIVE = 'button, a, input, select, textarea, [role="button"], [contenteditable="true"]';
 
-/** Trang trí chung; chỉ kéo nhẹ ở đỉnh, không chặn cuộn hay thao tác nghiệp vụ. */
 export function TopBanner() {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -32,7 +31,6 @@ export function TopBanner() {
       target instanceof Element && !target.closest(INTERACTIVE);
     const wheel = (event: WheelEvent) => {
       if (event.ctrlKey || event.deltaY >= 0 || !allowed(event.target)) return;
-      // Vùng cuộn lồng nhau tự xử lý wheel của nó.
       for (let node = event.target as Element; node !== scroller; node = node.parentElement!) {
         if (node.scrollHeight > node.clientHeight && /auto|scroll/.test(getComputedStyle(node).overflowY)) return;
       }

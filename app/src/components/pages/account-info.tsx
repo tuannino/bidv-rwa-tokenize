@@ -35,7 +35,6 @@ const AML_LABELS: Record<AmlStatus, string> = {
 
 type BadgeVariant = NonNullable<React.ComponentProps<typeof Badge>['variant']>;
 
-/** Sắc nhãn (FE-UX-05b QĐ-8); chữ nhãn không đổi. */
 const ACCOUNT_STATUS_TONES: Record<AccountStatus, BadgeVariant> = { ACTIVE: 'ok', LOCKED: 'bad' };
 const IDENTITY_TONES: Record<IdentityStatus, BadgeVariant> = { APPROVED: 'ok', PENDING: 'warn', REJECTED: 'bad' };
 const RISK_TONES: Record<RiskRating, BadgeVariant> = { LOW: 'secondary', MEDIUM: 'warn', HIGH: 'bad' };
@@ -102,7 +101,6 @@ function Field({
     <div
       className={cn(
         'min-w-0 rounded-[14px] px-4 py-3.5',
-        // `tile-gold` vẽ `::before` tuyệt đối nên ô cần định vị và cắt tràn.
         highlight ? 'relative isolate overflow-hidden tile-gold' : 'bg-muted/60',
         span === 'wide' && 'min-[640px]:col-span-2',
         span === 'full' && 'min-[640px]:col-span-full',
@@ -120,7 +118,6 @@ function AccountStatusBadge({ status }: { status: AccountStatus }) {
   return <Badge variant={ACCOUNT_STATUS_TONES[status]}>{status === 'ACTIVE' ? 'Đang hoạt động' : 'Đã khoá'}</Badge>;
 }
 
-/** Ô xanh đầu màn (QĐ-4): chữ viết tắt, tên, mã người dùng (khách hàng), vai trò. Tên không là heading. */
 function ProfileHero({ profile }: { profile: AccountProfileView }) {
   const customer = profile.kind === 'CUSTOMER' ? profile : null;
   const organization = customer?.customerType === 'ORGANIZATION';
@@ -189,7 +186,6 @@ export function AccountInfoPage({ profile }: { profile: AccountProfileView }) {
             <Field label="Trạng thái định danh">
               <Badge variant={IDENTITY_TONES[customer.identityStatus]}>{IDENTITY_LABELS[customer.identityStatus]}</Badge>
             </Field>
-            {/* FIX-01 F2: ví thanh toán và trạng thái định danh trên chain đang chọn, đọc qua AccountWalletProvider. */}
             <Field label="Ví thanh toán" span={customer.customerType === 'ORGANIZATION' ? 'wide' : 'full'}>
               <PaymentWalletValue />
             </Field>

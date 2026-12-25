@@ -8,20 +8,13 @@ import { cn } from "@/lib/utils";
 import { useSelectedChain } from "@/lib/chains/use-selected-chain";
 import { setFireblocksCustodyAction } from "@/app/actions/custody";
 
-/**
- * IN-04 A5: dòng "Lưu ký Fireblocks" ở đáy menu của Giao dịch viên và Kiểm soát viên, kèm công tắc
- * dạng viên thuốc. Dữ liệu do `AppLayout` đọc sẵn (một lần đọc database, không phải server action);
- * chỉ bấm công tắc mới gọi action.
- */
 export interface CustodyToggleState {
   enabled: boolean;
   configured: boolean;
-  /** Đọc công tắc lỗi ở máy chủ: hiện như đang tắt. */
   unreadable: boolean;
   scope: { ok: true; chains: ChainKey[] } | { ok: false };
 }
 
-/** Các dòng chữ nhỏ dưới công tắc, theo thứ tự hiển thị (hàm thuần, kiểm được không cần DOM). */
 export function custodyNotes(state: CustodyToggleState, chain: ChainKey): string[] {
   const notes: string[] = [];
   if (state.unreadable) notes.push("Chưa đọc được trạng thái");
@@ -36,14 +29,12 @@ export function CustodyToggle({
   collapsed = false,
 }: {
   state: CustodyToggleState;
-  /** FE-UX-01b: thanh bên thu gọn thì chỉ còn công tắc; nhãn và ghi chú thành `sr-only`. */
   collapsed?: boolean;
 }) {
   const router = useRouter();
   const { chain } = useSelectedChain();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  // Chưa cấu hình và đang tắt: không bật được. Đang bật thì luôn tắt được, kể cả khi thiếu cấu hình.
   const locked = !state.configured && !state.enabled;
   const disabled = locked || pending;
 

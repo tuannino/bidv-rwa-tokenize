@@ -6,15 +6,6 @@ import { cn } from '@/lib/utils';
 import { STEP_STATE_LABELS } from './gates';
 import { settlementStepTone, type StepTone } from './order-status-tone';
 
-/**
- * Tiến trình quyết toán năm bước kèm mốc thời gian (FE-25 việc 11, 12).
- *
- * Chỉ VẼ `steps` và `settlement` máy chủ trả (`lib/bank/settlement-steps.ts`); không tự suy bước nào
- * từ trạng thái lệnh. Dùng chung cho màn chi tiết lệnh và kết quả ngay sau khi gửi lệnh.
- *
- * FE-UX-02a: các bước vẽ dạng chấm tròn nối đường (bản chốt `.steps`); màu theo `data-tone`
- * (`settlementStepTone`): xong `ok`, đang chạy `warn`, dừng `bad`, chưa tới `muted`.
- */
 const DOT: Record<StepTone, string> = {
   ok: 'bg-primary text-primary-foreground',
   warn: 'bg-accent text-accent-foreground ring-4 ring-warn-bg',

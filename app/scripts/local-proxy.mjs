@@ -1,5 +1,3 @@
-// Chỉ nạp bằng start:proxy trên Node local; không nhập vào bundle Next/Cloudflare.
-// Node 22.13 fetch không tự đọc HTTP(S)_PROXY như curl/Hardhat.
 import { EnvHttpProxyAgent, setGlobalDispatcher } from 'undici';
 
 const hasProxy = process.env.https_proxy || process.env.HTTPS_PROXY

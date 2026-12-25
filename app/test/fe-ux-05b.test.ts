@@ -10,11 +10,6 @@ import { findOwnAccountProfile, type AccountProfileView } from '@/lib/bank/accou
 import type { Role } from '@/lib/rbac';
 import { ROLE_LABELS } from '@/lib/role-labels';
 
-/**
- * FE-UX-05b (design mục 3): số lời gọi action, effect của `/account` (QĐ-2), ranh giới máy chủ (QĐ-1), chữ viết tắt
- * (QĐ-6), `AccountInfoPage` bốn vai và biến thể, `PaymentWalletContent` các nhánh không dựng được trên mock.
- */
-
 const read = (file: string) => readFileSync(join(__dirname, '..', 'src/components', file), 'utf8');
 const count = (source: string, needle: string) => source.split(needle).length - 1;
 const INFO = 'pages/account-info.tsx';
@@ -145,12 +140,10 @@ const ACTORS: Record<Role, string> = { INVESTOR: 'NDT001', SELLER: 'NB001', TELL
 const INITIALS_OF: Record<Role, string> = { INVESTOR: 'NA', SELLER: 'AV', TELLER: 'LC', CONTROLLER: 'PD' };
 const profileOf = (role: Role) => findOwnAccountProfile(role, ACTORS[role])!;
 const page = (profile: AccountProfileView) => renderToStaticMarkup(createElement(AccountInfoPage, { profile }));
-/** Các khối thẻ theo thứ tự HTML (mỗi khối từ `data-slot="card"` tới khối sau). */
 const cards = (html: string) => html.split('data-slot="card"').slice(1);
 const dts = (block: string) =>
   [...block.matchAll(/<dt[^>]*>(.*?)<\/dt>/g)].map((match) => text(match[1]).replace('unverified', '').trim());
 const titles = (html: string) => [...html.matchAll(/role="heading"[^>]*>(.*?)<\/div>/g)].map((match) => text(match[1]).replace('unverified', '').trim());
-/** Lớp của ô `Field` có nhãn `label`. */
 const fieldClass = (block: string, label: string) =>
   block.match(new RegExp(`<div class="([^"]*)"><dt[^>]*>${label}</dt>`))![1];
 const badge = (tone: string, label: string) => new RegExp(`<span[^>]*class="[^"]*${tone}[^"]*"[^>]*>${label}</span>`);

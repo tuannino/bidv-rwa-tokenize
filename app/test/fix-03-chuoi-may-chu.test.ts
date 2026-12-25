@@ -11,17 +11,11 @@ import { MOCK_WIND_STATS, REGION_LABELS } from '@/lib/mock-data';
 import { describeVaultConfigStep } from '@/lib/bank/vault-config';
 import { getConfigStore, getOrderStore, getStore, resetMemoryStore, resetStoreCache } from '@/lib/store';
 
-/**
- * FIX-03: chuẩn hoá các chuỗi hiển thị trong `lib/` theo danh sách. Ca 1 quét mọi chuỗi trong
- * `app/src/lib` (trừ `lib/store`) bằng bộ phân tích của TypeScript, nên chú thích tự bị bỏ; ca 2 tới 7
- * kiểm các câu đã đổi trên đúng hàm dựng ra chúng.
- */
 const LIB = path.resolve(__dirname, '../src/lib');
 const CHAIN = 'mock';
 const ALICE = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const PRICE = BigInt(WPT_ISSUE_PRICE_VND);
 const REASON = 'điều chỉnh giá theo quyết định';
-/** Gạch dài, chấm giữa, ký tự mũi tên, mũi tên ASCII (dấu trừ rồi dấu lớn hơn). */
 const BAD = /[\u2014\u00b7\u2192]|-[>]/;
 
 function actAs(role: string) {
@@ -29,7 +23,6 @@ function actAs(role: string) {
   resetServerEnvCache();
 }
 
-/** Mọi chuỗi thường, template và từng phần chữ của template lồng có ký tự cấm. */
 function scanStrings(dir: string, hits: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     const file = path.join(dir, name);

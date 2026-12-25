@@ -1,16 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client } from 'pg';
 
-/**
- * BE-13 ca 17 (phần lược đồ): database Postgres đang chạy từ trước BE-13 (đủ mọi bảng cũ, thiếu
- * `VaultOperationLock`, `WithdrawRequest` và khoá cấu hình `vault.default_percent_bps`) được nâng
- * khi khởi tạo pool, rồi hai cổng mới chạy được trên đó.
- *
- * Chạy trên database RIÊNG dựng cho tệp này rồi xoá: phải xoá bảng để giả lập database cũ, làm việc
- * đó trên database dùng chung sẽ làm đỏ các tệp Postgres khác đang chạy song song. Kiểm chứng chung
- * còn chạy bộ kiểm thử Postgres trên một database dựng thẳng từ `init.sql` của `dev` (checkpoint).
- */
-
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 const DB_NAME = `bidv_be13_up_${process.pid}`;
 const previous = { DATABASE_URL: process.env.DATABASE_URL, USE_MOCK_DB: process.env.USE_MOCK_DB };
@@ -31,7 +21,6 @@ async function admin<T>(sql: string, url = TEST_DATABASE_URL!): Promise<T[]> {
   }
 }
 
-/** Mỗi lần gọi là một tiến trình mới về mặt module: bộ nhớ đệm "đã khởi tạo lược đồ" trống. */
 async function freshModules() {
   vi.resetModules();
   const { resetServerEnvCache } = await import('@/lib/config/env');
@@ -71,7 +60,6 @@ describe.skipIf(!TEST_DATABASE_URL)('BE-13 ca 17: nâng lược đồ trên data
     await (await freshModules()).pool.pgQuery('SELECT 1');
     expect((await tables()).map((row) => row.table_name)).toEqual(['VaultOperationLock', 'WithdrawRequest']);
 
-    // Giả lập database đang chạy trước BE-13.
     await admin(
       `DROP TABLE "WithdrawRequest"; DROP TABLE "VaultOperationLock";
        DELETE FROM "SystemConfig" WHERE "key" = 'vault.default_percent_bps'`,

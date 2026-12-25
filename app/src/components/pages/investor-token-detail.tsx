@@ -22,20 +22,9 @@ import { OnChainBadge } from '@/components/investor/mock-badge';
 import { UnverifiedNote } from '@/components/ui/unverified-note';
 import type { TokenTerms } from '@/lib/store/config-values';
 
-/**
- * Trang CHI TIẾT DỰ ÁN TOKEN.
- *
- * Chỉ dự án `onChain` có số liệu thật (tổng cung, số dư) đọc qua `ILedgerPort`. Hai dự án còn
- * lại chưa triển khai token nên mọi số là dữ liệu mẫu và phần vị thế bị ẩn — hiện số 0 sẽ khiến
- * người xem hiểu là "đã phát hành nhưng bạn không giữ gì", sai hẳn bản chất.
- *
- * `project` truyền từ Server Component xuống: `WindProject` là dữ liệu thuần nên tuần tự hoá được.
- */
-
 const nfNum = (value: number, digits = 0) =>
   value.toLocaleString('vi-VN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-/** Cột cao nhất của biểu đồ Sản lượng theo kỳ (dữ liệu mẫu tĩnh). */
 const MAX_GENERATION_MWH = Math.max(...MOCK_GENERATION_SERIES.map((point) => point.generationMwh));
 
 const nfBig = (value: string) => {
@@ -56,12 +45,10 @@ export function InvestorTokenDetailPage({ project, terms, mockWallet }: { projec
     key: string;
     data: PortfolioView | null;
     error: string | null;
-    /** FIX-01 E1: máy chủ trả `WALLET_NOT_BOUND`, không có vị thế của ví này. */
     notBound: boolean;
   } | null>(null);
 
   useEffect(() => {
-    // Chỉ đọc chain cho dự án đã triển khai token; dự án mẫu không có gì để đọc.
     if (!project.onChain || !wallet) return;
 
     let cancelled = false;
@@ -101,9 +88,7 @@ export function InvestorTokenDetailPage({ project, terms, mockWallet }: { projec
         </p>
       </header>
 
-      {/* Lưới 12 cột từ 1100 px: ba thẻ đầu mỗi thẻ 4 cột, Tình hình vận hành trải 12 cột; dưới đó một cột. */}
       <div className="grid gap-6 min-[1100px]:grid-cols-12">
-        {/* Thẻ nền xanh: `tile-hl` không đổi `--card`, `--border`, nên đặt lại để đường kẻ và ô biểu tượng đọc được. */}
         <Card tone="hl" className="[--card:var(--tile-hl-chip)] [--border:var(--tile-hl-chip)] min-[1100px]:col-span-4">
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
@@ -265,7 +250,6 @@ export function InvestorTokenDetailPage({ project, terms, mockWallet }: { projec
                 <div className="text-xs uppercase tracking-wide text-muted-foreground">
                   Sản lượng theo kỳ
                 </div>
-                {/* Biểu đồ cột vẽ lại đúng các số của danh sách dưới (trang trí, đã có chữ ở danh sách). */}
                 <div aria-hidden="true" className="flex h-40 items-end gap-3 border-b border-border">
                   {MOCK_GENERATION_SERIES.map((point) => (
                     <div

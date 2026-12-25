@@ -19,7 +19,6 @@ export const orderSettlementAbi = [
     ],
     outputs: [],
   })),
-  // FE-05 QĐ-G: khớp lệnh kèm chữ ký permit của nhà đầu tư, không cần approve trước.
   ...['buyWithPermit', 'sellWithPermit'].map((name) => ({
     type: 'function' as const, name, stateMutability: 'nonpayable' as const,
     inputs: [

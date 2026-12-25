@@ -5,28 +5,6 @@ import { buildPermitTypedData, findContractAddress } from '@bidv/shared';
 import type { ILedgerPort, PermitToken, SettlementOrder, SettlementPermit } from '@/lib/ledger/ledger.port';
 import { bindWalletForTest } from './helpers/wallet-binding';
 
-/**
- * FE-05: chữ ký permit khi đặt lệnh, phần KHÔNG cần nút Hardhat (ca 1, 2, 3, 6a, 7a, 9, 10, 11
- * phần xem trước, 13). Ca 4 đến 8 và 11 trên nút thật ở `fe-05-permit-evm.test.ts`.
- *
- * ---------------------------------------------------------------------------------------
- *  CHUỖI GIẢ CHO `hardhat-local`
- *
- *  `getLedger('hardhat-local')` trả adapter mock (số dư, KYC, giá, khớp lệnh nguyên tử y như
- *  hợp đồng) cộng phần permit mô phỏng ĐÚNG `OrderSettlement._permit` và ERC-2612:
- *    - `permitNonce` / `latestBlockTimestamp` đọc từ bộ đếm của test;
- *    - hàm `WithPermit` kiểm `value` bằng số lệnh (`PermitValueMismatch`), rồi THỬ permit: chữ ký
- *      khôi phục đúng chủ ví với nonce HIỆN TẠI và còn hạn thì đặt ủy quyền bằng `value` và tăng
- *      nonce; sai thì nuốt lỗi như `try ... catch {}` của hợp đồng;
- *    - chiều bán đòi ủy quyền WPT thật (mock gốc không mô phỏng ủy quyền WPT).
- *  Địa chỉ token và OrderSettlement lấy từ address book hardhat-local, nên domain, spender và
- *  verifyingContract là địa chỉ thật mà mã nghiệp vụ tự tra.
- *
- *  Ví nhà đầu tư là khoá SINH NGẪU NHIÊN lúc chạy (`generatePrivateKey`): không khoá nào nằm trong
- *  repo, và kết quả không phụ thuộc ví nào.
- * ---------------------------------------------------------------------------------------
- */
-
 const sim = vi.hoisted(() => ({
   now: 1_800_000_000n,
   nonces: new Map<string, bigint>(),
@@ -43,12 +21,6 @@ const tokenAddress = (token: PermitToken) =>
 const SETTLEMENT = findContractAddress('hardhat-local', 'OrderSettlement') as `0x${string}`;
 const nonceKey = (token: PermitToken, owner: string) => `${token}:${owner.toLowerCase()}`;
 
-/**
- * HF-02: ca "chain thiếu OrderSettlement" từng dựa vào address book THẬT của `evm`. OP-05 nạp bộ hợp
- * đồng Sepolia có OrderSettlement nên ca này đi tiếp, gọi RPC Sepolia thật từ kiểm thử rồi trả ok.
- * Ở tệp này `evm` được coi như chưa có OrderSettlement, độc lập với lần triển khai nào; `hardhat-local`
- * (chain các ca khác dùng) giữ địa chỉ thật.
- */
 vi.mock('@bidv/shared', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@bidv/shared')>();
   return {
@@ -62,7 +34,6 @@ vi.mock('@/lib/ledger', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/ledger')>();
   const { seedMockLedger } = await import('@/lib/ledger/mock.adapter');
 
-  /** `OrderSettlement._permit`: `value` sai thì revert; permit hỏng thì nuốt lỗi và đi tiếp. */
   async function trySimulatedPermit(token: PermitToken, owner: string, expected: bigint, p: SettlementPermit) {
     if (p.value !== expected) {
       throw new actual.LedgerError('hardhat-local', 'execute', `PermitValueMismatch(${expected}, ${p.value})`, {
@@ -160,7 +131,6 @@ function actAs(role: string) {
   resetServerEnvCache();
 }
 
-/** Nhà đầu tư đã KYC, có VNDB, ủy quyền ban đầu 0, đang giữ 100 WPT để bán. */
 async function seedMarket() {
   const ledger = getLedger(CHAIN);
   for (const wallet of [SPV, investor.address, other.address]) await ledger.whitelist(wallet);
@@ -174,7 +144,6 @@ async function seedMarket() {
 
 type Prepared = Awaited<ReturnType<typeof preparePermit>> & { ok: true };
 
-/** Đúng việc màn hình làm: đổi số chuỗi về bigint rồi ký typed data máy chủ đã dựng. */
 async function signPrepared(prepared: Prepared['data'], signer: PrivateKeyAccount = investor) {
   const { typedData } = prepared;
   const signature = await signer.signTypedData({
@@ -215,8 +184,6 @@ beforeEach(async () => {
   process.env.USE_MOCK_DB = 'true';
   actAs('INVESTOR');
   await seedMarket();
-  // FIX-01 D2: ví ngẫu nhiên của nhà đầu tư phải được ngân hàng gắn cho hồ sơ phiên (cả `evm` giả,
-  // để ca thiếu OrderSettlement vẫn tới lỗi cấu hình như trước; `mock` cho các ca chạy trên mock).
   for (const chain of [CHAIN, 'evm', 'mock'] as const) await bindWalletForTest(chain, investor.address, 'NDT001');
 });
 
@@ -286,7 +253,6 @@ describe('FE-05 ca 2: kiểm chữ ký khi đặt lệnh', () => {
     expect(stored?.permit).toMatchObject({ value: 10_000_000n, nonce: 0n, spender: SETTLEMENT.toLowerCase() });
   });
 
-  /** Mỗi biến thể là một cách chữ ký hoặc payload lệch khỏi lệnh; tất cả phải VALIDATION, không bản ghi. */
   const variants: Array<[string, (data: Prepared['data']) => Promise<Record<string, unknown>>]> = [
     ['chữ ký của ví khác', async (data) => signPrepared(data, other)],
     ['value khác số lệnh', async (data) => ({ ...(await signPrepared(data)), value: '9999999' })],
@@ -355,7 +321,6 @@ describe('FE-05 ca 6a, 7a: phân loại nonce', () => {
   it('6a: chữ ký đã bị gửi trước nhưng ủy quyền đủ: nhận, lệnh COMPLETED', async () => {
     const data = await prepare('BUY', '10');
     const permit = await signPrepared(data);
-    // Bên khác gửi permit bằng chính chữ ký này: nonce tăng, ủy quyền bằng số đã ký.
     sim.nonces.set(nonceKey('payment', investor.address), 1n);
     await seedMockLedger({ paymentAllowances: { [investor.address]: BigInt(data.value) } });
     const placed = await placeOrder({

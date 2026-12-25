@@ -8,7 +8,6 @@ export interface RecallPhase {
   recallFrom: string | null;
 }
 
-/** Ngày lịch tại Việt Nam, không phụ thuộc timezone của máy chạy Worker. */
 export function todayVn(now = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',

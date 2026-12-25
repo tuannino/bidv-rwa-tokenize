@@ -33,15 +33,6 @@ import { usePublicConfig } from '@/lib/config/config-context';
 import { assertWalletReady, sendPaymentTransferWithWallet } from '@/lib/signer/wallet-transfer';
 import { isUserRejection } from '@/lib/wallet/switch-error';
 
-/**
- * Màn RÚT VNDB của Nhà đầu tư (FE-23 C1 tới C6), chép bố cục màn "Tạo lệnh rút" của Người bán.
- *
- * VNDB nằm trong ví của Nhà đầu tư, nên giao dịch do CHÍNH ví đó ký và gửi (Nhà đầu tư trả gas). Một lần
- * bấm "Xác nhận": máy chủ tạo lệnh, giữ chỗ lần gửi và trả giao dịch cần gửi đúng một lần, trình duyệt
- * gửi qua ví rồi báo mã; máy chủ chỉ chốt hoàn tất khi có bằng chứng trên chuỗi. Chain mock không có ví
- * trình duyệt: máy chủ chuyển thay, lệnh về "Hoàn tất" ngay.
- */
-
 type Feedback = { tone: 'ok' | 'error'; message: string };
 
 function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
@@ -55,7 +46,6 @@ function Field({ id, label, children }: { id: string; label: string; children: R
   );
 }
 
-/** Câu kết quả theo trạng thái lệnh sau một lần thao tác (C4). */
 function settledMessage(view: PaymentWithdrawView): Feedback {
   if (view.status === 'COMPLETED') return { tone: 'ok', message: `Đã rút ${nf(view.amount)} VNDB tới ví ${view.toWallet}.` };
   if (view.status === 'SUBMITTED') return { tone: 'ok', message: 'Đã gửi, chờ xác nhận trên chuỗi; mở lại màn sau ít phút.' };
@@ -69,12 +59,10 @@ export function InvestorWithdrawPage({ mockWallet }: { mockWallet: string | null
   const { address, connector } = useAccount();
   const onMock = CHAINS[chain].family === 'mock';
   const chainId = CHAINS[chain].chainId;
-  // Mock không ký giao dịch: ví gửi là ví mẫu của hồ sơ. Chain thật chỉ tin địa chỉ do ví cung cấp.
   const wallet = onMock ? mockWallet : (address ?? null);
 
   const [version, setVersion] = useState(0);
   const requestKey = `${chain}|${wallet ?? ''}|${version}`;
-  /** E6: kết quả giữ khoá `chain|ví` của lần gọi; khoá khác hiện tại thì bỏ. */
   const [loaded, setLoaded] = useState<{
     key: string;
     data: PaymentWithdrawPageView | null;
@@ -88,7 +76,6 @@ export function InvestorWithdrawPage({ mockWallet }: { mockWallet: string | null
   const [dialogOpen, setDialogOpen] = useState(false);
   const [checkedTo, setCheckedTo] = useState('');
   const [otp, setOtp] = useState('');
-  /** Sinh MỘT lần cho mỗi lần mở hộp xác nhận: bấm lại trong cùng lần đó không tạo lệnh thứ hai. */
   const [clientRequestId, setClientRequestId] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -110,7 +97,6 @@ export function InvestorWithdrawPage({ mockWallet }: { mockWallet: string | null
   }, [chain, wallet, requestKey]);
 
   const fresh = loaded?.key === requestKey ? loaded : null;
-  // Tải lại sau thao tác: giữ số liệu cùng chain, cùng ví trong lúc chờ để màn không nhấp nháy.
   const sameScope = loaded?.key.startsWith(`${chain}|${wallet ?? ''}|`) ? loaded : null;
   const data = (fresh ?? sameScope)?.data ?? null;
   const reload = () => setVersion((value) => value + 1);
@@ -136,7 +122,6 @@ export function InvestorWithdrawPage({ mockWallet }: { mockWallet: string | null
 
   const provider = async () => (await connector?.getProvider()) as Parameters<typeof sendPaymentTransferWithWallet>[0];
 
-  /** C2: kiểm ví nhận ở máy chủ trước; không đạt thì hiện câu dưới ô, không mở hộp mã một lần. */
   const openConfirm = async () => {
     if (!wallet) return;
     setChecking(true);
@@ -153,10 +138,6 @@ export function InvestorWithdrawPage({ mockWallet }: { mockWallet: string | null
     setDialogOpen(true);
   };
 
-  /**
-   * A8 rồi gửi qua ví (chain khác mock), báo mã (A2); từ chối ký (4001) thì huỷ có quét (A3). Từ khi
-   * A8 trả giao dịch, lệnh đã `SENDING`: lỗi ví khác không gửi lại được, Nhà đầu tư huỷ hoặc để hết hạn.
-   */
   const sendFromWallet = async (view: PaymentWithdrawView): Promise<Feedback> => {
     if (!onMock && chainId !== undefined) {
       try {
@@ -194,7 +175,6 @@ export function InvestorWithdrawPage({ mockWallet }: { mockWallet: string | null
     return submitted.ok ? settledMessage(submitted.data) : { tone: 'error', message: submitted.error };
   };
 
-  /** Một lần bấm "Xác nhận": A1 rồi A8 ngay. */
   const confirm = async () => {
     if (!wallet) return;
     setBusy('Đang tạo lệnh…');

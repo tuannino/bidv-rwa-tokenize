@@ -1,36 +1,4 @@
 #!/usr/bin/env node
-/**
- * KIỂM KHÓI — xác nhận một bản đang chạy còn sống và đang chạy ĐÚNG bản mình nghĩ.
- *
- * Chạy bằng tay:
- *     node scripts/smoke-test.mjs http://localhost:3000
- *     node scripts/smoke-test.mjs https://<địa-chỉ> --expect-commit=$(git rev-parse HEAD)
- *     node scripts/smoke-test.mjs http://localhost:3000 --chain=hardhat-local --timeout=15000
- *     node scripts/smoke-test.mjs https://<địa-chỉ> --chain=evm --expect-commit=<sha>
- *
- * Mã thoát:  0 = đạt · 1 = có phép kiểm không đạt · 2 = gọi sai (thiếu địa chỉ, tham số lạ)
- *
- * ## Hai phép kiểm, và vì sao đúng hai phép đó
- *
- * 1. `GET /api/version` — trả lời "máy đang chạy bản nào". Một mình nó đủ để phân biệt "triển
- *    khai xong" với "triển khai xong nhưng vẫn là bản cũ", thứ mà `curl -I` báo 200 không phân
- *    biệt được.
- * 2. `GET /api/token?chain=mock` — một đường dẫn CHỈ ĐỌC đi qua tầng nghiệp vụ và cổng ledger.
- *    Cần phép kiểm này vì `/api/version` không chạm gì ngoài `process.env`: nó vẫn xanh khi
- *    tầng nghiệp vụ hỏng hoàn toàn.
- *
- * Mặc định `chain=mock` có chủ đích: bản mock luôn trả lời được, không cần node chuỗi lẫn cơ sở
- * dữ liệu, nên phép kiểm này đỏ thì đỏ vì ỨNG DỤNG, không vì hạ tầng chưa lên. Muốn kiểm chuỗi
- * thật thì truyền `--chain=`. Với `evm`, kiểm thêm metadata WPT và tổng cung đọc qua
- * EVM adapter. Đây là kiểm chỉ đọc, không chứng minh quyền ký hay Mint/Burn đã chạy.
- *
- * ## KHÔNG ghi gì
- *
- * Chỉ gọi `GET`. Kiểm khói chạy trên môi trường thật, nên một phép kiểm có ghi sẽ để lại dữ
- * liệu rác trong sổ sách ngân hàng mỗi lần triển khai.
- *
- * CHƯA gắn vào quy trình triển khai (OP-01 chỉ làm phần kiểm, không làm phần triển khai).
- */
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_CHAIN = 'mock';
@@ -72,7 +40,6 @@ function parseArgs(argv) {
     return { error: `--timeout phải là số dương (ms), nhận: ${opts.timeoutMs}` };
   }
   try {
-    // Chuẩn hoá và bỏ dấu `/` cuối để không sinh ra `//api/version`.
     const parsed = new URL(baseUrl);
     return { baseUrl: parsed.origin + parsed.pathname.replace(/\/$/, ''), opts };
   } catch {
@@ -80,12 +47,6 @@ function parseArgs(argv) {
   }
 }
 
-/**
- * Gọi một đường dẫn, trả về `{ status, json }` hoặc `{ error }`.
- *
- * Có hạn chờ, KHÔNG để `fetch` chờ vô hạn: địa chỉ không truy cập được là ca dùng chính của
- * tập lệnh này, và một lần treo im lặng ở đó làm cả bước triển khai đứng lại không rõ lý do.
- */
 async function get(baseUrl, path, timeoutMs) {
   const url = `${baseUrl}${path}`;
   try {
@@ -112,7 +73,6 @@ const results = [];
 const pass = (name, detail) => results.push({ name, detail, ok: true });
 const fail = (name, detail) => results.push({ name, detail, ok: false });
 
-/** Phép kiểm 1: đường dẫn đọc phiên bản. */
 async function checkVersion(baseUrl, opts) {
   const name = 'GET /api/version';
   const res = await get(baseUrl, '/api/version', opts.timeoutMs);
@@ -130,9 +90,6 @@ async function checkVersion(baseUrl, opts) {
     return fail(name, `buildTime không đọc được thành mốc thời gian: ${data.buildTime}`);
   }
 
-  // `source` nói từng trường lấy từ biến môi trường hay là giá trị dự phòng. Dự phòng KHÔNG
-  // phải lỗi (chạy cục bộ là như vậy), nhưng trên môi trường thật nó nghĩa là quy trình triển
-  // khai chưa truyền biến — in ra để người chạy thấy, không đỏ.
   const fallbacks = Object.entries(data.source ?? {})
     .filter(([, v]) => v === 'fallback')
     .map(([k]) => k);
@@ -146,7 +103,6 @@ async function checkVersion(baseUrl, opts) {
   }
 }
 
-/** Phép kiểm 2: một đường dẫn CHỈ ĐỌC đi qua tầng nghiệp vụ. */
 async function checkReadOnly(baseUrl, opts) {
   const path = `/api/token?chain=${encodeURIComponent(opts.chain)}`;
   const name = `GET ${path}`;

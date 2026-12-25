@@ -1,11 +1,3 @@
-/**
- * Nền trôi (FE-UX-01c QĐ-3): ba quầng sáng trôi chậm phía sau mọi nội dung. Dựng ở server (không
- * "use client"), đặt MỘT lần trong `app/layout.tsx` nên không dựng lại khi đổi màn.
- *
- * Mỗi quầng là `radial-gradient` mờ dần sẵn (không `filter: blur`), màu lấy từ token qua `color-mix`,
- * chỉ animate `transform` (keyframes `drift` trong `globals.css`). Giao diện Tối mờ hơn Sáng; dưới
- * 1100 px quầng nhỏ còn khoảng 60%. Giảm chuyển động: quầng đứng yên, vẫn hiện.
- */
 const BLOB = "absolute rounded-full will-change-transform opacity-50 dark:opacity-28";
 
 export function BackgroundFx() {

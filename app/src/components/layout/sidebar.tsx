@@ -47,12 +47,6 @@ import {
   type PendingWorkCounts,
 } from "./nav-config";
 
-/**
- * Menu theo VAI TRÒ. Danh sách mục nằm ở `nav-config.ts` (dữ liệu thuần), không ở đây.
- *
- * Bảng tra tên → component đặt ở phía client là CÓ CHỦ Ý: component không tuần tự hoá được
- * nên không thể đi qua biên server → client. Xem ghi chú đầu `nav-config.ts`.
- */
 const NAV_ICONS: Record<NavIconName, LucideIcon> = {
   LayoutDashboard,
   Wind,
@@ -84,9 +78,7 @@ export function Sidebar({
 }: {
   nav?: NavSection;
   pendingWork?: PendingWorkCounts;
-  /** IN-04: công tắc Lưu ký Fireblocks; `null` với vai không có quyền `custody:toggle`. */
   custody?: CustodyToggleState | null;
-  /** FE-UX-01b QĐ-10: logo dựng ở server (bản đầy đủ và bản thu gọn), không vào bundle client. */
   logo?: React.ReactNode;
   logoMark?: React.ReactNode;
 }) {
@@ -97,10 +89,6 @@ export function Sidebar({
     chain: string;
     counts: PendingWorkCounts;
   } | null>(null);
-  // HF-01: `pendingWork` do Server Component đọc cho chain mặc định ở MỖI lần kết xuất (kể cả
-  // điều hướng phía client và `router.refresh()`), nên với chain mặc định nó đã là số mới nhất.
-  // Chỉ chain khác mới cần gọi action. Gọi thêm cho chain mặc định là một lượt Worker thừa,
-  // và vì Next xếp hàng server action nối tiếp, nó còn đẩy lùi mọi action dữ liệu của trang.
   const needsFetch = chain !== config.defaultChain;
 
   useEffect(() => {
@@ -115,19 +103,12 @@ export function Sidebar({
     };
   }, [needsFetch, chain, pendingWork.approval, pendingWork.draft]);
 
-  // Đổi sang chain khác thì hiện 0 trong lúc chờ, không để số của chain cũ xuất hiện dưới chain
-  // mới. Phản hồi cũ bị chặn bởi cờ `cancelled` phía trên.
   const activePendingWork = !needsFetch
     ? pendingWork
     : loadedCounts?.chain === chain
       ? loadedCounts.counts
       : NO_COUNTS;
 
-  /**
-   * FIX-08: đúng một mục sáng (hoặc không mục nào nếu màn không có trong menu). `activeNavHref` lấy
-   * `href` khớp DÀI NHẤT trong mọi mục bấm được của mọi nhóm (gồm nhóm ẩn), nên ở `/seller/withdraw`
-   * chỉ `Tạo lệnh rút` sáng, `/seller` không sáng theo. Mục `disabled` không dự phần và không sáng.
-   */
   const activeHref = activeNavHref(
     nav.groups.flatMap((group) => group.items.filter((item) => !item.disabled).map((item) => item.href)),
     pathname,
@@ -136,26 +117,20 @@ export function Sidebar({
 
   const firstHref = nav.groups[0]?.items[0]?.href ?? "/";
 
-  // FE-UX-01b QĐ-3, QĐ-4: thu gọn chỉ có tác dụng từ 1100 px; dưới đó thanh bên là ngăn kéo, mở khi
-  // đường dẫn hiện tại trùng đường dẫn lúc bấm "Mở menu" (đổi trang là tự đóng).
   const narrow = useNarrow();
   const collapsed = useRail() && !narrow;
   const drawerPath = useDrawerPath();
   const open = narrow && drawerPath === pathname;
-  // Hiệu ứng đổi rộng chỉ gắn sau lần bấm đầu: tải lại ở trạng thái thu gọn thì không trượt.
   const animated = useRailAnimated();
   const closeButton = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
 
-  // Tiêu điểm: mở thì vào nút đóng; đóng (mọi cách) thì về nút "Mở menu" ở thanh đầu.
   useEffect(() => {
     if (open) closeButton.current?.focus();
     else if (wasOpen.current) document.getElementById(MENU_BUTTON_ID)?.focus();
     wasOpen.current = open;
   }, [open]);
 
-  // Esc đóng ngăn kéo; đường dẫn đã đổi thì xoá đường dẫn lúc mở khỏi store (store ngoài React,
-  // không phải state của component), để quay lại trang cũ bằng nút trình duyệt không tự mở lại.
   useEffect(() => {
     if (!open) {
       if (drawerPath !== null) closeDrawer();
@@ -192,7 +167,6 @@ export function Sidebar({
           open ? "max-[1099px]:translate-x-0" : "max-[1099px]:invisible max-[1099px]:-translate-x-[calc(100%+12px)]",
         )}
       >
-        {/* Đầu: logo, nút đóng ngăn kéo, ô chọn vai */}
         <div className={cn("space-y-3 px-4 pt-4 pb-3", collapsed && "px-3")}>
           <div className={cn("flex items-start justify-between gap-2", collapsed && "justify-center")}>
             <Link
@@ -217,7 +191,6 @@ export function Sidebar({
           <ChannelSwitcher collapsed={collapsed} onExpand={() => setRail(false)} />
         </div>
 
-        {/* Menu */}
         <nav className={cn("flex-1 space-y-0.5 overflow-y-auto px-3 py-2", collapsed && "px-2")}>
           {nav.groups.map((group, index) =>
             group.collapsible && group.label !== null ? (
@@ -267,7 +240,6 @@ export function Sidebar({
           )}
         </nav>
 
-        {/* Đáy: Lưu ký (IN-04), chọn chain, trạng thái mạng, nút thu gọn */}
         <div className={cn("space-y-2 border-t border-border px-4 pt-3 pb-4", collapsed && "px-3")}>
           <IntroLink collapsed={collapsed} onNavigate={closeDrawer} />
           {custody && <CustodyToggle state={custody} collapsed={collapsed} />}
@@ -295,10 +267,6 @@ export function Sidebar({
   );
 }
 
-/**
- * Nhóm menu thu gọn (FIX-01 C1): tiêu đề là nút có `aria-expanded`, `aria-controls`. Mặc định thu
- * gọn; mở sẵn khi trang đang xem nằm trong nhóm. Người dùng đã bấm thì giữ lựa chọn đó.
- */
 function CollapsibleGroup({
   group,
   index,
@@ -356,19 +324,10 @@ function NavLink({
 }) {
   const Icon = NAV_ICONS[item.icon];
 
-  /*
-    Số việc đang chờ. Hiện cả khi bằng 0 vì đó là thông tin thật ("không có việc nào chờ"), và một
-    con số biến mất rồi xuất hiện lại làm menu nhảy chỗ mỗi lần tải. Khác 0 thì nền vàng để mắt bắt
-    được việc cần làm. Nằm TRONG thẻ `a`; khi thanh bên thu gọn thì thành viên nhỏ ở góc biểu tượng.
-  */
   const pending =
     pendingCount !== undefined ? (
       <span
-        // `aria-label` chứ không để trình đọc đọc trơ con số: "Lập lệnh 3" nghe như tên
-        // mục, còn "Lập lệnh, 3 việc đang chờ" thì nói đúng thứ con số nghĩa là gì.
         aria-label={`${pendingCount} việc đang chờ`}
-        // FE-UX-01c QĐ-6: số khác 0 có vòng sáng vàng toả ra (giả phần tử `after`, chỉ `scale`,
-        // `opacity`); `isolate` để vòng nằm trên nền viên, dưới chữ số. Số 0 đứng yên.
         data-beacon={pendingCount > 0 ? "" : undefined}
         className={cn(
           "min-w-5 rounded-full px-1.5 py-0.5 text-center text-[10px] font-semibold tabular-nums",
@@ -387,7 +346,6 @@ function NavLink({
       <span
         className={cn(
           "relative flex size-8 shrink-0 items-center justify-center rounded-full",
-          // FE-UX-01c QĐ-5: rê lên mục thì biểu tượng xoay nhẹ, phóng to (lò xo).
           "transition-[rotate,scale] duration-500 ease-spring group-hover:-rotate-10 group-hover:scale-112",
           active ? "bg-primary-foreground/15 text-primary-foreground" : "bg-sidebar-accent text-sidebar-foreground",
         )}
@@ -418,11 +376,6 @@ function NavLink({
     collapsed && "justify-center px-0",
   );
 
-  /**
-   * Mục chưa khả dụng: KHÔNG bọc `Link` để không điều hướng được (nếu bọc rồi chỉ chặn
-   * bằng CSS thì bàn phím và trình đọc màn hình vẫn đi tới được). `aria-disabled` để trình
-   * đọc màn hình thông báo đúng trạng thái.
-   */
   if (item.disabled) {
     return (
       <div
@@ -435,14 +388,10 @@ function NavLink({
     );
   }
 
-  // UIUX-02 QĐ-9: dừng chuột 3 giây trên mục thì hiện câu mô tả chức năng màn. Khi thu gọn, tên mục
-  // còn là chữ `sr-only` trong liên kết (tên truy cập) và hiện nhanh qua `title`.
   return (
     <HoverHint hint={item.hint}>
       <Link
         href={item.href}
-        // HF-01: mỗi lượt prefetch là một lần kết xuất server có truy vấn DB; menu có 4 đến 6 mục
-        // nên mỗi lần mở trang tốn thêm chừng đó lượt Worker. Bấm mới tải.
         prefetch={false}
         onClick={closeDrawer}
         aria-current={active ? "page" : undefined}

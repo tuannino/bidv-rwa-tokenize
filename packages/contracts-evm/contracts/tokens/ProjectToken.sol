@@ -10,15 +10,6 @@ import {IERC3643Token} from "../interfaces/IERC3643Token.sol";
 import {IERC3643Compliance} from "../interfaces/IERC3643Compliance.sol";
 import {IIdentityRegistry} from "../interfaces/IIdentityRegistry.sol";
 
-/**
- * @title ProjectToken (WPT — Wind Power Token)
- * @notice ERC-3643-shaped security token core for the WPT PoC.
- * @dev Role mapping: MINTER_ROLE issues only to the SC-02 SPV wallet; AGENT_ROLE is
- * the ERC-3643 agent for freeze, forced transfer and agent burn; SNAPSHOT_ROLE closes
- * profit periods; PAUSER_ROLE pauses token movement. The PoC intentionally omits
- * recoveryAddress, batchMint, batchBurn, setName, setSymbol and ONCHAINID claims.
- * Snapshot and one-time SPV issuance remain project-specific extensions.
- */
 contract ProjectToken is
     ERC20Burnable,
     ERC20Snapshotable,
@@ -42,7 +33,7 @@ contract ProjectToken is
     address public spvWallet;
     bool public initialSupplyMinted;
     uint8 private immutable _customDecimals;
-    uint256 public immutable cap; // đơn vị nhỏ nhất, cố định lúc triển khai
+    uint256 public immutable cap;
 
     event InitialSupplyMinted(address indexed spvWallet, uint256 amount, address indexed operator);
 
@@ -204,7 +195,6 @@ contract ProjectToken is
         _mint(to, amount);
     }
 
-    /** @notice ERC-3643 agent burn. ERC20Burnable burn(uint256) remains holder self-burn. */
     function burn(address userAddress, uint256 amount) external override onlyRole(AGENT_ROLE) {
         _releaseFrozenForForcedMove(userAddress, amount);
         _forcedMove = true;

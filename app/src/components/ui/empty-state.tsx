@@ -3,11 +3,6 @@ import { Inbox, Loader2, XCircle } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
-/**
- * Trạng thái rỗng, đang tải (`loading`), lỗi (`tone="bad"`) của danh sách (FE-UX-02a). KHÔNG tự đặt
- * `role`; nơi dùng truyền `role` nếu chỗ đó đang có (ví dụ lỗi danh sách `role="alert"`). Chữ đặt trong
- * `children`, giữ nguyên câu của màn. `data-loading` đánh dấu trạng thái đang tải cho e2e.
- */
 function EmptyState({
   icon,
   loading = false,

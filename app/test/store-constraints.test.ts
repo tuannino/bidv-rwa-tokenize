@@ -49,35 +49,8 @@ import {
   mapPgConstraintError,
 } from '@/lib/store/store.errors';
 
-/**
- * BE-09 — RÀNG BUỘC DUY NHẤT PHẢI ĐƯỢC TÔN TRỌNG Ở CẢ HAI BẢN LƯU TRỮ.
- *
- * Ba lớp kiểm, vì "cả hai bản" không kiểm được bằng một cách duy nhất:
- *
- *  1. LƯỢC ĐỒ SQL (luôn chạy) — đọc `prisma/init.sql` thật và xác nhận từng ràng buộc
- *     có mặt. Đây là bằng chứng cho phía Postgres mà KHÔNG cần Postgres đang chạy: file
- *     này chính là DDL mà `ensureSchema` áp lên cơ sở dữ liệu.
- *
- *  2. HÀNH VI (luôn chạy với bản bộ nhớ; thêm bản Postgres khi có `TEST_DATABASE_URL`) —
- *     cùng một bộ ca kiểm chạy trên mọi bản có sẵn, nên bản nào dễ tính hơn là đỏ ngay.
- *
- *  3. QUY LỖI DRIVER (luôn chạy) — bơm một hàm truy vấn giả ném lỗi đúng hình dạng của
- *     `pg` (`code: '23505'`, `constraint: '...'`) và xác nhận bản Postgres quy nó về
- *     CÙNG lớp lỗi mà bản bộ nhớ ném. Không có lớp này thì nghiệp vụ bắt lỗi được ở chế
- *     độ bộ nhớ và trượt ở chế độ Postgres.
- *
- * Chạy thêm lớp 2 với Postgres thật:
- *     docker compose up -d db
- *     TEST_DATABASE_URL=postgresql://bidv:bidv@localhost:5432/bidv_rwa npm test
- */
-
-// ===========================================================================
-//  LỚP 1 — LƯỢC ĐỒ SQL
-// ===========================================================================
-
 const INIT_SQL = readFileSync(path.resolve(__dirname, '../prisma/init.sql'), 'utf8');
 
-/** Sáu bảng BE-09 thêm vào. */
 const NEW_TABLES = [
   'PurchaseOrder',
   'DistributionPeriod',
@@ -87,12 +60,9 @@ const NEW_TABLES = [
   'KeeperRun',
 ] as const;
 
-/** Bảng cũ — R5.1 nói KHÔNG được sửa hay xoá cột nào của chúng. */
 const OLD_TABLES = ['Txn', 'AuditLog', 'Investor', 'Role', 'Permission', 'RolePermission'] as const;
-/** Ba bảng BE-04 thêm vào. */
 const BE04_TABLES = ['SystemConfig', 'SystemConfigHistory', 'Project'] as const;
 
-/** Khối `CREATE TABLE "X" ( ... )` trong init.sql. */
 function tableBlock(table: string): string {
   const match = INIT_SQL.match(new RegExp(`CREATE TABLE "${table}" \\(([\\s\\S]*?)\\n\\);`));
   expect(match, `init.sql phải có CREATE TABLE "${table}"`).toBeTruthy();
@@ -112,12 +82,6 @@ describe('lớp 1 — init.sql thật sự mang các ràng buộc duy nhất', (
     }
   });
 
-  /**
-   * Chiều thuận: mọi ràng buộc đã khai trong mã đều có chỉ mục duy nhất thật.
-   *
-   * Thiếu chiều này thì `UNIQUE_CONSTRAINTS` có thể liệt kê một ràng buộc không tồn tại,
-   * và bản Postgres sẽ nhận hai dòng trùng trong khi bản bộ nhớ từ chối.
-   */
   it.each(Object.entries(UNIQUE_CONSTRAINTS))(
     'ràng buộc %s có CREATE UNIQUE INDEX đúng bảng và đúng cột',
     (name, { table, columns }) => {
@@ -128,13 +92,6 @@ describe('lớp 1 — init.sql thật sự mang các ràng buộc duy nhất', (
     },
   );
 
-  /**
-   * Chiều nghịch: mọi chỉ mục duy nhất trên bảng BE-09 đều đã khai trong mã.
-   *
-   * Thiếu chiều này thì thêm một ràng buộc vào lược đồ mà quên khai ở
-   * `UNIQUE_CONSTRAINTS` sẽ cho ra `UniqueConstraintError` không nói được cột nào trùng,
-   * và bản bộ nhớ thì không kiểm ràng buộc đó chút nào.
-   */
   it('không có chỉ mục duy nhất nào của bảng BE-09 bị bỏ ngoài UNIQUE_CONSTRAINTS', () => {
     const declared = new Set(Object.keys(UNIQUE_CONSTRAINTS));
     const found = [...INIT_SQL.matchAll(/CREATE UNIQUE INDEX "([^"]+)" ON "([^"]+)"/g)]
@@ -149,7 +106,6 @@ describe('lớp 1 — init.sql thật sự mang các ràng buộc duy nhất', (
     expect(INIT_SQL).toContain(`ALTER TABLE "${table}" ADD CONSTRAINT "${name}" FOREIGN KEY`);
   });
 
-  /** R5.3 — mọi cột thời gian của bảng mới phải mang timezone, không thì hiển thị lệch giờ. */
   it('mọi cột thời gian của bảng BE-09 là TIMESTAMPTZ(3)', () => {
     for (const table of NEW_TABLES) {
       const block = tableBlock(table);
@@ -159,7 +115,6 @@ describe('lớp 1 — init.sql thật sự mang các ràng buộc duy nhất', (
     }
   });
 
-  /** R5.3 — mọi cột số tiền là Decimal(78, 0): uint256 vượt tầm int8 của Postgres. */
   it('mọi cột số tiền của bảng BE-09 là DECIMAL(78,0)', () => {
     const moneyColumns: Record<string, readonly string[]> = {
       PurchaseOrder: ['wptAmount', 'vndAmount'],
@@ -176,18 +131,15 @@ describe('lớp 1 — init.sql thật sự mang các ràng buộc duy nhất', (
     }
   });
 
-  /** R1.3 — hai truy vấn dùng nhiều nhất trên bảng lệnh mua phải có chỉ mục. */
   it('bảng lệnh mua có chỉ mục theo ví và theo trạng thái', () => {
     expect(INIT_SQL).toContain('ON "PurchaseOrder"("investorWallet", "createdAt")');
     expect(INIT_SQL).toContain('ON "PurchaseOrder"("status", "createdAt")');
   });
 
-  /** Task 2.3 — nhà đầu tư tra lịch sử lợi nhuận của chính mình. */
   it('bảng chi tiết chia có chỉ mục theo ví nhà đầu tư', () => {
     expect(INIT_SQL).toContain('ON "DistributionPayout"("investorWallet", "createdAt")');
   });
 
-  /** R3.2 + R3.3 — bốn trạng thái, bốn cột thời điểm, hai cột mã giao dịch. */
   it('hồ sơ tất toán có đủ bốn cột thời điểm và hai cột mã giao dịch', () => {
     const block = tableBlock('SettlementCase');
     for (const column of ['notifiedAt', 'confirmedAt', 'paidAt', 'burnedAt']) {
@@ -199,14 +151,6 @@ describe('lớp 1 — init.sql thật sự mang các ràng buộc duy nhất', (
   });
 });
 
-// ===========================================================================
-//  LỚP 1b — BA BẢNG BE-04 VÀ CỘT Role.isConfig
-// ===========================================================================
-//  Cùng ba phép kiểm đã áp cho bảng BE-09 (bảng tồn tại, cột thời gian mang timezone, cột số
-//  tiền đủ dải uint256), vì ba bảng mới gặp đúng những cái bẫy đó. Không gộp vào `NEW_TABLES`
-//  của BE-09: chiều nghịch ở trên lọc theo danh sách ấy để bảo đảm "mọi chỉ mục duy nhất của
-//  bảng BE-09 đã khai trong mã", và trộn bảng của hai task vào một danh sách làm câu phát biểu
-//  đó mất nghĩa.
 describe('lớp 1b — init.sql mang ba bảng BE-04 và cột Role.isConfig', () => {
   it('ba bảng BE-04 đều được tạo', () => {
     for (const table of BE04_TABLES) {
@@ -214,12 +158,6 @@ describe('lớp 1b — init.sql mang ba bảng BE-04 và cột Role.isConfig', (
     }
   });
 
-  /**
-   * Cột `isConfig` là LỚP THỨ HAI của việc đổi tham số hệ thống.
-   *
-   * Mặc định phải là `false` (nguyên tắc đóng): `DEFAULT true` nghĩa là vai mới thêm vào tự
-   * nhiên đổi được giá bán, và không ai phải ra quyết định đó một cách tường minh.
-   */
   it('Role.isConfig là BOOLEAN mặc định false', () => {
     expect(tableBlock('Role')).toContain('"isConfig" BOOLEAN NOT NULL DEFAULT false');
   });
@@ -233,31 +171,16 @@ describe('lớp 1b — init.sql mang ba bảng BE-04 và cột Role.isConfig', (
     }
   });
 
-  /**
-   * `Project.totalSupply` là uint256 — 20 triệu vừa `int8`, nhưng tổng cung của một đợt phát
-   * hành khác có thể dùng token có `decimals = 18` và khi đó con số vượt tầm ngay.
-   */
   it('Project.totalSupply là DECIMAL(78,0)', () => {
     expect(tableBlock('Project')).toContain('"totalSupply" DECIMAL(78,0)');
   });
 
-  /**
-   * `SystemConfig.value` là TEXT, KHÔNG phải cột số.
-   *
-   * Cố ý kiểm: đổi nó thành `DECIMAL`/`INTEGER` sẽ chạy được với giá phát hành rồi vỡ ở tham số
-   * đầu tiên không phải số — mà `price_change_threshold` đã là hệ số, và tham số bật/tắt thì
-   * chắc chắn tới.
-   */
   it('SystemConfig.value là TEXT để mang được mọi kiểu tham số', () => {
     const block = tableBlock('SystemConfig');
     expect(block).toContain('"value" TEXT NOT NULL');
     expect(block).toContain('"type" TEXT NOT NULL');
   });
 
-  /**
-   * `oldValue` phải cho phép NULL: lần đặt ĐẦU TIÊN cho một khoá không có giá trị cũ, và ghi
-   * `''` hay `'0'` vào đó là bịa ra một giá trị chưa từng có hiệu lực.
-   */
   it('SystemConfigHistory.oldValue cho phép NULL', () => {
     const block = tableBlock('SystemConfigHistory');
     expect(block).toMatch(/"oldValue" TEXT,/);
@@ -269,7 +192,6 @@ describe('lớp 1b — init.sql mang ba bảng BE-04 và cột Role.isConfig', (
   });
 });
 
-// BE-12 — bảng yêu cầu Mint / Burn. Khối riêng, cùng lý do khối BE-04 tách khỏi BE-09.
 describe('lớp 1c — init.sql mang bảng TokenRequest của BE-12', () => {
   it('bảng được tạo, số lượng là DECIMAL(78,0), mọi cột thời gian là TIMESTAMPTZ(3)', () => {
     const block = tableBlock('TokenRequest');
@@ -298,9 +220,6 @@ describe('lớp 1c — init.sql mang bảng TokenRequest của BE-12', () => {
   });
 });
 
-// ===========================================================================
-//  LỚP 1d — BE-14: chiều lệnh và mốc năm bước quyết toán trên bảng lệnh
-// ===========================================================================
 describe('lớp 1d — init.sql mang cột chiều lệnh và mốc bước quyết toán (BE-14)', () => {
   it('cột side mặc định BUY — lệnh có trước BE-14 tự là lệnh mua', () => {
     expect(tableBlock('PurchaseOrder')).toContain(`"side" TEXT NOT NULL DEFAULT 'BUY'`);
@@ -318,10 +237,6 @@ describe('lớp 1d — init.sql mang cột chiều lệnh và mốc bước quy�
   });
 });
 
-// ===========================================================================
-//  LỚP 2 — HÀNH VI, CHẠY TRÊN MỌI BẢN CÓ SẴN
-// ===========================================================================
-
 interface Backend {
   orders: IOrderStore;
   distribution: IDistributionStore;
@@ -330,9 +245,7 @@ interface Backend {
   config: IConfigStore;
   projects: IProjectStore;
   tokenRequests: ITokenRequestStore;
-  /** Sổ giao dịch + kiểm toán: HF-05 đếm dòng sổ do thao tác chốt yêu cầu ghi. */
   txns: ITxnStore;
-  /** Dọn trước mỗi ca kiểm. Bản Postgres không xoá dữ liệu, chỉ dùng khoá riêng mỗi ca. */
   reset: () => void;
 }
 
@@ -350,12 +263,6 @@ function memoryBackend(): Backend {
   };
 }
 
-/**
- * Bản Postgres THẬT, chỉ dựng khi có `TEST_DATABASE_URL`.
- *
- * Dùng đúng `pgQuery` mặc định chứ không tự mở kết nối riêng: như vậy ca kiểm đi qua cả
- * `ensureSchema` — tức là lược đồ được áp bằng chính đường mà ứng dụng dùng.
- */
 function postgresBackend(): Backend {
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
   process.env.USE_MOCK_DB = 'false';
@@ -370,8 +277,6 @@ function postgresBackend(): Backend {
     projects: createPostgresProjectStore(),
     tokenRequests: createPostgresTokenRequestStore(),
     txns: createPostgresStore(),
-    // Không TRUNCATE: đây có thể là cơ sở dữ liệu demo của Owner. Mỗi ca kiểm tự dùng
-    // khoá riêng (uuid) nên không đụng dữ liệu cũ và chạy lại được nhiều lần.
     reset: () => {},
   };
 }
@@ -390,14 +295,7 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
     store.reset();
   });
 
-  // -------------------------------------------------------------------------
-  //  7.5 — mở cùng một kỳ hai lần
-  // -------------------------------------------------------------------------
   describe('kỳ chia lợi nhuận', () => {
-    /**
-     * FE-08: kỳ ở trạng thái cuối (`activeChain = null`) để ca về `periodKey` không vướng ràng
-     * buộc "một kỳ hoạt động mỗi chain"; ràng buộc đó kiểm riêng ở `fe-08-store.test.ts`.
-     */
     const newPeriod = (periodKey: string) => ({
       periodKey,
       snapshotId: 1,
@@ -407,11 +305,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
       status: 'COMPLETED' as const,
     });
 
-    /**
-     * FE-08: chain chưa có kỳ hoạt động để ca giữ chỗ dùng. Bản Postgres không xoá dữ liệu nên
-     * phải hỏi; `stellar` để riêng cho ca QĐ-G bên dưới. Mỗi ca tự đưa kỳ của mình về trạng thái
-     * cuối hoặc xoá kỳ `OPENING` trước khi kết thúc.
-     */
     const freeChain = async () => {
       for (const chain of CHAIN_ORDER.filter((key) => key !== 'stellar')) {
         if (!(await store.distribution.findActivePeriod(chain))) return chain;
@@ -436,8 +329,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
         store.distribution.openPeriod({ ...newPeriod(periodKey), totalAmount: '999' }),
       ).rejects.toBeInstanceOf(UniqueConstraintError);
 
-      // Ca kiểm từ chối phải kiểm luôn "trạng thái không đổi", không chỉ kiểm có ném lỗi:
-      // một hiện thực ghi trước rồi mới kiểm cũng ném lỗi, mà dữ liệu đã hỏng.
       const found = await store.distribution.findPeriodByKey(periodKey);
       expect(found?.id).toBe(first.id);
       expect(found?.totalAmount).toBe('1000000');
@@ -453,7 +344,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
       });
     });
 
-    // SC-06 QĐ-F: giữ chỗ OPENING, hoàn tất và bỏ giữ chỗ đều là cập nhật có điều kiện.
     const link = (id: string, distributionId: number) => ({
       id,
       distributionId,
@@ -490,7 +380,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
       expect((await store.distribution.findPeriod(reserved.id))?.distributionId).toBe(7);
       expect(await store.distribution.setOpenTxHash({ id: reserved.id, openTxHash: '0xdef' })).toBeNull();
       expect(await store.distribution.deleteOpeningPeriod(reserved.id)).toBe(false);
-      // FE-08: kỳ về trạng thái cuối mới nhường chỗ hoạt động của chain cho kỳ sau.
       await store.distribution.setPeriodStatus({ id: reserved.id, status: 'COMPLETED', completedAt: new Date().toISOString() });
 
       const other = await store.distribution.reservePeriod({ periodKey: `${chain}:${randomUUID()}`, chain });
@@ -498,16 +387,7 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
       expect(await store.distribution.findPeriod(other.id)).toBeNull();
     });
 
-    /**
-     * Thứ tự giữ chỗ tính trên MỌI kỳ đã nối chuỗi của cùng chain, và bản Postgres không xoá dữ
-     * liệu giữa các lần chạy. Ca này vì vậy dùng chain `stellar` (không ca nào khác nối kỳ ở đó)
-     * và đưa cả hai kỳ về `DONE` trước khi kết thúc, để lần chạy sau không bị chính nó chặn.
-     */
     it('SC-06 QĐ-G: giữ chỗ mã kỳ vault theo thứ tự mở kỳ, giành quyền gửi chỉ một bên thắng', async () => {
-      // FE-08: mỗi chain một kỳ hoạt động, nên kỳ đầu về COMPLETED (vault chưa DONE) rồi mới mở kỳ
-      // sau; thứ tự giữ chỗ vault vẫn tính trên mọi kỳ đã nối chuỗi, kể cả kỳ đã ở trạng thái cuối.
-      // Kỳ `stellar:<uuid>` còn OPEN từ các lần chạy trước FE-08 là của chính ca này: database được
-      // nâng lược đồ cho kỳ sớm nhất giữ chỗ hoạt động, nên đóng nó trước.
       const leftover = await store.distribution.findActivePeriod('stellar');
       if (leftover && /^stellar:[0-9a-f-]{36}$/.test(leftover.periodKey)) {
         await store.distribution.setPeriodStatus({ id: leftover.id, status: 'CLOSED', completedAt: new Date().toISOString() });
@@ -520,7 +400,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
       const second = await store.distribution.reservePeriod({ periodKey: `stellar:${randomUUID()}`, chain: 'stellar' });
       await store.distribution.completeOpening(link(second.id, 2));
 
-      // Kỳ sau chưa giữ chỗ được khi kỳ trước chưa DONE.
       expect(await store.distribution.reserveVaultClose({ id: second.id, vaultPeriodRef: 2 })).toBeNull();
       const both = await Promise.all([
         store.distribution.reserveVaultClose({ id: first.id, vaultPeriodRef: 1 }),
@@ -545,11 +424,7 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  //  7.2 — chia trùng cho một nhà đầu tư
-  // -------------------------------------------------------------------------
   describe('chi tiết chia lợi nhuận', () => {
-    // FE-08: kỳ ở trạng thái cuối để nhiều kỳ cùng chain cùng tồn tại (một kỳ hoạt động mỗi chain).
     const openPeriod = () =>
       store.distribution.openPeriod({
         periodKey: `ky-${randomUUID()}`,
@@ -596,7 +471,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
         }),
       ).rejects.toBeInstanceOf(UniqueConstraintError);
 
-      // WALLET_B nằm TRƯỚC dòng trùng: hiện thực ghi dần từng dòng sẽ để lại nó.
       const rows = await store.distribution.listPayouts({ periodId: period.id });
       expect(rows).toHaveLength(1);
       expect(rows[0].investorWallet).toBe(WALLET_A);
@@ -634,9 +508,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  //  7.3 — chi trả hoặc đốt trùng
-  // -------------------------------------------------------------------------
   describe('hồ sơ tất toán', () => {
     const openRound = () =>
       store.settlement.openRound({ snapshotId: 1, navRate: '12000', chain: 'mock' });
@@ -706,7 +577,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
       const burned = await store.settlement.markCase({ ...key, status: 'BURNED', txHash: '0xburn' });
       expect(burned?.burnedAt).not.toBeNull();
       expect(burned?.burnTxHash).toBe('0xburn');
-      // Bốn mốc cùng tồn tại: đó là điểm của mô hình bốn trạng thái, không phải hai.
       expect(burned?.notifiedAt).not.toBeNull();
       expect(burned?.confirmedAt).not.toBeNull();
       expect(burned?.paidAt).not.toBeNull();
@@ -734,9 +604,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  //  7.4 — tiến trình hẹn giờ chạy trùng
-  // -------------------------------------------------------------------------
   describe('mốc chạy tiến trình hẹn giờ', () => {
     it('chạy trùng (jobName, periodKey) bị từ chối (R4.2)', async () => {
       const jobName = `viec-${randomUUID()}`;
@@ -774,9 +641,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  //  R1.4 — một mã giao dịch không gắn cho hai lệnh mua
-  // -------------------------------------------------------------------------
   describe('lệnh mua', () => {
     const newOrder = () => ({
       chain: 'mock' as const,
@@ -834,21 +698,12 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
       expect(first.clientRequestId).not.toBe(second.clientRequestId);
     });
 
-    /** Đưa một lệnh tới EXECUTING theo đúng mô hình một chiều của BE-02. */
     const toExecuting = async (id: string) => {
       await store.orders.transitionOrder({ id, from: ['PLACED'], to: 'CHECKING' });
       await store.orders.transitionOrder({ id, from: ['CHECKING'], to: 'EXECUTING' });
     };
 
     it('hai lệnh không dùng chung một mã giao dịch (R1.4)', async () => {
-      /**
-       * Mã giao dịch phải DUY NHẤT MỖI LẦN CHẠY, không phải một chuỗi cố định.
-       *
-       * Bản Postgres cố ý không `TRUNCATE` (đây có thể là cơ sở dữ liệu demo của Owner), nên một
-       * chuỗi cố định sẽ do dòng của LẦN CHẠY TRƯỚC chiếm giữ: lần chạy thứ hai trượt ngay ở lời
-       * gọi THỨ NHẤT, và thông báo lỗi trông y như thể ràng buộc duy nhất đang hỏng. Phát hiện ở
-       * BE-04 khi chạy hai lượt trên cùng một cơ sở dữ liệu thật.
-       */
       const sharedTxHash = `0xtrung-${randomUUID()}`;
       const first = await store.orders.createOrder(newOrder());
       const second = await store.orders.createOrder(newOrder());
@@ -910,14 +765,7 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  //  BE-14 — chiều lệnh, mốc năm bước, bộ lọc, số liệu trong ngày
-  // -------------------------------------------------------------------------
   describe('lệnh mua và bán (BE-14)', () => {
-    /**
-     * Ví RIÊNG mỗi ca: bản Postgres không xoá dữ liệu cũ, nên lọc theo ví dùng chung sẽ đếm cả
-     * dòng của lần chạy trước.
-     */
     const freshWallet = () => `0x${randomUUID().replace(/-/g, '').padEnd(40, '0').slice(0, 40)}`;
     const order = (investorWallet: string, side?: 'BUY' | 'SELL') => ({
       chain: 'mock' as const,
@@ -962,7 +810,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
 
       const done = await store.orders.transitionOrder({ id: created.id, from: ['EXECUTING'], to: 'COMPLETED' });
       expect(done?.completedAt).not.toBeNull();
-      // Mốc trước KHÔNG bị ghi đè bởi lần chuyển sau.
       expect(done?.checkingAt).toBe(checking?.checkingAt);
       expect(done?.reconciledAt).toBe(executing?.reconciledAt);
     });
@@ -1020,7 +867,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
       const byPartialId = await store.orders.listOrders({ search: all[0]!.id.slice(4, 16) });
       expect(byPartialId.map((row) => row.id)).toContain(all[0]!.id);
 
-      // Cùng một địa chỉ viết khác hoa/thường không được thành hai lựa chọn trong dropdown.
       await store.orders.createOrder(order(wallet.toUpperCase(), 'BUY'));
       const investors = await store.orders.listOrderInvestors({ chain: 'mock' });
       expect(investors.filter((value) => value.toLowerCase() === wallet.toLowerCase())).toHaveLength(1);
@@ -1043,12 +889,9 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
       await complete('BUY', '2', '200');
       await complete('BUY', '3', '300');
       await complete('SELL', '1', '100');
-      // Lệnh chưa hoàn tất không được đếm.
       await store.orders.createOrder({ ...order(wallet, 'SELL'), chain: 'hardhat-local' });
       const to = new Date(Date.now() + 60_000).toISOString();
 
-      // summarizeCompleted không lọc theo ví. Dùng chain riêng để không hút các dòng COMPLETED
-      // do ca trước trong cùng lượt chạy tạo ra khi hai ca rơi cùng mili-giây.
       const summary = await store.orders.summarizeCompleted({ chain: 'hardhat-local', from, to });
       expect(summary.BUY).toEqual({ count: 2, wptAmount: '5', vndAmount: '500' });
       expect(summary.SELL).toEqual({ count: 1, wptAmount: '1', vndAmount: '100' });
@@ -1065,9 +908,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  //  BE-04 — tham số hệ thống: mọi lần ghi phải kèm một dòng lịch sử
-  // -------------------------------------------------------------------------
   describe('tham số hệ thống', () => {
     it('dữ liệu khởi tạo có giá phát hành cho mọi chain và ngưỡng đổi giá', async () => {
       const prices = await Promise.all(
@@ -1075,8 +915,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
       );
       const threshold = await store.config.getConfig(CONFIG_KEYS.priceChangeThreshold);
 
-      // Không so với một con số gõ tay: con số nằm ở `lib/config/issue-terms.ts` và ca kiểm này
-      // chỉ khẳng định "dòng khởi tạo có mặt, kiểu đọc được".
       expect(prices).toHaveLength(CHAIN_ORDER.length);
       for (const price of prices) {
         expect(price?.type).toBe('bigint');
@@ -1090,10 +928,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
       expect(await store.config.getConfig(`khong.ton.tai.${randomUUID()}`)).toBeNull();
     });
 
-    /**
-     * Đây là phát biểu chính của cổng này: một lần ghi = một giá trị mới + một dòng lịch sử.
-     * Thiếu dòng lịch sử thì sổ kiểm toán mất đúng lần đổi giá vừa xảy ra.
-     */
     it('ghi giá trị mới kèm MỘT dòng lịch sử, giữ được giá trị cũ', async () => {
       const key = `test.gia.${randomUUID()}`;
 
@@ -1111,19 +945,10 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
       const history = await store.config.listConfigHistory({ key });
       expect(history).toHaveLength(2);
 
-      /**
-       * Tra theo NỘI DUNG, không theo VỊ TRÍ trong danh sách.
-       *
-       * Hai lần ghi liền nhau có thể trùng mốc thời gian tới từng phần nghìn giây, và khi trùng
-       * thì cả hai bản hiện thực phá thế bằng `id` — một uuid ngẫu nhiên, không phải thứ tự chèn.
-       * Ca kiểm dựa vào `history[0]` vì vậy đỏ tuỳ lần chạy (đã gặp thật). Thứ cần khẳng định ở
-       * đây là "mỗi lần ghi có đúng một dòng, và dòng đó mang đúng giá trị cũ", không phải thứ tự.
-       */
       const second = history.find((entry) => entry.newValue === '250');
       const first = history.find((entry) => entry.newValue === '100');
 
       expect(second).toMatchObject({ oldValue: '100', reason: 'điều chỉnh đợt hai' });
-      // Lần ĐẦU cho một khoá thì không có giá trị cũ — `null`, không phải '' hay '0'.
       expect(first).toMatchObject({ oldValue: null });
     });
 
@@ -1139,9 +964,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  //  BE-04 — dự án: tổng cung và khoá lạc quan chống phát hành hai lần
-  // -------------------------------------------------------------------------
   describe('dự án đã token hoá', () => {
     const newProject = (tokenSymbol: string) => ({
       tokenSymbol,
@@ -1150,18 +972,12 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
       chain: 'mock' as const,
     });
 
-    /**
-     * Dữ liệu khởi tạo phải có dự án trên MỌI chuỗi trong `SEED_PROJECT_CHAINS`, không chỉ trên
-     * chuỗi mặc định. Thiếu một chuỗi nghĩa là `issueInitialSupply` ở chuỗi đó từ chối với lý do
-     * "chưa có dự án", tức là luồng phát hành chết ở một chế độ triển khai.
-     */
     it.each(SEED_PROJECT_CHAINS)('dữ liệu khởi tạo có dự án WPT ở DRAFT trên chuỗi %s', async (chain) => {
       const project = await store.projects.findProject({ tokenSymbol: WPT_TOKEN_SYMBOL, chain });
 
       expect(project, `dữ liệu khởi tạo phải có dự án WPT trên "${chain}"`).not.toBeNull();
       expect(project?.status).toBe('DRAFT');
       expect(project?.issuedAt).toBeNull();
-      // Đọc từ nguồn duy nhất, không gõ lại 20.000.000 ở đây.
       expect(project?.totalSupply).toBe(String(WPT_TOTAL_SUPPLY));
     });
 
@@ -1174,12 +990,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
       );
     });
 
-    /**
-     * Chiều còn lại: cùng mã token trên chuỗi KHÁC thì được phép.
-     *
-     * Ca này là thứ giữ cho khoá duy nhất không bị thu về `tokenSymbol` một mình. Không có nó,
-     * việc bỏ `chain` khỏi khoá vẫn xanh, và triệu chứng chỉ hiện ra khi đổi chuỗi trên giao diện.
-     */
     it('cùng mã token trên chuỗi KHÁC thì được phép', async () => {
       const symbol = `T${randomUUID().slice(0, 6)}`;
       await store.projects.createProject(newProject(symbol));
@@ -1193,13 +1003,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
       expect(other.tokenSymbol).toBe(symbol);
     });
 
-    /**
-     * Ràng buộc quan trọng nhất của bảng này: phát hành nguồn cung lần thứ hai phải trượt.
-     *
-     * Kiểm qua `markIssued` chứ không qua "đọc rồi ghi": điều kiện nằm trong chính câu UPDATE,
-     * nên hai lời gọi liên tiếp chỉ một lời gọi đổi được — và lời gọi kia nhận `null` để tầng
-     * nghiệp vụ biết phải dừng.
-     */
     it('markIssued lần hai trả null, không đổi gì thêm', async () => {
       const symbol = `T${randomUUID().slice(0, 6)}`;
       const project = await store.projects.createProject(newProject(symbol));
@@ -1215,7 +1018,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
       });
       expect(again, 'lần hai KHÔNG được đổi dòng nào').toBeNull();
 
-      // Mốc phát hành vẫn là mốc của lần ĐẦU.
       const after = await store.projects.findProject({ tokenSymbol: symbol, chain: 'mock' });
       expect(after?.issuedAt).toBe(issued?.issuedAt);
     });
@@ -1237,14 +1039,7 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  //  7.6 — chỉ giá trị trạng thái hợp lệ được ghi
-  // -------------------------------------------------------------------------
   describe('7.6 — chỉ trạng thái hợp lệ được ghi', () => {
-    /**
-     * Cột trạng thái là `String` chứ không phải enum của Postgres (QĐ-4), nên cơ sở dữ liệu
-     * KHÔNG tự chặn. Đây là ca kiểm bù lại cho đánh đổi đó, và nó phải xanh ở cả hai bản.
-     */
     it('lệnh mua từ chối trạng thái lạ', async () => {
       await expect(
         store.orders.createOrder({
@@ -1328,9 +1123,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  //  Số tiền và mã snapshot — chặn ở cổng vì Postgres và bộ nhớ khác nhau
-  // -------------------------------------------------------------------------
   describe('kiểm dữ liệu vào', () => {
     it.each([['12.5'], ['-1'], ['1e30'], [''], ['abc']])(
       'số tiền "%s" bị từ chối',
@@ -1394,9 +1186,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  //  BE-12 — yêu cầu Mint / Burn
-  // -------------------------------------------------------------------------
   describe('yêu cầu Mint / Burn', () => {
     const newRequest = (overrides: Partial<NewTokenRequest> = {}): NewTokenRequest => ({
       chain: 'mock',
@@ -1495,9 +1284,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
       ).toBeGreaterThanOrEqual(1);
     });
 
-    // -----------------------------------------------------------------------
-    //  HF-05: chốt kết cục nguyên tử
-    // -----------------------------------------------------------------------
     const executing = async (overrides: Partial<NewTokenRequest> = {}) => {
       const created = await store.tokenRequests.createRequest(newRequest(overrides));
       await store.tokenRequests.transitionRequest({ id: created.id, from: ['PENDING'], to: 'EXECUTING' });
@@ -1602,7 +1388,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
           to: 'COMPLETED',
           audits: [
             auditFor(request.id, 'token:mint'),
-            // Giá trị ngoài enum AuditOutcome: câu INSERT thứ hai lỗi.
             { ...auditFor(request.id, 'order:approve'), outcome: 'BOGUS' as NewAudit['outcome'] },
           ],
         }),
@@ -1626,11 +1411,6 @@ describe.each(backends)('lớp 2 — hành vi bản %s', (_label, make) => {
   });
 });
 
-// ===========================================================================
-//  LỚP 3 — BẢN POSTGRES QUY LỖI DRIVER VỀ CÙNG LỚP LỖI
-// ===========================================================================
-
-/** Lỗi đúng hình dạng `pg` ném ra khi vi phạm ràng buộc. */
 function pgError(code: string, constraint: string): Error {
   return Object.assign(new Error(`duplicate key value violates unique constraint "${constraint}"`), {
     code,
@@ -1643,7 +1423,6 @@ interface Recorder {
   calls: Array<{ sql: string; params: unknown[] }>;
 }
 
-/** Hàm truy vấn giả: ghi lại lời gọi, trả về `rows` hoặc ném `error`. */
 function recorder(options: { rows?: object[]; error?: Error } = {}): Recorder {
   const calls: Array<{ sql: string; params: unknown[] }> = [];
   const query = (async (sql: string, params: unknown[] = []) => {
@@ -1674,8 +1453,6 @@ describe('lớp 3 — bản Postgres quy lỗi ràng buộc về lớp lỗi c�
   );
 
   it('ràng buộc chưa khai vẫn thành UniqueConstraintError, kèm chỉ dẫn bổ sung', async () => {
-    // Vẫn phải là UniqueConstraintError: nghiệp vụ bắt theo LỚP lỗi, và một ràng buộc mới
-    // chưa kịp khai không được biến thành lỗi lạ mà nghiệp vụ không xử lý.
     await expect(
       mapPgConstraintError(() => Promise.reject(pgError('23505', 'Bang_moi_cot_key'))),
     ).rejects.toThrow(/UNIQUE_CONSTRAINTS/);
@@ -1701,8 +1478,6 @@ describe('lớp 3 — bản Postgres quy lỗi ràng buộc về lớp lỗi c�
     const spy = recorder({ rows });
     await createPostgresKeeperStore(spy.query).startRun({ jobName: 'j', periodKey: '2026-Q1' });
 
-    // Đúng MỘT câu lệnh, và là INSERT. Có thêm một SELECT nghĩa là quay lại lối "đọc rồi
-    // ghi" mà hai instance cùng vượt qua được.
     expect(spy.calls).toHaveLength(1);
     expect(spy.calls[0].sql).toMatch(/^\s*INSERT INTO "KeeperRun"/);
     expect(spy.calls[0].sql).not.toMatch(/SELECT/i);
@@ -1730,7 +1505,6 @@ describe('lớp 3 — bản Postgres quy lỗi ràng buộc về lớp lỗi c�
     expect(spy.calls).toHaveLength(1);
     const { sql, params } = spy.calls[0];
     expect(sql).toMatch(/UPDATE "PurchaseOrder"/);
-    // Điều kiện nằm trong chính câu cập nhật -> cơ sở dữ liệu làm trọng tài, nguyên tử.
     expect(sql).toMatch(/WHERE "id" = \$1 AND "status" = ANY\(\$\d+::text\[\]\)/);
     expect(params).toContain('o1');
     expect(params).toContainEqual(['PLACED', 'CHECKING']);
@@ -1791,13 +1565,10 @@ describe('lớp 3 — bản Postgres quy lỗi ràng buộc về lớp lỗi c�
         ],
       })
       .catch(() => {
-        // Hàm giả trả 0 dòng nên bước ghép kết quả sẽ báo lệch lược đồ — không phải điều
-        // đang kiểm ở đây. Điều đang kiểm là SỐ câu lệnh đã gửi.
       });
 
     expect(spy.calls).toHaveLength(1);
     expect(spy.calls[0].sql).toMatch(/INSERT INTO "DistributionPayout"/);
-    // Hai bộ VALUES trong cùng một câu lệnh.
     expect(spy.calls[0].sql.match(/gen_random_uuid\(\)::text/g)).toHaveLength(2);
   });
 
@@ -1827,8 +1598,6 @@ describe('lớp 3 — bản Postgres quy lỗi ràng buộc về lớp lỗi c�
 });
 
 afterAll(() => {
-  // Trả env về nguyên trạng: các test khác đọc `serverEnv()` và không được thấy
-  // USE_MOCK_DB=false do backend Postgres đặt vào.
   if (process.env.TEST_DATABASE_URL) {
     delete process.env.DATABASE_URL;
     delete process.env.USE_MOCK_DB;

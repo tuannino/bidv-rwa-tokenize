@@ -8,7 +8,6 @@ import { WITHDRAW_STATUS_LABELS, WITHDRAW_STATUS_TONES } from '@/components/sell
 import { short } from '@/components/withdraw/format';
 import type { WithdrawRequestView } from '@/lib/bank/withdraw.service';
 
-/** Một dòng của bảng "Yêu cầu rút của tôi" (`/seller/withdraw`), dời nguyên văn từ `seller-withdraw.tsx` (FE-UX-05c QĐ-5). */
 export function SellerWithdrawRow({
   row,
   chain,

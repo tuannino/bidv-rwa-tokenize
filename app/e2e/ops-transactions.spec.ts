@@ -2,7 +2,6 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { MOCK_VAULT_ADDRESS } from '../../packages/shared/src/mock-vault';
 
 const CHAIN = 'mock';
-// BE-13 QĐ-G: Mint đầu trên mock vào vault logic, không còn vào ví NB001.
 const SPV = MOCK_VAULT_ADDRESS;
 const ALICE = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 
@@ -42,7 +41,6 @@ test('FE-06 / OP-02 — xử lý giao dịch và hai màn chi tiết Mock không
     nationalId: 'FE06-INVESTOR',
   });
 
-  // Tạo thêm nguồn cung qua đúng luồng lập–duyệt, để ca chạy độc lập với các tệp e2e khác.
   await page.goto('/draft');
   const mint = page.getByLabel('Thẻ tạo token');
   const mintReason = `Nguồn cung e2e FE-06 ${Date.now()}`;
@@ -60,8 +58,6 @@ test('FE-06 / OP-02 — xử lý giao dịch và hai màn chi tiết Mock không
     await mint.getByLabel('Lý do').fill(mintReason);
     await mint.getByRole('button', { name: /Gửi yêu cầu tạo token/ }).click();
     await expect(mint.getByRole('status')).toContainText(/chờ Kiểm soát viên duyệt/);
-    // Các tệp E2E dùng chung mock ledger. Không lấy `.first()` vì đó có thể là yêu cầu cũ
-    // đã hoàn tất do maker-checker tạo trước; nhận diện đúng dòng vừa gửi bằng lý do duy nhất.
     const requestRow = page
       .getByRole('table', { name: 'Yêu cầu tạo token đã lập' })
       .locator('tbody tr')
@@ -76,7 +72,6 @@ test('FE-06 / OP-02 — xử lý giao dịch và hai màn chi tiết Mock không
     await expect(page.getByLabel('Khối hành động').getByRole('status')).toContainText(/Đã chấp nhận/);
   }
 
-  // Nạp VNDB mô phỏng cũng tự cấp allowance trên mock; sau đó Nhà đầu tư đặt lệnh trên đúng UI.
   await actAs(context, baseURL!, 'TELLER');
   await page.goto('/demo-payment');
   await page.getByLabel('Ví đích').fill(ALICE);
@@ -124,20 +119,17 @@ test('FE-06 / OP-02 — xử lý giao dịch và hai màn chi tiết Mock không
   const ownRow = page.getByRole('row').filter({ hasText: orderId!.slice(0, 8) });
   await expect(ownRow).toContainText('Hoàn tất');
 
-  // OP-02 ca 6: link Chi tiết dùng đúng ví hồ sơ trên Mock, không cần extension.
   await ownRow.getByRole('link', { name: 'Chi tiết' }).click();
   await expect(page.getByRole('heading', { name: `Lệnh mua ${orderId!.slice(0, 8)}` })).toBeVisible();
   await expect(page.getByText(ALICE, { exact: true })).toBeVisible();
   await expect(page.getByText('Kết cục: cả bốn bút toán đã ghi.')).toBeVisible();
   await expect(page.getByText('Chưa kết nối ví', { exact: true })).toHaveCount(0);
 
-  // OP-02 ca 7: số dư đã đọc qua service, không chỉ render tiêu đề thẻ vị thế.
   await page.goto('/tokens/WPT');
   await expect(page.getByText('Đang giữ', { exact: true })).toBeVisible();
   await expect(page.getByText('Giá trị theo giá phát hành', { exact: true })).toBeVisible();
   await expect(page.getByText(/Kết nối ví ở góc trên phải/)).toHaveCount(0);
 
-  // Chiều bán đi qua cùng UI và tự khớp; số chưa phân phối tăng lại 1, không cần GDV bấm.
   await page.goto('/trade');
   await page.getByRole('tab', { name: 'Bán' }).click();
   await page.getByLabel('Số lượng').fill('1');
@@ -164,7 +156,6 @@ test('FE-06 / OP-02 — xử lý giao dịch và hai màn chi tiết Mock không
     .poll(async () => BigInt((await page.getByTestId('supply-undistributed').innerText()).replace(/\D/g, '')))
     .toBe(undistributedAfterBuy + 1n);
 
-  // Burn phần chưa phân phối cũng đi qua maker-checker và làm tổng cung giảm đúng số duyệt.
   await page.goto('/draft');
   const burn = page.getByLabel('Thẻ huỷ token');
   const burnReason = `Huỷ nguồn cung e2e FE-06 ${Date.now()}`;
@@ -213,7 +204,6 @@ test('OP-02 — hai màn chi tiết vẫn mời kết nối ví trên chain th�
   await actAs(context, baseURL!, 'INVESTOR');
   for (const path of ['/orders/00000000-0000-0000-0000-000000000001', '/tokens/WPT']) {
     await page.goto(path);
-    // Chờ hydration trước khi đổi chain, giống khuôn các test chọn kênh.
     await expect(page.locator('button[title^="Chuyển sang"]')).toBeVisible();
     await page.locator('#chain-selector').selectOption('hardhat-local');
     if (path.startsWith('/orders/')) {

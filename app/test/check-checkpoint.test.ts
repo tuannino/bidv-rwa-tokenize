@@ -13,39 +13,15 @@ import {
   resolveTaskFiles,
 } from '../../scripts/check-checkpoint.mjs';
 
-/**
- * Chốt an toàn cho khuôn checkpoint (`.kiro/steering/checkpoint.md`).
- *
- * Mục 0 là thứ Supervisor đọc để QUYẾT. Nó lệch phần chi tiết được, và lệch kiểu nguy
- * hiểm nhất là **thiếu một dòng**: một điều kiện hoàn thành không ai đối chiếu, mà
- * không có gì đổ vỡ nên không ai phát hiện. Task vẫn được nghiệm thu PASS.
- *
- * Toàn bộ test chạy trên **tệp mẫu dựng trong thư mục tạm**, không chạy trên checkpoint
- * thật. Hai lý do, cả hai đều là bài học đã trả giá:
- *
- *  - Chạy trên repo thật thì test bám vào trạng thái repo và đỏ vì lý do không liên
- *    quan (MC-01 SL-6 đã sửa đúng loại lỗi này).
- *  - Checkpoint thật của task đã `done` **không** đạt khuôn mới, và đó là ĐÚNG:
- *    `CHECKPOINT_MC01.md` dài 5013 dòng, `CHECKPOINT_BE09.md` có mục 0 không phải bảng
- *    đối chiếu. Chúng là vết lịch sử, R4.4 cấm kiểm lại. Test bám vào chúng sẽ đòi sửa
- *    vết lịch sử để cho xanh.
- *
- * Mọi ngưỡng và ký hiệu đều **nhập từ script**, không khai lại: hai bản quy ước sẽ lệch
- * nhau, và lúc đó test bảo vệ một quy ước không còn tồn tại.
- */
-
 const daTao: string[] = [];
 
 afterAll(() => {
   for (const root of daTao) rmSync(root, { recursive: true, force: true });
 });
 
-// --- Tệp mẫu -----------------------------------------------------------------
-
 const REQ_PATH = 'docs/mau-task/requirements.md';
 const CP_PATH = 'docs/CHECKPOINT_MAU.md';
 
-/** requirements mẫu: 3 điều kiện hoàn thành, kèm 2 ô `- [ ]` NGOÀI mục đó để bẫy phép đếm */
 const REQUIREMENTS_MAU = [
   '# XX-01 — task mẫu: requirements',
   '',
@@ -69,13 +45,9 @@ const REQUIREMENTS_MAU = [
 ].join('\n');
 
 interface Muc0Opts {
-  /** Dòng dữ liệu của bảng đối chiếu; mặc định 3 dòng khớp 3 điều kiện */
   rows?: string[];
-  /** Thêm dòng chèn vào mục 0 để đẩy độ dài vượt ngưỡng */
   chenThem?: number;
-  /** Bỏ hẳn tiêu đề mục 0 */
   khongCoMuc0?: boolean;
-  /** Số dòng rác thêm vào phần chi tiết, để đẩy cả tệp vượt ngưỡng */
   chenPhanChiTiet?: number;
 }
 
@@ -85,7 +57,6 @@ const ROWS_DUNG = [
   '| 3 | Điều kiện thứ ba | ❌ | mục 0.2 |',
 ];
 
-/** Checkpoint mẫu theo đúng khuôn của docs/CHECKPOINT_TEMPLATE.md */
 function checkpointMau(opts: Muc0Opts = {}): string {
   const { rows = ROWS_DUNG, chenThem = 0, khongCoMuc0 = false, chenPhanChiTiet = 0 } = opts;
 
@@ -129,10 +100,6 @@ function checkpointMau(opts: Muc0Opts = {}): string {
   ].join('\n');
 }
 
-/**
- * Repo giả: requirements mẫu + checkpoint mẫu. Không chạm repo thật, nên đột biến không
- * thể lọt vào commit.
- */
 function repoGia(files: Record<string, string>): string {
   const root = mkdtempSync(path.join(tmpdir(), 'mc02-checkpoint-'));
   daTao.push(root);
@@ -152,14 +119,9 @@ function kiem(root: string) {
   return checkCheckpointFile(root, CP_PATH, REQ_PATH);
 }
 
-/** `[MÃ] docs/x.md:12  thông báo` — dán được vào terminal */
 function viTri(loi: { code: string; file: string; line: number; message: string }): string {
   return `[${loi.code}] ${loi.file}:${loi.line}\n      ${loi.message}`;
 }
-
-// ---------------------------------------------------------------------------
-//  CA XANH — đối chứng
-// ---------------------------------------------------------------------------
 
 describe('Checkpoint đúng khuôn thì không báo lỗi', () => {
   it('ca xanh — mục 0 đủ bảng, đủ bằng chứng, trong cả hai ngưỡng', () => {
@@ -175,7 +137,6 @@ describe('Checkpoint đúng khuôn thì không báo lỗi', () => {
   });
 
   it('đếm điều kiện lấy ĐÚNG mục điều kiện hoàn thành, không đếm cả tệp', () => {
-    // Bẫy của tệp mẫu: 3 ô trong mục DoD, 3 ô ở hai mục khác. Đếm cả tệp ra 6.
     const dk = demDieuKien(REQUIREMENTS_MAU);
     expect(dk.ok).toBe(true);
     if (!dk.ok) return;
@@ -194,16 +155,11 @@ describe('Checkpoint đúng khuôn thì không báo lỗi', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-//  NĂM CA ĐỎ — mỗi ca một mã lỗi (kiểm chứng bằng đột biến, tasks.md 3.3)
-// ---------------------------------------------------------------------------
-
 interface DotBien {
   ten: string;
   code: string;
   checkpoint: string;
   themTep?: Record<string, string>;
-  /** Chuỗi phải có trong thông báo, để lỗi nói được cách sửa chứ không chỉ nói "sai" */
   thongBaoChua: string;
 }
 
@@ -259,16 +215,12 @@ describe('Phép kiểm có răng — năm đột biến, mỗi đột biến m�
   });
 
   it('chốt chặn — năm ca trên phủ đúng tập mã lỗi của script', () => {
-    // Thêm mã lỗi thứ sáu vào script mà không thêm ca ở đây thì phép kiểm này đỏ. Cố ý:
-    // R4.2 chốt ĐÚNG năm ca, mã lỗi mới là đổi hợp đồng của script và phải được chốt lại.
     expect(new Set(DOT_BIEN.map((d) => d.code))).toEqual(
       new Set(['NO_SUMMARY', 'SUMMARY_TOO_LONG', 'DOD_COUNT_MISMATCH', 'MISSING_EVIDENCE', 'NOT_SPLIT']),
     );
   });
 
   it('bảng có dòng nhưng thiếu ký hiệu trạng thái thì báo rõ dòng nào', () => {
-    // Dòng không mang ✅/🔶/❌ không được tính là dòng đối chiếu, nên nó ra DOD_COUNT_MISMATCH.
-    // Thông báo phải chỉ đúng dòng, nếu không người sửa đi đếm tay cả bảng.
     const bao = kiem(
       repoChuan(checkpointMau({ rows: [...ROWS_DUNG.slice(0, 2), '| 3 | Điều kiện thứ ba | | mục 5 |'] })),
     );
@@ -284,12 +236,6 @@ describe('Phép kiểm có răng — năm đột biến, mỗi đột biến m�
     expect(bao.errors.map((e) => e.code)).toEqual(['MISSING_EVIDENCE']);
   });
 });
-
-// ---------------------------------------------------------------------------
-//  R4.3 / R4.4 — CHỈ KIỂM TASK ĐANG LÀM
-// ---------------------------------------------------------------------------
-//  Đây là phần dễ sai âm thầm nhất: nếu --in-progress lặng lẽ không kiểm gì thì mọi ca
-//  trên vẫn xanh, run-local-all.sh vẫn xanh, và không ai biết cổng này đã rỗng ruột.
 
 const CP_XX01 = 'docs/CHECKPOINT_XX01.md';
 const REQ_XX01 = '.kiro/specs/xx-01-task-mau/requirements.md';
@@ -311,8 +257,6 @@ describe('--in-progress chỉ kiểm checkpoint của task đang làm', () => {
   });
 
   it('KHÔNG kiểm checkpoint của task đã done, dù checkpoint đó sai khuôn nặng', () => {
-    // Checkpoint của XX-01 ở đây vừa thiếu mục 0 vừa dài quá ngưỡng. Task đã `done` nên
-    // script phải KHÔNG chạm tới: vết lịch sử không sửa lại để vừa một quy tắc ra sau.
     const root = repoTaskStatus(
       { done: ['XX-01'], inProgress: [], planned: [] },
       { [CP_XX01]: checkpointMau({ khongCoMuc0: true, chenPhanChiTiet: MAX_FILE_LINES + 50 }) },
@@ -322,8 +266,6 @@ describe('--in-progress chỉ kiểm checkpoint của task đang làm', () => {
     expect(kq.khongCoTask, 'task done vẫn bị coi là đang làm').toBe(true);
     expect(kq.ketQua, 'đã kiểm checkpoint của task done — vi phạm R4.4').toEqual([]);
 
-    // Đối chứng: chính tệp đó, kiểm tường minh thì PHẢI đỏ. Không có khẳng định này thì
-    // ca trên xanh cả khi script hỏng và không kiểm được gì cả.
     const truc = checkCheckpointFile(root, CP_XX01, REQ_XX01);
     expect(truc.errors.map((e) => e.code).sort()).toEqual(['NOT_SPLIT', 'NO_SUMMARY']);
   });
@@ -352,9 +294,6 @@ describe('--in-progress chỉ kiểm checkpoint của task đang làm', () => {
   });
 
   it('task đang làm mà chưa viết checkpoint thì BỎ QUA, không đỏ', () => {
-    // Trong lúc đang làm task thì checkpoint chưa có là bình thường. Báo đỏ ở đây biến
-    // run-local-all.sh thành đèn đỏ thường trực, và đèn đỏ thường trực thì bị bỏ qua.
-    // Nghĩa vụ "phải có checkpoint trước khi mở PR" nằm ở branching.md §11.
     const root = repoTaskStatus({ done: [], inProgress: ['XX-01'], planned: [] });
     const kq = checkInProgress(root);
     expect(kq.ketQua).toHaveLength(1);
@@ -363,8 +302,6 @@ describe('--in-progress chỉ kiểm checkpoint của task đang làm', () => {
   });
 
   it('nguồn trạng thái task hỏng thì ném lỗi, không im lặng bỏ qua', () => {
-    // Một mã ở hai danh sách thì "task nào đang làm" không xác định. Im lặng đi qua thì
-    // cổng này rỗng ruột mà vẫn xanh.
     const root = repoTaskStatus({ done: ['XX-01'], inProgress: ['XX-01'], planned: [] });
     expect(() => checkInProgress(root)).toThrow(CheckpointInputError);
   });
@@ -391,7 +328,6 @@ describe('Suy tên tệp từ mã task', () => {
   });
 
   it('nhiều tệp cùng khớp thì DỪNG, không tự chọn', () => {
-    // Tự chọn một trong hai là kiểm sai checkpoint mà không ai biết.
     const root = repoGia({
       '.kiro/specs/fe-01-investor-channel/requirements.md': REQUIREMENTS_MAU,
       'docs/CHECKPOINT_FE01_V1.md': checkpointMau(),
@@ -415,7 +351,6 @@ describe('Suy tên tệp từ mã task', () => {
     expect(kq.thieuCheckpoint, 'chỉ có tệp chi tiết thì coi như chưa có checkpoint chính').toBe(true);
   });
 
-  // FIX-07: so tên tệp không phân biệt hoa thường.
   it('FIX-07 a: mã FE-UX-03a tìm được CHECKPOINT_FEUX03A.md', () => {
     const root = repoGia({
       'docs/fe-ux-03a-x/requirements.md': REQUIREMENTS_MAU,
@@ -427,13 +362,11 @@ describe('Suy tên tệp từ mã task', () => {
     expect(kq.checkpoint).toBe('docs/CHECKPOINT_FEUX03A.md');
   });
 
-  // Hệ tệp không phân biệt hoa thường (macOS, Windows mặc định) không tạo được hai tệp chỉ khác hoa
-  // thường, nên ca b bỏ qua ở đó.
   const heTepPhanBietHoaThuong = (() => {
     const dir = mkdtempSync(path.join(tmpdir(), 'fix07-hoa-thuong-'));
     try {
       mkdirSync(path.join(dir, 'a'));
-      mkdirSync(path.join(dir, 'A')); // hệ tệp không phân biệt hoa thường ném EEXIST ở đây
+      mkdirSync(path.join(dir, 'A'));
       return true;
     } catch {
       return false;

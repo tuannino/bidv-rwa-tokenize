@@ -1,14 +1,6 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { MOCK_VAULT_ADDRESS } from '../../packages/shared/src/mock-vault';
 
-/**
- * FE-UX-01c: chuyển động nhẹ bằng CSS và nền trôi. Chain mock, máy chủ bản build, 1440 px.
- *
- * Ca 4 lập thêm MỘT yêu cầu tạo token (để số việc chờ khác 0) nên đặt cuối tệp. Bước điền form chép
- * từ `maker-checker.spec.ts` ca 1 đến 3 (không import spec cũ). Cuối ca 4, Kiểm soát viên TỪ CHỐI yêu
- * cầu đó để số việc chờ về lại như trước ca: các spec chạy sau trên cùng máy chủ (ví dụ
- * `investor-channel.spec.ts` kiểm số việc chờ là 0) không bị ảnh hưởng.
- */
 const SPV = MOCK_VAULT_ADDRESS;
 
 async function actAs(context: BrowserContext, baseURL: string, role: 'TELLER' | 'CONTROLLER') {
@@ -18,7 +10,6 @@ async function actAs(context: BrowserContext, baseURL: string, role: 'TELLER' | 
   ]);
 }
 
-/** Nút theme chỉ hiện sau khi hydrate: mốc "trang đã chạy JS". */
 async function open(page: Page, path: string) {
   await page.goto(path);
   await expect(page.locator('button[title^="Chuyển sang"]')).toBeVisible();
@@ -27,10 +18,8 @@ async function open(page: Page, path: string) {
 const style = (locator: Locator, prop: string, pseudo?: string) =>
   locator.evaluate((el, [p, ps]) => getComputedStyle(el, ps ?? null).getPropertyValue(p as string), [prop, pseudo] as const);
 
-/** Phần x của thuộc tính `translate` (ví dụ "-120%" hoặc "0px -1px"): số có dấu, `none` là 0. */
 const translateX = (value: string) => (value === 'none' ? 0 : parseFloat(value.split(' ')[0]));
 
-/** Điền thẻ tạo token ở `/draft` tới khi nút "Gửi yêu cầu tạo token" mở (chép maker-checker ca 1 đến 3). */
 async function fillMint(page: Page) {
   await page.goto('/mint');
   await page.getByLabel('Ví nhà đầu tư').fill(SPV);
@@ -75,7 +64,6 @@ test.describe('FE-UX-01c chuyển động', () => {
       'rgba(0, 0, 0, 0)',
     );
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
-    // Nền không che: một liên kết dạng nút trong `main` vẫn bấm được (kiểm khả năng bấm, không điều hướng).
     await page.getByRole('main').getByRole('link', { name: 'Phát hành WPT' }).click({ trial: true });
 
     await bgfx.evaluate((el) => el.setAttribute('data-test-mark', '1'));
@@ -129,7 +117,6 @@ test.describe('FE-UX-01c chuyển động', () => {
         before,
       );
       expect(rises, path).toBe(1);
-      // DOM của vùng nội dung đã thay (không cần `key`).
       await expect(page.locator('[data-page-enter][data-old]'), path).toHaveCount(0);
       expect(await style(enter, 'animation-iteration-count'), path).toBe('1');
       expect(await style(enter, 'animation-duration'), path).toBe('0.5s');
@@ -144,7 +131,6 @@ test.describe('FE-UX-01c chuyển động', () => {
     await expect.poll(() => style(submit, 'translate')).not.toBe('none');
     await expect.poll(async () => translateX(await style(submit, 'translate', '::after'))).toBeGreaterThan(0);
 
-    // Nút đang bật nhưng gắn aria-disabled (Base UI focusableWhenDisabled): không nhấc, không quét.
     await page.mouse.move(0, 0);
     await expect.poll(() => style(submit, 'translate')).toBe('none');
     await expect.poll(async () => translateX(await style(submit, 'translate', '::after'))).toBeLessThan(0);
@@ -183,7 +169,6 @@ test.describe('FE-UX-01c chuyển động', () => {
     await context.close();
   });
 
-  // Đặt cuối tệp: lập thêm một yêu cầu tạo token.
   test('ca 4: đường chân trời chạy; số việc chờ 0 đứng yên, khác 0 có vòng sáng', async ({ page, context, baseURL }) => {
     await open(page, '/');
     const horizon = page.locator('[data-horizon]');
@@ -204,7 +189,6 @@ test.describe('FE-UX-01c chuyển động', () => {
     await expect(badge).toHaveAttribute('data-beacon', '');
     expect(await style(badge, 'animation-name', '::after')).toBe('beacon');
 
-    // Dọn dữ liệu: Kiểm soát viên từ chối yêu cầu vừa lập, số việc chờ về 0 và vòng sáng tắt.
     const requestId = await page
       .getByRole('table', { name: 'Yêu cầu tạo token đã lập' })
       .locator('tbody tr')

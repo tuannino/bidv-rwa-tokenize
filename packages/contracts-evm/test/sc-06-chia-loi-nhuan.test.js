@@ -3,13 +3,6 @@ const { loadFixture, time } = require("@nomicfoundation/hardhat-network-helpers"
 const { ethers } = require("hardhat");
 const { wptSupplyCap } = require("../../shared/src/token-parameters.json");
 
-/**
- * SC-06: ProfitDistributor là quỹ chia một chiều (QĐ-A đến QĐ-C, spec docs/sc-06-chia-loi-nhuan).
- *
- * Fixture dùng ProfitDistributor GỐC (không phải bản oracle) vì đây là hợp đồng deploy.js triển khai.
- * WPT decimals 0, VNDB decimals 0: mọi số là đơn vị nhỏ nhất.
- */
-
 const Q1 = "mock:2026-Q1";
 const DAY = 24 * 60 * 60;
 
@@ -36,7 +29,6 @@ async function baseFixture() {
   return { admin, investorA, investorB, outsider, project, registry, payout, distributor };
 }
 
-/** Nhà đầu tư A giữ 60 WPT, B giữ 40 WPT: phần chia 60% và 40%. */
 async function holdersFixture() {
   const f = await baseFixture();
   await f.project.mintInitialSupply(f.admin.address, 100n);
@@ -45,15 +37,10 @@ async function holdersFixture() {
   return f;
 }
 
-/** Nạp quỹ bằng chuyển VNDB thường (QĐ-27): không gọi hàm nào của ProfitDistributor. */
 async function deposit(f, amount) {
   await f.payout.mint(await f.distributor.getAddress(), amount);
 }
 
-/**
- * Bất biến sổ dự trữ (QĐ-A): `totalReserved` bằng tổng `amount - claimed` của các kỳ chưa đóng,
- * và không vượt số dư VNDB của hợp đồng.
- */
 async function expectReserveInvariant(f) {
   const count = await f.distributor.distributionsCount();
   let owed = 0n;
@@ -68,11 +55,6 @@ async function expectReserveInvariant(f) {
   expect(await f.distributor.unallocatedBalance()).to.equal(balance - reserved);
 }
 
-/**
- * Ca 6, phần dùng chung: mọi `Transfer` VNDB ra khỏi hợp đồng phải đi kèm một `Claimed` cùng
- * người nhận, cùng số tiền, cùng giao dịch. Nhờ vậy bất kỳ đường chuyển tiền nào khác (rút về
- * admin, trả cho người gọi khi đóng kỳ) đều bị bắt, ở MỌI ca trong tệp này.
- */
 async function expectOnlyClaimTransfers(f) {
   const distributorAddress = await f.distributor.getAddress();
   const transfers = await f.payout.queryFilter(f.payout.filters.Transfer(distributorAddress));
@@ -197,7 +179,6 @@ describe("SC-06 - ProfitDistributor: quỹ chia một chiều", function () {
     await time.increaseTo((await f.distributor.distributions(0)).claimDeadline);
     await expect(f.distributor.connect(f.outsider).closeDistribution(0))
       .to.be.revertedWithCustomError(f.distributor, "AccessControlUnauthorizedAccount");
-    // DISTRIBUTOR_ROLE không đủ: đóng kỳ là việc của DEFAULT_ADMIN_ROLE.
     await f.distributor.grantRole(await f.distributor.DISTRIBUTOR_ROLE(), f.outsider.address);
     await expect(f.distributor.connect(f.outsider).closeDistribution(0))
       .to.be.revertedWithCustomError(f.distributor, "AccessControlUnauthorizedAccount");
@@ -273,7 +254,6 @@ describe("SC-06 - ProfitDistributor: quỹ chia một chiều", function () {
       }
       await expectReserveInvariant(f);
     }
-    // Chuỗi phải đi qua đủ năm loại bước, nếu không bất biến chỉ được kiểm trên một phần mô hình.
     for (const [kind, n] of Object.entries(done)) expect(n, `số bước ${kind}`).to.be.greaterThan(0);
   });
 

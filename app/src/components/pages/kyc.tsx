@@ -12,16 +12,6 @@ import { HoverHint } from "@/components/layout/hover-hint";
 import { SampleDataNote } from "@/components/ui/sample-data-note";
 import { FilterBtn } from "@/components/ops/filter-button";
 
-/**
- * Nhà đầu tư & KYC.
- *
- * Trang này chưa nối dữ liệu thật (Phase 4: KYC provider + Prisma). Luồng KYC đang
- * chạy được là bản mock ở trang /mint — KYC auto-approve rồi whitelist on-chain.
- *
- * Vòng này chỉ dọn màu: bỏ các class màu xám/trắng cố định (hỏng ở light theme)
- * sang theme token, và làm trạng thái rỗng nói rõ lý do.
- */
-
 type KycLevel = "ALL" | "LEVEL1" | "LEVEL2" | "VIP";
 type KycStatus = "ALL" | "ACTIVE" | "PENDING" | "FROZEN";
 
@@ -32,7 +22,6 @@ const LEVEL_LABELS: Record<KycLevel, string> = {
   VIP: "VIP",
 };
 
-/** Bảng sát mép thẻ (`Card` không đệm): ô đầu và cuối cách mép như thanh lọc. */
 const TABLE_EDGE = "[&_td:first-child]:pl-4 [&_th:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:last-child]:pr-4";
 
 const STATUS_LABELS: Record<KycStatus, string> = {
@@ -57,7 +46,6 @@ export function KycPage() {
           <SampleDataNote />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {/* QĐ-5: chưa có hành động, khoá kèm chú thích. */}
           <Button
             variant="ghost"
             size="icon"

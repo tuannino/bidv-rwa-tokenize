@@ -1,16 +1,6 @@
 import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import type { PreviewState } from './gates';
 
-/**
- * Khối kiểm tra trước khi lập — dùng chung cho thẻ tạo token và thẻ huỷ token (FE-22 yêu cầu 4).
- *
- * Hiện TỪNG điều kiện đúng như `previewTokenRequestAction` trả, kèm trạng thái và chi tiết. Không
- * tự đánh giá điều kiện nào: khối này và lần lập thật dùng chung một phép kiểm ở máy chủ, nên điều
- * màn hình nói "đạt" cũng là điều máy chủ sẽ chấp nhận.
- *
- * FE-UX-02b: ô nền nhạt bo 18 px (bản chốt `.inner`, `.checks`); giữ `data-check`, `data-passed` và
- * dấu cách giữa nhãn với kết quả (`{' '}`), test đọc chữ "Không vượt trần còn lại Không đạt".
- */
 export function RequestCheckBlock({ preview }: { preview: PreviewState }) {
   return (
     <section

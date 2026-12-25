@@ -3,7 +3,6 @@ import { cn } from '@/lib/utils';
 
 const STEPS = ['Đã mở đợt', 'Đến hạn', 'Đã đóng băng', 'Hoàn tất'] as const;
 
-/** Trạng thái một bước so với bước hiện tại (`current` do `recall/gates.ts` `currentStep` tính). */
 export type RecallStepState = 'done' | 'current' | 'pending';
 export type RecallStepTone = 'ok' | 'warn' | 'muted';
 
@@ -13,18 +12,12 @@ const STEP_TONES: Record<RecallStepState, RecallStepTone> = {
   pending: 'muted',
 };
 
-/** Chấm tròn của bước theo sắc (FE-UX-02b QĐ-4): xong xanh có dấu tích, đang ở viền vàng, chưa tới mờ. */
 const DOT: Record<RecallStepTone, string> = {
   ok: 'bg-primary text-primary-foreground',
   warn: 'bg-card text-foreground ring-2 ring-accent ring-offset-2 ring-offset-card',
   muted: 'bg-muted text-muted-foreground',
 };
 
-/**
- * Bốn bước thu hồi dạng chấm tròn nối đường (bản chốt `.steps`). Mỗi `li` giữ `aria-current` ở bước
- * đang ở, thêm `data-state` và `data-tone`. Ở giai đoạn `CLOSED`, bước 4 "Hoàn tất" là bước đang ở
- * nên hiện viền vàng: đúng theo `currentStep`, không đổi logic.
- */
 export function RecallSteps({ current }: { current: 1 | 2 | 3 | 4 | null }) {
   if (current === null) return null;
   return (

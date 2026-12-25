@@ -24,18 +24,6 @@ import type { TxnView } from '@/lib/bank/mint.service';
 import { HoverHint } from '@/components/layout/hover-hint';
 import { TxnHistoryTable } from '@/components/mint/txn-history-table';
 
-/**
- * Trang KYC + PHÁT HÀNH DỮ LIỆU THỬ — kênh cán bộ ngân hàng.
- *
- * FE-22: phát hành CHÍNH THỨC đã chuyển sang màn Lập lệnh (`/draft`) + Kiểm soát viên duyệt. Nút
- * phát hành ở đây chỉ còn là đường dữ liệu thử, sau hai lớp chặn `demo:mint-token` + cờ
- * `ENABLE_DEMO_TOKEN_MINT`. Phần KYC + whitelist giữ nguyên vì màn Lập lệnh không thay nó.
- *
- * Component này KHÔNG gọi chain: mọi thứ đi qua server action -> `mint.service` -> `ILedgerPort`.
- * `can()` / `config.demoTokenMint` ở đây chỉ để ẩn/hiện nút cho đỡ khó hiểu; chốt chặn thật nằm ở
- * server (server action gọi được bằng POST trực tiếp, không thể tin UI).
- */
-
 interface Feedback {
   tone: 'success' | 'error';
   message: string;
@@ -67,17 +55,9 @@ export function MintPage() {
     activeLoadKey.current = loadKey;
   }, [loadKey]);
 
-  // Cùng hàm với chốt chặn phía server (`canMintDemoToken`), tính sẵn trong cấu hình công khai.
   const mayMint = config.demoTokenMint;
   const mayWhitelist = can(config.role, 'investor:whitelist');
 
-  /**
-   * Nạp lịch sử + trạng thái ví cho một chain.
-   *
-   * Trả về dữ liệu chứ KHÔNG tự setState: nhờ vậy người gọi quyết định lúc nào áp,
-   * và effect bên dưới có thể huỷ kết quả cũ khi người dùng đổi chain liên tiếp
-   * (không có chỗ này thì phản hồi chậm của chain trước sẽ ghi đè chain sau).
-   */
   const load = useCallback(
     async (activeChain: ChainKey, target: string) => {
       const wantsStatus = /^0x[0-9a-fA-F]{40}$/.test(target.trim());
@@ -110,11 +90,6 @@ export function MintPage() {
     if (result.error) setFeedback({ tone: 'error', message: result.error });
   }, []);
 
-  /**
-   * Đổi chain hoặc đổi ví -> nạp lại. Có debounce vì effect này phụ thuộc `wallet`:
-   * không debounce thì mỗi ký tự gõ vào ô địa chỉ là một lượt gọi server (~42 lượt cho
-   * một địa chỉ). Cleanup vừa clear timer vừa bỏ kết quả đã lỗi thời.
-   */
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(() => {
@@ -141,7 +116,6 @@ export function MintPage() {
       const refreshed = await load(chain, wallet);
       if (activeLoadKey.current !== submittedKey) return;
       setLoaded({ key: submittedKey, txns: refreshed.txns, status: refreshed.status });
-      // Kết quả của thao tác vừa chạy quan trọng hơn lỗi đọc lại, nên set sau cùng.
       setFeedback(result);
     });
   };

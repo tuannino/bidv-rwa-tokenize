@@ -39,7 +39,6 @@ export function RoundInfo({ overview, progress }: { overview: RecallOverview; pr
           Token trên chuỗi: {chainStatus}
         </Badge>
       </div>
-      {/* Mốc 640 px viết bằng px để Tailwind xếp đúng thứ tự với mốc 1100 px (cùng đơn vị). */}
       <dl className="grid gap-3 min-[640px]:grid-cols-2 min-[1100px]:grid-cols-4">
         <Item label="Dự án" value={overview.project ? `${overview.project.name} (${overview.project.tokenSymbol})` : 'Chưa có'} />
         <Item label="Ngày hết hạn" value={round?.maturityDate ? formatVnDate(round.maturityDate) : '-'} />

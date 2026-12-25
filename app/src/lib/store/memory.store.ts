@@ -11,26 +11,15 @@ import type {
   TxnRecord,
 } from './store.port';
 
-/**
- * Lưu trữ trong bộ nhớ — mặc định, chạy được ở free-tier (không cần Postgres).
- * State đặt trên globalThis (qua `memory.state.ts`) để không bị reset khi Next.js reload
- * module giữa các request.
- */
-
 interface MemoryState {
   txns: TxnRecord[];
   audit: AuditRecord[];
 }
 
-const MAX_ROWS = 500; // chặn rò bộ nhớ nếu process sống lâu
+const MAX_ROWS = 500;
 
 const state = (): MemoryState => memoryState('txn', () => ({ txns: [], audit: [] }));
 
-/**
- * Ghi một dòng sổ kiểm toán ĐỒNG BỘ. Tách ra để thao tác chốt yêu cầu Mint/Burn bản bộ nhớ
- * (`finalizeTokenRequest`, HF-05) ghi sổ trong cùng đoạn đồng bộ với phép kiểm trạng thái, không
- * có `await` xen giữa: cùng tính nguyên tử với transaction của bản Postgres.
- */
 export function appendAuditInMemory(entry: NewAudit): AuditRecord {
   const record: AuditRecord = { ...entry, id: randomUUID(), createdAt: new Date().toISOString() };
   state().audit.unshift(record);
@@ -38,11 +27,6 @@ export function appendAuditInMemory(entry: NewAudit): AuditRecord {
   return record;
 }
 
-/**
- * Xoá state bộ nhớ của MỌI cổng, không chỉ Txn/audit.
- *
- * Giữ tên cũ để chỗ gọi hiện tại không phải sửa; việc xoá thật nằm ở `memory.state.ts`.
- */
 export function resetMemoryStore(): void {
   resetMemoryStores();
 }

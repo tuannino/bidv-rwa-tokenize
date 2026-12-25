@@ -19,10 +19,6 @@ import {
 } from '@/components/token/token-scope-select';
 import type { Role } from '@/lib/rbac';
 
-/**
- * UIUX-02: ô chọn token ở đầu màn (ca 1 tới 5b), bỏ dòng mô tả, gợi ý trên menu, tiêu đề Tổng quan,
- * `data-chain` (ca 6 tới 10). Chỉ frontend: hàm thuần, dựng tĩnh và quét mã.
- */
 const SRC = path.resolve(__dirname, '../src');
 const read = (file: string) => readFileSync(path.join(SRC, file), 'utf8');
 
@@ -99,11 +95,9 @@ describe('UIUX-02 ô chọn token', () => {
     const step = (state: TokenScopeState, ...actions: Parameters<typeof tokenScopeReducer>[1][]) =>
       actions.reduce(tokenScopeReducer, state);
 
-    // Gõ trùng token đang chọn vẫn lọc theo chữ gõ.
     expect(symbols(scopeOptions(step(start, { type: 'open' }, { type: 'type', text: 'WPT' })))).toEqual(['WPT']);
     expect(symbols(scopeOptions(step(start, { type: 'open' }, { type: 'type', text: 'wpt' })))).toEqual(['WPT']);
 
-    // Từ trạng thái đóng: mũi tên xuống mở và trỏ WPT; chọn thì đóng.
     const moved = step(start, { type: 'move', step: 1 });
     expect(moved.open).toBe(true);
     expect(scopeOptions(moved)[moved.active].tokenSymbol).toBe('WPT');
@@ -111,7 +105,6 @@ describe('UIUX-02 ô chọn token', () => {
     expect(chosen.selected).toBe('WPT');
     expect(chosen.open).toBe(false);
 
-    // Dòng TCC không chọn được, danh sách vẫn mở.
     const opened = step(start, { type: 'open' });
     const byIndex = step(opened, { type: 'choose', index: 1 });
     expect(byIndex.selected).toBe('WPT');
@@ -120,7 +113,6 @@ describe('UIUX-02 ô chọn token', () => {
     expect(typed.selected).toBe('WPT');
     expect(typed.open).toBe(true);
 
-    // Khoá khi đang mở: đóng ngay, sau đó mọi thao tác không làm gì.
     const locked = step(opened, { type: 'sync', tokens: DEFAULT, value: undefined, disabled: true });
     expect(locked.open).toBe(false);
     expect(locked.active).toBe(-1);
@@ -128,13 +120,11 @@ describe('UIUX-02 ô chọn token', () => {
       expect(tokenScopeReducer(locked, action)).toBe(locked);
     }
 
-    // Danh sách rỗng: ô trống, chỉ còn dòng TCC.
     const emptied = step(opened, { type: 'sync', tokens: [], value: undefined, disabled: false });
     expect(emptied.selected).toBe('');
     expect(emptied.text).toBe('');
     expect(symbols(scopeOptions(emptied))).toEqual(['TCC']);
 
-    // `value` đổi từ ngoài sang token khác có trong danh sách.
     const two = [{ tokenSymbol: 'WPT' }, { tokenSymbol: 'WPT-PQY' }];
     const many = initTokenScope({ tokens: two, value: 'WPT', disabled: false });
     const changed = step(many, { type: 'sync', tokens: two, value: 'WPT-PQY', disabled: false });
@@ -150,7 +140,6 @@ describe('UIUX-02 ô chọn token', () => {
   });
 });
 
-/** Bảng QĐ-8, chép nguyên văn; khoá theo vai rồi `href`. */
 const HINTS: Record<Role, Record<string, string>> = {
   INVESTOR: {
     '/portfolio': 'Xem số WPT đang giữ, tình trạng phát hành và các dự án đã token hoá.',
@@ -189,7 +178,6 @@ const HINTS: Record<Role, Record<string, string>> = {
   },
 };
 
-/** Bảng QĐ-7 và câu mở đầu của dòng mô tả cũ (design mục 6). */
 const OLD_SUBTITLES: Record<string, string> = {
   'components/pages/account-info.tsx': 'Thông tin hồ sơ của tài',
   'components/pages/approvals.tsx': 'Xem yêu cầu Giao dịch viên',
@@ -216,7 +204,6 @@ const OLD_SUBTITLES: Record<string, string> = {
   'app/(ops)/audit/page.tsx': 'Mọi lần kiểm quyền và mọi',
 };
 
-/** Gợi ý trên tiêu đề của màn không có trong menu (bảng QĐ-8, phần dưới). */
 const TITLE_HINTS: Record<string, string> = {
   'app/(ops)/audit/page.tsx': 'Xem lịch sử mọi thao tác và lần kiểm quyền trong hệ thống.',
   'components/pages/mint.tsx': 'Phát hành WPT trực tiếp để tạo dữ liệu thử, chỉ dùng trong PoC.',

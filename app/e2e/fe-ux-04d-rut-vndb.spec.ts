@@ -1,12 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import sampleWallets from '../../packages/shared/src/sample-wallets.json';
 
-/**
- * FE-UX-04d: màn Rút VNDB của Nhà đầu tư (`/withdraw`). Chỉ chạy trên project `mock` (không có trong `testMatch` của
- * project `hardhat`), vai Nhà đầu tư; KHÔNG tạo lệnh, không đổi dữ liệu. Tệp chạy trước `investor-withdraw.spec.ts` nên
- * số dư có thể là 0: không giả định số dư. Luồng tạo lệnh, mã một lần, kết quả do `investor-withdraw.spec.ts` phủ.
- */
-
 const INVESTOR = sampleWallets.wallets.NDT001;
 const RECEIVER = sampleWallets.wallets.NB001;
 
@@ -17,17 +11,12 @@ async function actAsInvestor(context: BrowserContext, baseURL: string) {
   ]);
 }
 
-/** "Tải xong" như nhau ở mốc và nhánh mới: `networkidle`, rồi `main` hết chữ "Đang đọc số dư". */
 async function openWithdraw(page: Page) {
   await page.goto('/withdraw');
   await page.waitForLoadState('networkidle');
   await expect.poll(async () => (await page.getByRole('main').innerText()).includes('Đang đọc số dư')).toBe(false);
 }
 
-/**
- * Số `role` trong `main` đo trên `release/ui-v2` @ 400ffcc TRƯỚC khi sửa, bằng chính ca 1 chạy trên máy chủ MỚI trong
- * lượt e2e mock đầy đủ (spec chép vào bản mốc).
- */
 const ROLE_COUNTS = { status: 0, note: 0, alert: 0 };
 
 async function countRoles(page: Page) {
@@ -74,8 +63,6 @@ test.describe('FE-UX-04d Rút VNDB', () => {
       const computed = getComputedStyle(element);
       return { transform: computed.transform, boxShadow: computed.boxShadow };
     });
-    // `shadow-none` của Tailwind 4 tính ra danh sách lớp bóng trong suốt cỡ 0, không phải chữ `none`: coi là không bóng
-    // khi mọi lớp trong suốt. Thiếu lớp `hover:shadow-none!` thì còn bóng nổi của `lift` và bóng trong trắng của `tile-au`.
     const layers = style.boxShadow === 'none' ? [] : style.boxShadow.split(/,(?![^(]*\))/).map((layer) => layer.trim());
     expect(style.transform).toBe('none');
     expect(layers.filter((layer) => !layer.startsWith('rgba(0, 0, 0, 0)')), style.boxShadow).toEqual([]);
@@ -130,7 +117,6 @@ test.describe('FE-UX-04d Rút VNDB', () => {
     }
   });
 
-  /** Số action khi mở màn (QĐ-2), cách đếm như `fix-04-noi-du-lieu-that.spec.ts`, thêm chờ 1 giây. */
   test('ca 4: mở /withdraw đúng 1 action', async ({ browser, baseURL }) => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await actAsInvestor(ctx, baseURL!);

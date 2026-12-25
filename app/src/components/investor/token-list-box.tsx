@@ -15,17 +15,6 @@ import { OnChainBadge } from './mock-badge';
 import { projectNameView } from './token-summary-state';
 import { useTokenSummary } from './use-token-summary';
 
-/**
- * Hộp 4: DANH SÁCH TOKEN đang được token hoá.
- *
- * Danh sách dòng lấy từ `MOCK_PROJECTS`. Hệ thống hiện chỉ triển khai MỘT token trên chuỗi
- * (dòng `onChain`): tên dự án của dòng này đọc từ bảng dự án qua `getTokenSummaryAction` (dùng
- * chung một lời gọi với hộp Trạng thái phát hành, FIX-04 F2); đang tải hoặc đọc lỗi thì hiện tên
- * mẫu kèm ghi chú "unverified". Hai dòng còn lại là dự án mẫu chưa lên chuỗi.
- *
- * Chưa có nguồn thật nên giữ số mẫu kèm "unverified": vùng, trạng thái vận hành của mọi dòng, số
- * nhà đầu tư nắm giữ (`MOCK_WIND_STATS`; đếm thật cần chỉ mục sự kiện, FIX-04 mục 1 tách ra sau).
- */
 export function TokenListBox() {
   const { chain } = useSelectedChain();
   const { fresh } = useTokenSummary(chain);
@@ -51,7 +40,6 @@ export function TokenListBox() {
             <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-primary">
               <Wind className="size-5" />
             </span>
-            {/* Dưới 640 px khối tên chiếm hết hàng (trừ ô biểu tượng) để khối số nhà đầu tư xuống dưới. */}
             <div className="min-w-0 flex-1 basis-[calc(100%-3.5rem)] min-[640px]:basis-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-semibold text-foreground">
@@ -90,7 +78,6 @@ export function TokenListBox() {
   );
 }
 
-/** Dòng đã lên chuỗi: tên thật khi đọc được, còn lại tên mẫu kèm ghi chú. Dòng mẫu: tên mẫu. */
 function ProjectName({
   name,
   onChain,

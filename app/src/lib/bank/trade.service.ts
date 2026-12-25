@@ -23,27 +23,6 @@ import { holdsOwnWallet, resolveWalletOwner } from './wallet-owner';
 import { readRecallPhase } from './recall.service';
 import { tradingBlocked, type RecallPhaseKind } from './recall-phase';
 
-/**
- * PHÉP ĐỌC PHÍA MÁY CHỦ cho hai màn của Nhà đầu tư (FE-25): Giao dịch token và Quản lý lệnh.
- *
- * Màn hình KHÔNG tự tính điều kiện, trần số lượng hay tiến trình (FE-25 ràng buộc). Mọi con số
- * và mọi kết luận "đạt / không đạt" sinh ở đây rồi đi qua server action; component chỉ vẽ.
- *
- * Tái dùng, không viết lại: điều kiện số dư là ĐÚNG bộ kiểm `runOrderChecks` của BE-14 (qua
- * `previewPurchase`), chỉ tiêu nguồn cung qua `readSupplyMetrics`, danh sách lệnh và năm bước
- * quyết toán qua `listOrders`. Tệp này chỉ ghép và thêm bốn điều kiện tài liệu yêu cầu.
- *
- * Kiểm quyền bằng `assertCan`, KHÔNG `authorize`: cả ba hàm là hàm ĐỌC mà màn hình gọi liên tục
- * (mở trang, gõ số lượng, làm mới tiến trình); ghi sổ kiểm toán mỗi lần đọc sẽ nhấn chìm sổ: cùng
- * lý do với `previewPurchase`.
- *
- * LUẬT #1 chain qua `getLedger()`; LUẬT #3 quyền qua `assertCan()` / `can()`.
- */
-
-// =============================================================================
-//  BỐI CẢNH GIAO DỊCH: thông tin token, số dư, trần số lượng từng chiều
-// =============================================================================
-
 const tradeContextSchema = z.object({
   chain: chainSchema,
   wallet: walletSchema,
@@ -52,20 +31,14 @@ const tradeContextSchema = z.object({
 export interface InvestorTokenInfo {
   tokenSymbol: string;
   projectName: string;
-  /** Trần phát hành theo bảng dự án. */
   cap: string;
-  /** Giá phát hành đang có hiệu lực (VNDB / 1 token). */
   issuePriceVnd: string;
-  /** Trạng thái token theo bảng dự án. */
   tokenStatus: ProjectStatus;
-  /** Còn giao dịch được không: `false` khi chuỗi đang ở giai đoạn tất toán. */
   tradingOpen: boolean;
-  /** Số chưa phân phối (còn trong ví thanh toán người bán). */
   undistributed: string;
   terms: TokenTerms;
 }
 
-/** Trần số lượng của một chiều, kèm câu nói rõ giới hạn nào đang ràng buộc. */
 export interface QuantityCap {
   max: string;
   reason: string;
@@ -74,24 +47,14 @@ export interface QuantityCap {
 export interface TradeContextView {
   chain: ChainKey;
   wallet: string;
-  /** Token đang mở trên chuỗi này, cho ô chọn token. */
   tokens: Array<{ tokenSymbol: string; projectName: string }>;
-  /** Thông tin token đang chọn; `null` khi chuỗi chưa có dự án nào. */
   token: InvestorTokenInfo | null;
-  /**
-   * FIX-01 D2: ví có được ngân hàng gắn cho hồ sơ phiên trên chain này không. `false` thì máy chủ
-   * KHÔNG đọc số dư của ví (`balances` là `null`, trần hai chiều bằng 0); thông tin token vẫn trả.
-   */
   walletBound: boolean;
-  /** FIX-02 A3: Nhà đầu tư được bán không (cờ `ENABLE_INVESTOR_SELL`); đọc cờ, không đọc chuỗi. */
   sellEnabled: boolean;
   balances: {
-    /** WPT ví đang giữ. */
     wpt: string;
-    /** VNDB ví đang có. */
     vndb: string;
   } | null;
-  /** Giá dùng để khớp lệnh: cùng nguồn với số VNDB chốt khi đặt lệnh. */
   priceVnd: string;
   caps: Record<OrderSide, QuantityCap>;
   tradeBlock: {
@@ -102,12 +65,6 @@ export interface TradeContextView {
   } | null;
 }
 
-/**
- * Trần số lượng mỗi chiều, đúng công thức tài liệu yêu cầu:
- *   - Mua: không vượt `số dư VNDB / giá` (làm tròn xuống) và không vượt số chưa phân phối.
- *   - Bán: không vượt số token đang giữ.
- * Tính ở đây để màn hình không có công thức thứ hai.
- */
 function quantityCaps(
   vndb: bigint,
   price: bigint,
@@ -116,7 +73,6 @@ function quantityCaps(
 ): Record<OrderSide, QuantityCap> {
   const affordable = price > 0n ? vndb / price : 0n;
   const buyMax = affordable < undistributed ? affordable : undistributed;
-  // Câu hiển thị thẳng trên màn hình nên số có phân cách hàng nghìn (FE-25 việc 14).
   const n = formatAmount;
   const buyReason =
     affordable <= undistributed
@@ -128,18 +84,12 @@ function quantityCaps(
   };
 }
 
-/** Ví có thuộc hồ sơ phiên không (FIX-01 QĐ-2); vai nhân viên luôn đúng như `assertOwnWallet`. */
 async function isSessionWallet(role: Role, chain: ChainKey, wallet: string): Promise<boolean> {
   if (!holdsOwnWallet(role)) return true;
   const owner = await resolveWalletOwner(chain, wallet);
   return owner?.actorId === (await currentActorId(role));
 }
 
-/**
- * Bối cảnh màn Giao dịch token cho một ví: token, số dư, giá, trần số lượng hai chiều.
- *
- * Gọi khi mở trang, khi đổi ví / chuỗi, và sau khi lệnh khớp để số dư cập nhật.
- */
 export async function getTradeContext(input: unknown): Promise<Result<TradeContextView>> {
   const parsed = tradeContextSchema.safeParse(input);
   if (!parsed.success) {
@@ -150,13 +100,9 @@ export async function getTradeContext(input: unknown): Promise<Result<TradeConte
   try {
     const role = await currentRole();
     assertCan(role, 'order:place');
-    // FIX-01 D2: không ném lỗi để thông tin token vẫn hiện; ví chưa gắn thì không đọc số dư ví.
-    // Kiểm XONG rồi mới đọc chuỗi.
     const walletBound = await isSessionWallet(role, chain, wallet);
 
     const ledger = getLedger(chain);
-    // Giá MỘT token theo đúng nguồn mà đặt lệnh dùng để chốt số VNDB (`quotePurchase`). Đọc MỘT
-    // lần: ô "Giá" dùng thẳng, thẻ "Thông tin token" dùng lại qua `readEffectiveIssuePrice` (FE-07).
     const quoted = ledger.quotePurchase(1n);
     const [projects, held, vndb, price, issuePrice, terms, settling, recallPhase] = await Promise.all([
       getProjectStore().listProjects({ chain }),
@@ -165,7 +111,6 @@ export async function getTradeContext(input: unknown): Promise<Result<TradeConte
       quoted,
       readEffectiveIssuePrice(chain, quoted),
       readTokenTerms(),
-      // Cùng quyết định với xem trước (FE-05): chain chưa có cờ tất toán thì không chặn cả màn.
       settlementModeOrUnknown(ledger),
       readRecallPhase(chain),
     ]);
@@ -220,11 +165,6 @@ async function tokenInfoOf(
   };
 }
 
-// =============================================================================
-//  KHỐI KIỂM TRA TRƯỚC LỆNH: năm điều kiện theo tài liệu
-// =============================================================================
-
-/** Năm điều kiện theo tài liệu yêu cầu, đúng thứ tự hiển thị. */
 export const TRADE_CONDITION_KEYS = ['account', 'identity', 'wallet', 'token', 'risk'] as const;
 export type TradeConditionKey = (typeof TRADE_CONDITION_KEYS)[number];
 
@@ -232,19 +172,15 @@ export interface TradeCondition {
   key: TradeConditionKey;
   label: string;
   passed: boolean;
-  /** Câu nói rõ đã kiểm gì và thấy gì. */
   detail: string;
-  /** Việc cần làm khi không đạt; `null` khi đạt. */
   howToFix: string | null;
 }
 
 export interface TradePreviewView {
   side: OrderSide;
   wptAmount: string;
-  /** Tổng giá trị dự kiến (VNDB) theo giá hiện hành: chưa chốt, chốt khi đặt lệnh. */
   vndAmount: string;
   conditions: TradeCondition[];
-  /** Mọi điều kiện đạt: nút xác nhận chỉ mở khi `true`. */
   canConfirm: boolean;
 }
 
@@ -269,7 +205,6 @@ const RISK_LABELS: Record<CustomerAccountProfile['riskRating'], string> = {
   HIGH: 'Cao',
 };
 
-/** Hồ sơ phải còn hiệu lực, AML sạch và không ở hạng rủi ro cao mới được đặt lệnh. */
 function riskCondition(
   profile: CustomerAccountProfile | null,
   preview: PurchasePreviewView,
@@ -311,12 +246,6 @@ function riskCondition(
   return condition('risk', false, failed.reason, failed.howToFix);
 }
 
-/**
- * Xem trước một lệnh: năm điều kiện + tổng giá trị dự kiến. KHÔNG ghi gì vào cơ sở dữ liệu.
- *
- * Màn hình gọi sau mỗi lần đổi số lượng (đã hoãn), nên trả lại `side` và `wptAmount` để màn hình
- * bỏ phản hồi đã cũ.
- */
 export async function previewTrade(input: unknown): Promise<Result<TradePreviewView>> {
   const parsed = previewPurchaseSchema.safeParse(input);
   if (!parsed.success) {
@@ -325,17 +254,12 @@ export async function previewTrade(input: unknown): Promise<Result<TradePreviewV
   const { chain, investorWallet, side } = parsed.data;
 
   try {
-    // Quyền `order:place` được kiểm trong `previewPurchase`; vai khác nhận FORBIDDEN tại đó.
-    // Truyền NGUYÊN input, không truyền `parsed.data`: schema đã đổi số lượng sang `bigint`, đưa vào
-    // lần parse thứ hai của `previewPurchase` thì bị từ chối là sai dạng.
     const preview = await previewPurchase(input);
     if (!preview.ok) return preview;
 
     const ledger = getLedger(chain);
     const role = await currentRole();
     const actorId = await currentActorId(role);
-    // FIX-01 D3: hồ sơ của ví qua MỘT nguồn (`resolveWalletOwner`), so bằng mã hồ sơ. Ví không thuộc
-    // phiên đã bị `previewPurchase` chặn ở trên (WALLET_NOT_BOUND) nên không còn câu riêng cho nó.
     const investorProfile = await resolveWalletOwner(chain, investorWallet);
     const profileBelongsToSession = investorProfile?.actorId === actorId;
     const [whitelisted, frozen, settling, spv, projects] = await Promise.all([
@@ -386,11 +310,6 @@ export async function previewTrade(input: unknown): Promise<Result<TradePreviewV
   }
 }
 
-/**
- * Cờ "đang tất toán" của chuỗi, hoặc `null` khi chuỗi CHƯA CÓ cờ đó (EVM: chờ SC-04 quyết cờ nằm
- * ở hợp đồng nào). Chủ dự án chốt 20/10/2026 (FE-05): chưa có cờ thì xem trước dựa vào trạng thái
- * dự án, không chặn cả màn giao dịch. Chỉ bắt đúng lỗi "chưa hiện thực"; lỗi RPC vẫn nổ ra.
- */
 async function settlementModeOrUnknown(ledger: ILedgerPort): Promise<boolean | null> {
   try {
     return await ledger.isSettlementMode();
@@ -435,13 +354,8 @@ function tokenCondition(
   return condition('token', true, `${project.tokenSymbol} đã phát hành và đang mở giao dịch.`);
 }
 
-// =============================================================================
-//  CHI TIẾT LỆNH: thông tin lệnh, năm bước, nhật ký kiểm toán của lệnh
-// =============================================================================
-
 const orderDetailSchema = z.object({
   chain: chainSchema,
-  /** Bắt buộc với vai không có `order:read:all`: `listOrders` quyết định, không phải ở đây. */
   investorWallet: walletSchema.optional(),
   orderId: z.string().trim().pipe(z.uuid('Mã lệnh phải là UUID.')),
 });
@@ -459,17 +373,8 @@ export interface OrderDetailView {
   audit: OrderAuditEntry[];
 }
 
-/** Số dòng sổ kiểm toán quét để tìm nhật ký của một lệnh: bằng giới hạn giữ dòng của bản bộ nhớ. */
-// ponytail: sổ kiểm toán chưa có cột mã lệnh nên lọc theo chuỗi chi tiết trong 500 dòng mới nhất; lệnh cũ hơn thì nhật ký rỗng, cần cột `orderId` ở AuditLog khi sổ lớn
 const AUDIT_SCAN_LIMIT = 500;
 
-/**
- * Chi tiết một lệnh cho màn Quản lý lệnh.
- *
- * Phạm vi xem đi qua CHÍNH `listOrders` (lọc theo ví ở tầng nghiệp vụ, BE-14 việc 12): nhà đầu tư
- * dò mã lệnh của ví khác nhận `ORDER_STATE` "không tìm thấy", không nhận lệnh đó. Nhật ký kiểm toán
- * chỉ trả sau khi lệnh đã qua cổng đó.
- */
 export async function getOrderDetail(input: unknown): Promise<Result<OrderDetailView>> {
   const parsed = orderDetailSchema.safeParse(input);
   if (!parsed.success) {

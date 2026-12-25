@@ -13,7 +13,6 @@ interface IReentrantVault {
     ) external;
 }
 
-/** @notice Module độc hại chỉ dùng để chứng minh settleBuy chống gọi lồng. */
 contract ReentrantModule is IERC3643Module {
     IReentrantVault public immutable vault;
     bytes32 public orderRef;

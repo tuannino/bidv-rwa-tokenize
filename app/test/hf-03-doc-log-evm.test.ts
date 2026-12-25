@@ -8,14 +8,6 @@ import { resetServerEnvCache } from '@/lib/config/env';
 import { createEvmLedger } from '@/lib/ledger/evm.adapter';
 import type { ISigner } from '@/lib/signer';
 
-/**
- * HF-03: đọc lịch sử vault trên Sepolia hỏng vì RPC chính (Alchemy gói miễn phí) từ chối `eth_getLogs`
- * rộng hơn 10 block (đo ngày 21/10/2026: mã -32600 "Under the Free tier plan, you can make eth_getLogs
- * requests with up to a 10 block range").
- *
- * Máy chủ JSON-RPC giả dưới đây hành xử như vậy: khoảng quét quá `MAX_RANGE` block thì trả đúng lỗi đó.
- * Không gọi mạng thật.
- */
 const MAX_RANGE = 10n;
 const LATEST = BigInt(addressBook.evm?.deployBlock ?? 0) + 35n;
 
@@ -143,13 +135,10 @@ describe('HF-03: đọc sự kiện EVM qua RPC riêng, theo từng đoạn bloc
     await expect(ledger.vaultPeriodCloses(10)).resolves.toEqual([]);
 
     const scans = calls.filter((call) => call.method === 'eth_getLogs').map((call) => call.params[0] as { fromBlock: string; toBlock: string });
-    // Lần đầu index từ deploy block tới mốc xác nhận, đồng thời giữ lại phần đuôi chưa xác nhận.
-    // Lần hai chỉ đọc lại phần đuôi 12 block; tổng cộng 4 + 2 đoạn.
     expect(scans.length).toBe(6);
     expect(BigInt(scans[0]!.fromBlock)).toBe(BigInt(addressBook.evm!.deployBlock!));
     const end = (scan: { toBlock: string }) => (scan.toBlock === 'latest' ? LATEST : BigInt(scan.toBlock));
     for (const scan of scans) expect(end(scan) - BigInt(scan.fromBlock) + 1n).toBeLessThanOrEqual(MAX_RANGE);
-    // Mỗi lượt chốt một head cố định, không trộn dữ liệu từ block mới sinh giữa lúc quét.
     expect(scans.filter((scan) => scan.toBlock === 'latest')).toHaveLength(0);
     expect(calls.filter((call) => call.method === 'eth_getBlockByNumber')).toHaveLength(1);
   });

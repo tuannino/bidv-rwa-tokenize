@@ -3,12 +3,6 @@ import { createWalletClient, http, type Hex } from 'viem';
 import { hardhat } from 'viem/chains';
 import type { PermitPreparationView } from '@/lib/bank/purchase.service';
 
-/**
- * Ký typed data permit do máy chủ chuẩn bị, bằng TÀI KHOẢN MẶC ĐỊNH CỦA NÚT HARDHAT (FE-05 QĐ-C).
- *
- * Nút ký hộ qua `eth_signTypedData_v4` với tài khoản mở sẵn, đúng phương thức ví trình duyệt dùng;
- * test không cầm khoá riêng nào. Số dạng chuỗi đổi về `bigint` y như màn hình làm trước khi ký.
- */
 export async function signPreparedPermit(
   rpcUrl: string,
   owner: Hex,
@@ -36,10 +30,6 @@ export async function signPreparedPermit(
   return { value: prepared.value, deadline: prepared.deadline, nonce: prepared.nonce, signature };
 }
 
-/**
- * Đường đầy đủ của nhà đầu tư trên chain thật: chuẩn bị, ký bằng nút, đặt lệnh. Trả cả chữ ký để
- * ca kiểm có thể gửi lại hoặc dùng chữ ký đó theo cách khác.
- */
 export async function placeSignedOrder(
   rpcUrl: string,
   input: { investorWallet: Hex; side: 'BUY' | 'SELL'; wptAmount: string; clientRequestId?: string },

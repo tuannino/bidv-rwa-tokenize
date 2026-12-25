@@ -2,18 +2,6 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { MOCK_VAULT_ADDRESS } from '../../packages/shared/src/mock-vault';
 import { formatAmount } from '../src/lib/format';
 
-/**
- * E2E màn Lập lệnh và Phê duyệt lệnh (FE-22).
- *
- * Một chuỗi nối tiếp trên cùng máy chủ e2e (chuỗi `mock`, lưu trong bộ nhớ): Giao dịch viên lập
- * yêu cầu tạo token, Kiểm soát viên mở hàng chờ rồi chấp nhận, số liệu nguồn cung và nhật ký đổi
- * theo. Ca tự duyệt (ca 8) cần đổi MÃ TÀI KHOẢN, thứ máy chủ e2e cố định bằng biến môi trường, nên
- * kiểm ở `test/maker-checker-ui.test.ts`.
- *
- * Không chốt cứng tổng cung: các tệp e2e khác chạy trên cùng máy chủ và có thể đã phát hành.
- */
-
-// BE-13 QĐ-G: Mint đầu trên mock vào vault logic (trước BE-13 là ví NB001, Hardhat account #4).
 const SPV = MOCK_VAULT_ADDRESS;
 const AMOUNT = 1234;
 
@@ -27,7 +15,6 @@ async function actAs(context: BrowserContext, baseURL: string, role: 'TELLER' | 
 const mintCard = (page: Page) => page.getByLabel('Thẻ tạo token');
 const burnCard = (page: Page) => page.getByLabel('Thẻ huỷ token');
 
-/** Số trong một ô của khối thông tin token, bỏ dấu chấm hàng nghìn. */
 async function infoNumber(page: Page, scope: ReturnType<typeof mintCard>, label: string) {
   const text = await scope.locator('dt', { hasText: label }).locator('xpath=following-sibling::dd').innerText();
   return BigInt(text.replace(/\D/g, '') || '0');
@@ -50,7 +37,6 @@ test.describe.serial('Lập lệnh và Phê duyệt lệnh', () => {
     await expect(page.getByRole('heading', { name: 'Lập lệnh' })).toBeVisible();
 
     const card = mintCard(page);
-    // Ca 1: nhập ký hiệu thì khối thông tin token tự đổ đủ chỉ tiêu.
     await card.getByLabel('Mã hoặc ký hiệu token').fill('wpt');
     const info = card.getByLabel('Khối thông tin token');
     for (const label of [
@@ -73,7 +59,6 @@ test.describe.serial('Lập lệnh và Phê duyệt lệnh', () => {
     if (await wallet.isEditable()) await wallet.fill(SPV);
     await card.getByLabel('Lý do').fill('Phát hành đợt e2e');
 
-    // Ca 2: vượt trần còn lại thì nút gửi khoá, khối kiểm tra nêu đúng điều kiện trượt.
     await card.getByLabel('Số lượng').fill('999999999999');
     const checks = card.getByLabel('Khối kiểm tra trước khi lập');
     await expect(checks.locator('[data-check="cap"]')).toHaveAttribute('data-passed', 'false');
@@ -82,7 +67,6 @@ test.describe.serial('Lập lệnh và Phê duyệt lệnh', () => {
     await expect(submit).toBeDisabled();
     await expect(card.getByTestId('mint-block-reason')).toContainText(/Không vượt trần còn lại/);
 
-    // Trong trần thì mọi điều kiện đạt, nút mở.
     await card.getByLabel('Số lượng').fill(String(AMOUNT));
     await expect(checks.locator('[data-check="cap"]')).toHaveAttribute('data-passed', 'true');
     await expect(submit).toBeEnabled();
@@ -90,7 +74,6 @@ test.describe.serial('Lập lệnh và Phê duyệt lệnh', () => {
     const badge = page.getByRole('link', { name: /Lập lệnh/ }).getByLabel(/việc đang chờ/);
     const draftBefore = Number(await badge.innerText());
 
-    // Ca 3: gửi xong có thông báo, yêu cầu ở trạng thái chờ duyệt, số việc chờ tăng.
     await submit.click();
     await expect(card.getByRole('status')).toContainText(/Đã gửi yêu cầu tạo 1\.234 WPT/);
     await expect(card.getByRole('status')).toContainText(/chờ Kiểm soát viên duyệt/);
@@ -114,9 +97,7 @@ test.describe.serial('Lập lệnh và Phê duyệt lệnh', () => {
     const warning = card.getByRole('alert');
     await expect(warning).toContainText(/TOÀN BỘ nguồn cung/);
     await expect(warning.getByLabel('Tôi xác nhận huỷ toàn bộ nguồn cung')).not.toBeChecked();
-    // Tự điền số lượng bằng tổng cung máy chủ trả.
     const total = await infoNumber(page, card.getByLabel('Khối thông tin token'), 'Tổng cung hiện tại');
-    // UIUX-01 A1: ô số lượng hiện có dấu chấm hàng nghìn.
     await expect(card.getByLabel('Số lượng')).toHaveValue(formatAmount(total));
     await expect(card.getByRole('button', { name: /Gửi yêu cầu huỷ token/ })).toBeDisabled();
   });
@@ -141,7 +122,6 @@ test.describe.serial('Lập lệnh và Phê duyệt lệnh', () => {
     await expect(page.getByRole('heading', { name: 'Phê duyệt lệnh' })).toBeVisible();
     await expect(page.getByLabel('Đang chờ duyệt')).not.toContainText('—');
 
-    // Hàng chờ có ô tìm kiếm và bộ lọc trạng thái, mặc định đang chờ duyệt.
     const queue = page.getByLabel('Hàng chờ tạo token');
     await expect(queue.getByLabel('Trạng thái')).toHaveValue('PENDING');
     await queue.getByLabel('Tìm kiếm').fill(requestId.slice(0, 8));
@@ -154,7 +134,6 @@ test.describe.serial('Lập lệnh và Phê duyệt lệnh', () => {
     const timeline = page.getByLabel('Nhật ký');
     await expect(timeline.locator('li')).toHaveCount(1);
 
-    // Ca 6: chưa nhập lý do thì nút từ chối khoá.
     const reject = actions.getByRole('button', { name: 'Từ chối' });
     await expect(reject).toBeDisabled();
     await expect(page.getByTestId('reject-block-reason')).toContainText(/Phải nhập lý do/);
@@ -163,7 +142,6 @@ test.describe.serial('Lập lệnh và Phê duyệt lệnh', () => {
     await actions.getByLabel('Lý do từ chối').fill('');
     await expect(reject).toBeDisabled();
 
-    // Ca 5: chấp nhận → hoàn tất, nguồn cung đổi, nhật ký thêm một dòng.
     await actions.getByRole('button', { name: 'Chấp nhận' }).click();
     await expect(actions.getByRole('status')).toContainText(/Đã chấp nhận/);
     await expect(actions).toContainText('Hoàn tất');

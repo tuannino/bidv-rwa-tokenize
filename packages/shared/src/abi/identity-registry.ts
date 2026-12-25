@@ -1,4 +1,3 @@
-/** ABI tối giản của sổ danh tính ERC-3643 PoC. */
 export const identityRegistryAbi = [
   {
     type: 'function',

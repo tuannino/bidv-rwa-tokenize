@@ -15,15 +15,6 @@ import { SettlementProgress } from '@/components/trading/settlement-progress';
 import { ORDER_STATUS_LABELS, SIDE_LABELS, isSettled } from '@/components/trading/gates';
 import { tradingStatusLabel } from '@/components/recall/gates';
 
-/*
- * Phần trình bày của màn Giao dịch token (FE-UX-04b QĐ-5): dời nguyên văn từ `investor-trade.tsx`, chỉ thêm `export`.
- * Không gọi action, không có state hay effect.
- */
-
-/**
- * Câu xác nhận chữ ký trên chain thật (FE-05 QĐ-I): số và token sẽ ký, giờ hết hạn, không tốn phí.
- * Ví sai mạng thì hiện ngay dải cảnh báo dùng chung, nút ký bị khoá theo `canSign`.
- */
 export function PermitNotice({
   prepared,
   preparing,
@@ -68,10 +59,6 @@ export function PermitNotice({
   );
 }
 
-/**
- * Một dòng nhãn, giá trị có kẻ ngăn. `mono`: giá trị là số (`tabular-nums font-semibold`); `valueClassName` nối thêm
- * vào lớp của `dd`. `dt`, `dd` giữ là anh em trong một `div` (e2e đọc `dd` ngay sau `dt`).
- */
 export function Row({
   label,
   mono,
@@ -105,7 +92,6 @@ export function OrderSummary({
   balances: TradeContextView['balances'];
 }) {
   return (
-    // Thẻ nền xanh: `tile-hl` không đổi `--card`, `--border`, nên đặt lại để đường kẻ đọc được.
     <Card tone="hl" aria-label="Tóm tắt lệnh" className="[--card:var(--tile-hl-chip)] [--border:var(--tile-hl-chip)]">
       <CardHeader>
         <CardTitle className="flex items-center gap-2.5 text-base">
@@ -123,7 +109,6 @@ export function OrderSummary({
           <Row label="Tổng giá trị dự kiến" mono valueClassName="text-(--tile-hl-bar)">
             {total ? `${formatAmount(total)} VNDB` : 'Chưa có'}
           </Row>
-          {/* FIX-01 E1: ví chưa được định danh thì máy chủ không trả số dư; không hiện số cũ. */}
           <Row label="Token đang giữ" mono>{balances ? formatAmount(balances.wpt) : 'Không có'}</Row>
           <Row label="Số dư VNDB" mono>{balances ? formatAmount(balances.vndb) : 'Không có'}</Row>
         </dl>

@@ -10,13 +10,6 @@ import { SellerOverviewBody } from '@/components/seller/seller-overview-body';
 import { useSellerOverview } from '@/components/seller/use-seller-overview';
 import { TokenScopeSelect } from '@/components/token/token-scope-select';
 
-/**
- * Màn TỔNG QUAN NGƯỜI BÁN (FE-21 việc 1–7) — CHỈ ĐỌC.
- *
- * Mọi con số đến từ `getSellerOverview`; màn này chỉ định dạng, không cộng trừ gì (yêu cầu 16).
- * Không có nút nào thay đổi dữ liệu — hai nút tắt chỉ là liên kết.
- */
-
 export function SellerOverviewPage() {
   const { chain } = useSelectedChain();
   const { data, error, loading } = useSellerOverview();

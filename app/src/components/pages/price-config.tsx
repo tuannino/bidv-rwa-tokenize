@@ -29,22 +29,6 @@ import type { Result } from '@/lib/bank/result';
 import { useSelectedChain } from '@/lib/chains/use-selected-chain';
 import { TokenScopeSelect } from '@/components/token/token-scope-select';
 
-/**
- * Màn "Giá và phát hành" (FE-07).
- *
- * Hiệu năng: mở màn gọi ĐÚNG MỘT server action (`getPriceConfigOverviewAction`), bốn khối có kết
- * quả riêng; `canEdit` do máy chủ tính nên màn không gọi thêm gì để biết có hiện khối "Đổi giá".
- * Đổi giá xong thì tải lại bằng chính action đó.
- *
- * Mọi con số do máy chủ trả; màn chỉ định dạng. Đổi giá có hai lớp xác nhận: hộp "từ X sang Y"
- * luôn hiện; vượt ngưỡng thì máy chủ trả `fieldErrors.confirmLargeChange` và màn mở hộp thứ hai
- * bắt đánh dấu "Tôi đã kiểm số chữ số" rồi mới gửi lại với `confirmLargeChange: true`.
- *
- * FE-UX-02b: giá áp dụng là ô số liệu vàng (`Kpi au`) đầu thẻ "Giá phát hành", tổng cung trên chuỗi là
- * ô xanh đậm (`Kpi hl`) đầu thẻ "Tình trạng phát hành"; `effective-price` nằm TRONG giá trị của ô (test
- * so đúng chữ "X VNDB"). Cảnh báo, lỗi từng khối, phản hồi đổi giá dùng `Alert` giữ đúng `role`.
- */
-
 const vnd = (value: string) => BigInt(value).toLocaleString('vi-VN');
 const short = (value: string) => `${value.slice(0, 10)}…${value.slice(-6)}`;
 const when = (value: string | null) => (value ? new Date(value).toLocaleString('vi-VN') : 'chưa có');
@@ -69,7 +53,6 @@ function BlockTitle({ icon, children }: { icon: React.ReactNode; children: React
   );
 }
 
-/** Một dòng nhãn và giá trị; số căn phải, chữ số đều độ rộng. */
 function Row({ label, children, numeric }: { label: string; children: React.ReactNode; numeric?: boolean }) {
   return (
     <div className="flex min-w-0 items-baseline justify-between gap-3 border-b border-border/60 py-1.5 text-sm">
@@ -424,8 +407,6 @@ export function PriceConfigPage() {
   }, [chain, revision]);
 
   const reload = useCallback(() => setRevision((value) => value + 1), []);
-  // Tải lại sau khi đổi giá vẫn giữ số cũ trên màn tới khi có số mới: gỡ cả khối "Đổi giá" ra rồi
-  // dựng lại sẽ làm mất thông báo kết quả vừa hiện. Đổi chain thì bỏ số của chain cũ ngay.
   const result = loaded?.chain === chain ? loaded.result : null;
 
   return (

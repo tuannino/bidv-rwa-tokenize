@@ -12,8 +12,6 @@ import {
   type PaymentWithdrawStatus,
 } from './payment-withdraw.store.port';
 
-/** Lệnh rút VNDB của Nhà đầu tư trong Postgres (`USE_MOCK_DB=false`, FE-23). */
-
 interface PaymentWithdrawRow {
   id: string;
   chain: string;
@@ -140,7 +138,6 @@ export function createPostgresPaymentWithdrawStore(query: PgQuery = pgQuery): IP
     async transition({ id, from, to, submittedTxHash, completedTxHash, reason }) {
       assertPaymentWithdrawTransition(from, to);
       const terminal = !PAYMENT_WITHDRAW_PENDING_STATUSES.includes(to);
-      // MỘT câu có điều kiện trạng thái: về trạng thái cuối thì `activeWallet` về NULL cùng lúc.
       const rows = await mapPgConstraintError(() =>
         query<PaymentWithdrawRow>(
           `UPDATE "PaymentWithdrawRequest"

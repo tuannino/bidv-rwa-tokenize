@@ -10,14 +10,6 @@ import {
   type PaymentWithdrawRecord,
 } from './payment-withdraw.store.port';
 
-/**
- * Lệnh rút VNDB của Nhà đầu tư trong bộ nhớ (FE-23).
- *
- * ⚠️ Phải NGHIÊM NGẶT NGANG bản Postgres: ba ràng buộc duy nhất `(chain, fromWalletKey,
- * clientRequestId)`, `activeWallet`, `(chain, completedTxHash)` và chuyển có điều kiện trạng thái.
- * Thân mỗi hàm chạy đồng bộ giữa hai lần `await`, nên kiểm và ghi là nguyên tử.
- */
-
 const rows = (): PaymentWithdrawRecord[] => memoryState('paymentWithdraw', () => [] as PaymentWithdrawRecord[]);
 
 const newestFirst = (a: PaymentWithdrawRecord, b: PaymentWithdrawRecord) =>

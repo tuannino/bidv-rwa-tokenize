@@ -4,13 +4,6 @@ import { MOCK_VAULT_ADDRESS, SAMPLE_WALLETS, type ChainKey } from '@bidv/shared'
 import type { ILedgerPort, VaultWithdrawalReceipt } from '@/lib/ledger';
 import type { IVaultStore } from '@/lib/store';
 
-/**
- * BE-13 ca 8 đến 11 (QĐ-E, QĐ-F) và phần rút của ca 1, trên chain mock. Ca 7 (nút Hardhat thật) ở
- * `be-13-vault-evm.test.ts`.
- *
- * `getLedger` được bọc để đếm số lần gửi `withdraw` (chứng minh "không tự gửi lại") và để dựng biên
- * nhận thành công mà không có sự kiện khớp (ca 11).
- */
 const hooks: {
   withdrawCalls: bigint[];
   receiptOverride: ((txHash: string) => VaultWithdrawalReceipt | null) | null;
@@ -61,7 +54,6 @@ function actAs(role: string) {
   resetServerEnvCache();
 }
 
-// FIX-01 G3: ví nhận do Người bán chọn ở lệnh; mặc định đúng ví đang đặt trên vault (không đổi ví).
 const request = (
   input: Partial<{ amount: string; otp: string; clientRequestId: string; purpose: string; note: string; payoutWallet: string }> = {},
 ) =>
@@ -76,7 +68,6 @@ const request = (
     ...input,
   });
 
-/** Vault mock FIXED khoá 400 trên 1.000 VNDB: được rút 600; ví nhận NB001. */
 async function preparedVault(vndb = 1_000n) {
   actAs('CONTROLLER');
   const ledger = getLedger(CHAIN);
@@ -84,7 +75,6 @@ async function preparedVault(vndb = 1_000n) {
   await seedMockLedger({ paymentBalances: { [MOCK_VAULT_ADDRESS]: vndb } }, getMockLedgerStateStore(CHAIN));
   const saved = await saveVaultConfig({ chain: CHAIN, mode: 'FIXED', fixedLock: '400' });
   expect(saved.ok, saved.ok ? '' : saved.error).toBe(true);
-  // FIX-01 QĐ-8: Kiểm soát viên không còn đặt ví nhận; phần chuẩn bị đặt thẳng trên vault.
   await ledger.setVaultPayoutWallet(PAYOUT);
   actAs('SELLER');
   hooks.withdrawCalls = [];
@@ -113,8 +103,6 @@ afterEach(() => {
 });
 
 describe('BE-13 ca 1 (phần rút): chỉ SELLER tạo lệnh rút, chỉ CONTROLLER xử lý NEEDS_REVIEW', () => {
-  // "UNKNOWN", "", "null" là giá trị vai hỏng: `currentRole()` đưa về vai mặc định (TELLER, QĐ-A giữ
-  // nguyên), vai đó không có `vault:withdraw`. `can` với vai lạ kiểm ở rbac.test.ts.
   for (const role of ['CONTROLLER', 'TELLER', 'INVESTOR', 'UNKNOWN', '', 'null']) {
     it(`vai "${role}" tạo lệnh rút: FORBIDDEN, không gửi gì`, async () => {
       actAs(role);
@@ -278,7 +266,6 @@ describe('BE-13 ca 10: mất mã giao dịch', () => {
   it('đối soát chuyển NEEDS_REVIEW kèm đúng một ứng viên, KHÔNG tự COMPLETED, không gửi lại; lệnh mới bị chặn', async () => {
     const { lost, start } = await lostHash();
 
-    // Chưa quá thời gian chờ biên nhận: đối soát để yên.
     await reconcileWithdrawRequests({ chain: CHAIN });
     expect((await getVaultStore().findWithdrawRequest(lost.id))?.status).toBe('SENDING');
 
@@ -290,7 +277,6 @@ describe('BE-13 ca 10: mất mã giao dịch', () => {
     expect(review?.reason).toContain('1 sự kiện Withdrawn ứng viên');
     expect(hooks.withdrawCalls).toEqual([300n]);
 
-    // Idempotent: chạy lại không thêm audit.
     const count = (await audits('vault:reconcile')).filter((row) => row.outcome === 'FAILURE').length;
     await reconcileWithdrawRequests({ chain: CHAIN });
     expect((await audits('vault:reconcile')).filter((row) => row.outcome === 'FAILURE').length).toBe(count);
@@ -316,7 +302,6 @@ describe('BE-13 ca 10: mất mã giao dịch', () => {
       ? ((await listWithdrawReviews({ chain: CHAIN })) as { data: { candidates: { txHash: string }[] }[] }).data[0]!.candidates
       : [];
 
-    // Mã của giao dịch khác (giao dịch cấu hình) bị từ chối.
     const configTx = (await getStore().listTxns({ chain: CHAIN, limit: 50 })).find((txn) => txn.operation.startsWith('vault:set'))!;
     const wrong = await resolveWithdrawRequest({ chain: CHAIN, id: lost.id, outcome: 'COMPLETED', txHash: configTx.txHash });
     expect(wrong.ok).toBe(false);
@@ -385,7 +370,6 @@ describe('BE-13 ca 11: biên nhận thành công nhưng không có sự kiện k
   });
 });
 
-/** Ràng buộc của bảng lệnh rút ở chính tầng lưu trữ: bản bộ nhớ nghiêm ngang Postgres (ca 9). */
 function withdrawStoreContract(label: string, makeStore: () => IVaultStore, chain: ChainKey) {
   describe(`BE-13 ca 9: ràng buộc WithdrawRequest, ${label}`, () => {
     let store: IVaultStore;
@@ -497,7 +481,6 @@ describe.skipIf(!TEST_DATABASE_URL)('Postgres thật (database riêng của tệ
     process.env.USE_MOCK_DB = 'false';
     resetServerEnvCache();
     resetStoreCache();
-    // USE_MOCK_DB=false đưa cả MockLedgerState vào Postgres: dựng lại vault mock trên database riêng này.
     await preparedVault();
     const results = await Promise.all([request({ amount: '400' }), request({ amount: '400' })]);
     expect(results.filter((result) => result.ok)).toHaveLength(1);

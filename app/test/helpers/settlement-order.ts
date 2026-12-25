@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ILedgerPort, SettlementOrder } from '@/lib/ledger/ledger.port';
 
-/** Dựng đầu vào cổng khớp lệnh với giá hiện tại; test có thể ghi đè để kiểm giá sai/trùng mã. */
 export async function settlementOrder(
   ledger: ILedgerPort,
   investor: string,

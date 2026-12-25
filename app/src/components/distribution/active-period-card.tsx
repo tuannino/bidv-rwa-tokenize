@@ -10,7 +10,6 @@ import { amount, APPROVAL_STATUS, PERIOD_STATUS, VAULT_STATUS } from './display'
 import { approvalStatusTone, periodStatusTone, vaultCloseStatusTone } from './status-tone';
 import { TxLink } from './tx-link';
 
-/** Ô khoá và giá trị của thẻ (FE-UX-03b: thay `Metric`); lưới tự chia cột tối thiểu 190 px. */
 function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
   return (
     <div className="space-y-1.5 rounded-[14px] bg-muted/60 px-3.5 py-3">
@@ -20,14 +19,8 @@ function Field({ label, children, className }: { label: string; children: React.
   );
 }
 
-/** Chữ thay cho nhãn khi trạng thái rỗng: chữ thường, không dựng `Badge` (FE-UX-03b QĐ-4). */
 const none = (text: string) => <span className="font-normal text-muted-foreground">{text}</span>;
 
-/**
- * Thẻ "Kỳ hoạt động" (FE-UX-03b QĐ-10): dời từ `distribution-approval.tsx`. Chỉ nhận dữ liệu và callback,
- * không gọi action, không có effect; trang giữ hai callback (mở hộp duyệt lại, tiếp tục chia). Điều kiện hiện
- * nút, `disabled`, `aria-label`, `role` giữ như trước; chỉ đổi vỏ (nhãn trạng thái có sắc, ghi chú `Alert`).
- */
 export function ActivePeriodCard({
   chain,
   active,

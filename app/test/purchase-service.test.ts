@@ -4,28 +4,7 @@ import type { ILedgerPort, SettlementOrder, TxResult } from '@/lib/ledger/ledger
 import { settlementOrder } from './helpers/settlement-order';
 import { bindWalletForTest } from './helpers/wallet-binding';
 
-/**
- * Nghiệp vụ lệnh mua WPT — chín ca ở `tasks.md` bước 7.
- *
- * Chạy trên chain `mock`: adapter mock mô phỏng đúng ràng buộc tuân thủ của contract thật
- * (BE-01), nên test không cần RPC mà vẫn không dễ tính hơn chuỗi.
- *
- * ---------------------------------------------------------------------------------------
- *  VÌ SAO PHẢI BỌC `@/lib/ledger`
- *
- *  Ca 7.6 cần một lần khớp lệnh THẤT BẠI SAU khi bốn phép kiểm đã đạt. Trên mock thì tình
- *  huống đó không dựng được bằng cách nạp trạng thái: bốn phép kiểm đọc đúng những điều
- *  kiện mà `executePurchase` kiểm lại, nên hễ bốn phép đạt là `executePurchase` thành công.
- *  Đó là tính chất TỐT của thiết kế, nhưng nó khiến nhánh `FAILED` không có đường vào.
- *
- *  Vỏ bọc dưới đây mặc định chuyển tiếp nguyên vẹn sang adapter thật; chỉ khi test bật cờ
- *  thì `executePurchase`/`waitReceipt` mới hỏng theo kịch bản. Nhờ vậy tám ca còn lại vẫn
- *  chạy trên adapter thật, không phải trên một bản giả.
- * ---------------------------------------------------------------------------------------
- */
-
 const fault = vi.hoisted(() => ({
-  /** Các lỗi cố ý để kiểm cửa đối soát R5 ở mọi giai đoạn gửi/chờ. */
   mode: null as
     | null
     | 'throw'
@@ -35,13 +14,9 @@ const fault = vi.hoisted(() => ({
     | 'settled-tx-unknown'
     | 'settlement-lookup-throws'
     | 'balance-drops-before-auto-settle'
-    // HF-05: giao dịch đã gửi (chuỗi mock đã ghi), nhưng biên nhận chưa có và tra sự kiện chưa
-    // thấy: như RPC đọc log đi sau, hoặc giao dịch còn nằm chờ. Ba biến thể: biên nhận PENDING,
-    // chờ biên nhận ném lỗi, và biên nhận FAILED thật (revert) cho nhánh kết thúc.
     | 'receipt-pending'
     | 'receipt-pending-throws'
     | 'receipt-reverted',
-  /** Đếm số lần `executePurchase` thực sự được gọi — chốt của ca 7.7. */
   sendCount: 0,
   paymentBalanceReads: 0,
 }));
@@ -74,7 +49,6 @@ vi.mock('@/lib/ledger', async (importOriginal) => {
             );
           }
           if (fault.mode === 'receipt-failed') {
-            // Gửi được: có mã giao dịch thật, nhưng chuỗi sẽ trả về FAILED.
             return { txHash: `0x${'f'.repeat(64)}`, status: 'PENDING' };
           }
           if (fault.mode === 'throw-after-settle') {
@@ -83,7 +57,6 @@ vi.mock('@/lib/ledger', async (importOriginal) => {
           }
           return real.executePurchase(order);
         },
-        // BE-14 — cùng kịch bản hỏng cho chiều bán, cùng bộ đếm số lần gửi.
         async executeSale(order: SettlementOrder): Promise<TxResult> {
           fault.sendCount += 1;
           if (fault.mode === 'throw') {
@@ -144,7 +117,6 @@ const {
   previewPurchase,
 } = await import('@/lib/bank/purchase.service');
 
-/** Giữ các ca lịch sử tập trung vào điều chúng kiểm; ca BE-17 truyền mã cố định riêng. */
 async function placeOrder(input: unknown) {
   if (typeof input !== 'object' || input === null || 'clientRequestId' in input) {
     return placeOrderService(input);
@@ -157,13 +129,6 @@ const BOB = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';
 const SPV = '0x90F79bf6EB2c4f870365E785982E1f101E93b906';
 
 const CHAIN = 'mock';
-/**
- * Giá bán mặc định, ĐỌC TỪ NGUỒN DUY NHẤT `lib/config/issue-terms.ts` (BE-04 việc 16).
- *
- * Giá ở đây là DỮ LIỆU: các ca dưới nhân nó với số lượng để dựng số dư VNDB và mức uỷ quyền, rồi
- * đối chiếu `vndAmount` của lệnh. Không ca nào phát biểu "giá phải bằng 100.000", nên gõ lại con
- * số sẽ làm chúng đỏ khi ngân hàng đổi giá mặc định — đỏ vì một lý do chúng không kiểm.
- */
 const PRICE = BigInt(WPT_ISSUE_PRICE_VND);
 
 function actAs(role: string) {
@@ -171,13 +136,6 @@ function actAs(role: string) {
   resetServerEnvCache();
 }
 
-/**
- * Dựng bối cảnh: SPV và nhà đầu tư đã KYC, nguồn cung đã phát hành vào ví SPV,
- * nhà đầu tư có VNDB và đã cấp ủy quyền.
- *
- * `seedMockLedger` nạp VNDB và mức ủy quyền — hai thứ mà `ILedgerPort` chỉ ĐỌC chứ không
- * tạo ra (ở chuỗi thật là `VNDToken.mint` và `approve` từ ví nhà đầu tư).
- */
 async function seedReadyToBuy(options?: {
   supply?: bigint;
   vndb?: bigint;
@@ -196,12 +154,6 @@ async function seedReadyToBuy(options?: {
   return ledger;
 }
 
-/**
- * Cấp ĐỦ điều kiện mua cho một nhà đầu tư thứ hai.
- *
- * KHÔNG gọi `seedReadyToBuy` lần nữa: `mintInitialSupply` chỉ chạy được một lần cho cả dự
- * án (R1.3), lần hai bị hợp đồng từ chối. Ví thứ hai chỉ cần KYC và tiền.
- */
 async function fundInvestor(investor: string, amount = 10_000_000n) {
   await getLedger(CHAIN).whitelist(investor);
   seedMockLedger({
@@ -210,19 +162,9 @@ async function fundInvestor(investor: string, amount = 10_000_000n) {
   });
 }
 
-/**
- * Ba cách một lệnh ĐÃ ĐẶT mất điều kiện trước khi khớp.
- *
- * Từ BE-03, `placeOrder` kiểm điều kiện TRƯỚC khi tạo bản ghi, nên không còn đặt được một
- * lệnh vốn đã thiếu điều kiện — và đó là chủ đích của BE-03. Ca "khớp lệnh bị từ chối" vì
- * thế phải dựng đúng như ngoài đời: đặt lệnh lúc đủ điều kiện, rồi điều kiện đổi trước khi
- * khớp. Bảng này là nguồn duy nhất của ba tình huống đó, dùng cho cả ca 7.2/7.3/7.4 và cho
- * ca "hai đường kiểm không lệch nhau".
- */
 const DEGRADATIONS = [
   {
     name: 'nhà đầu tư rút hết VNDB sau khi đặt lệnh',
-    /** Hạ điều kiện SAU khi lệnh đã ở PLACED. */
     degrade: async () => {
       seedMockLedger({ paymentBalances: { [ALICE]: 0n } });
     },
@@ -241,8 +183,6 @@ const DEGRADATIONS = [
   },
   {
     name: 'tồn WPT ở ví SPV tụt xuống dưới số đã đặt',
-    // `burn` là đường duy nhất hạ tồn của ví SPV mà không phải khớp một lệnh khác:
-    // `seedMockLedger` chỉ nạp được số dư VNDB, không nạp số dư WPT.
     degrade: async () => {
       await getLedger(CHAIN).burn(SPV, 998n);
     },
@@ -252,13 +192,6 @@ const DEGRADATIONS = [
   },
 ] as const;
 
-/**
- * Dựng một lệnh PLACED để kiểm riêng đường can thiệp lịch sử.
- *
- * Từ BE-17, API đặt lệnh thật tự quyết toán ngay nên không thể dùng nó để chuẩn bị một lệnh
- * đang chờ rồi mới thay đổi điều kiện. Store là seam đúng để mô phỏng tiến trình chết ngay sau
- * lúc tạo bản ghi; các ca của `placeOrder` phía trên vẫn đi qua API thật.
- */
 async function placeAsInvestor(
   wptAmount: string,
   investor = ALICE,
@@ -278,24 +211,16 @@ async function placeAsInvestor(
   return placed.id;
 }
 
-/**
- * Cấu trúc state của các bản lưu trữ bộ nhớ — chỉ dùng để giả lập thời gian trong test.
- *
- * Một khoá `globalThis` duy nhất (`memory.state.ts`) chia theo vùng; lệnh mua nằm ở vùng
- * `order` do `memory.order.store.ts` khai.
- */
 interface MemoryStoreShape {
   __bidvMemoryStores__?: { order?: { orders: { createdAt: string }[] } };
 }
 
-/** Đẩy `createdAt` của một lệnh về mốc chỉ định, để thử nhánh hết hạn mà không phải chờ. */
 function makeOrderStale(index: number, createdAt: string): void {
   const orders = (globalThis as MemoryStoreShape).__bidvMemoryStores__?.order?.orders;
   if (!orders?.[index]) throw new Error(`không có lệnh ở vị trí ${index} trong store bộ nhớ`);
   orders[index].createdAt = createdAt;
 }
 
-/** Ảnh chụp số dư hai bên, để so trước/sau. */
 async function snapshotBalances(investor = ALICE) {
   const ledger = getLedger(CHAIN);
   return {
@@ -324,9 +249,6 @@ afterEach(() => {
   resetStoreCache();
 });
 
-// =============================================================================
-//  ĐẶT LỆNH
-// =============================================================================
 describe('placeOrder', () => {
   it('bắt buộc clientRequestId đúng dạng UUID', async () => {
     await seedReadyToBuy();
@@ -405,7 +327,6 @@ describe('placeOrder', () => {
   it('hai ví được dùng cùng mã yêu cầu mà không va chạm', async () => {
     await seedReadyToBuy();
     await fundInvestor(BOB);
-    // FIX-01: ví thứ hai phải được ngân hàng gắn cho hồ sơ phiên mới đặt được lệnh.
     await bindWalletForTest(CHAIN, BOB, 'NDT001');
     const clientRequestId = crypto.randomUUID();
     const [alice, bob] = await Promise.all([
@@ -436,7 +357,6 @@ describe('placeOrder', () => {
     expect(result.data.status).toBe('COMPLETED');
     expect(result.data.wptAmount).toBe('7');
     expect(result.data.vndAmount).toBe((7n * PRICE).toString());
-    // Chuỗi, không phải number: uint256 vượt Number.MAX_SAFE_INTEGER là mất chính xác.
     expect(typeof result.data.vndAmount).toBe('string');
     expect(result.data.txHash).toMatch(/^0x/);
   });
@@ -495,9 +415,6 @@ describe('placeOrder', () => {
       orderId: victimId,
     });
 
-    // FE-05 QĐ-F: schema đặt lệnh là schema CHẶT, nên trường lạ `orderId` không còn bị lặng lẽ bỏ qua
-    // mà làm cả yêu cầu bị loại. Ranh giới BE-17 giữ nguyên và chặt hơn: lệnh nạn nhân không bị đụng,
-    // không giao dịch nào được gửi.
     expect(result).toMatchObject({ ok: false, code: 'VALIDATION' });
     expect((await getOrderStore().findOrder(victimId))?.status).toBe('CHECKING');
     expect(fault.sendCount).toBe(0);
@@ -552,14 +469,6 @@ describe('placeOrder', () => {
     }
   });
 
-  // ===========================================================================
-  //  BE-03 — CHẶN LỆNH RÁC: thiếu điều kiện thì KHÔNG tạo bản ghi
-  // ===========================================================================
-  /**
-   * Điểm cốt lõi của cả ba ca dưới đây là "sổ lệnh vẫn TRỐNG", không phải "có trả về lỗi".
-   * Chỉ kiểm mã lỗi thì test vẫn xanh khi lệnh được tạo rồi bị từ chối ngay sau đó — đúng
-   * cái hành vi mà BE-03 dựng để bỏ đi.
-   */
   async function expectNotPlaced(wptAmount: string, code: string, reasonPattern: RegExp) {
     const result = await placeOrder({ chain: CHAIN, investorWallet: ALICE, wptAmount });
 
@@ -570,19 +479,12 @@ describe('placeOrder', () => {
 
     expect(await getOrderStore().listOrders({}), 'không được tạo bản ghi lệnh nào').toHaveLength(0);
 
-    // Không có bản ghi lệnh thì sổ kiểm toán là dấu vết DUY NHẤT còn lại của lần đặt lệnh
-    // bị từ chối. Thiếu nó là mất hẳn việc đã xảy ra.
     const audit = await getStore().listAudit({ limit: 20 });
     const rejected = audit.find((e) => e.action === 'order:place' && e.outcome === 'FAILURE');
     expect(rejected?.detail).toMatch(reasonPattern);
   }
 
   it('thiếu số dư VNDB thì KHÔNG tạo lệnh', async () => {
-    // Đủ ủy quyền nhưng không đủ tiền: tách hai điều kiện để chắc chắn phép kiểm nào chạy.
-    //
-    // `PRICE - 1n` chứ không phải một con số tuyệt đối: điều ca này dựng là tình huống THIẾU TIỀN,
-    // và một con số cố định chỉ còn thiếu khi giá mặc định đủ lớn. Ở giá nhỏ nó thành DƯ tiền, lúc
-    // đó ca kiểm đỏ vì tình huống nó cần đã bốc hơi — không phải vì mã sai.
     await seedReadyToBuy({ vndb: PRICE - 1n, allowance: 10_000_000n });
 
     await expectNotPlaced('1', 'INSUFFICIENT_PAYMENT_BALANCE', /Số dư VNDB không đủ/);
@@ -600,14 +502,7 @@ describe('placeOrder', () => {
     await expectNotPlaced('4', 'INSUFFICIENT_SUPPLY', /không đủ WPT/);
   });
 
-  /**
-   * Ca này TRƯỚC BE-03 nằm ở `executeOrder`. Chuyển sang đây vì sau BE-03 nó KHÔNG CÒN ĐẠT
-   * ĐƯỢC ở đó: lệnh chỉ tồn tại khi đã phát hành nguồn cung, mà nguồn cung phát hành rồi
-   * thì không thu lại được — tức `spvWallet()` không bao giờ trả `null` khi đã có lệnh.
-   * Phép kiểm vẫn còn nguyên trong bộ kiểm, chỉ đổi chỗ bắt được nó.
-   */
   it('chưa phát hành nguồn cung thì KHÔNG tạo lệnh, mã INSUFFICIENT_SUPPLY', async () => {
-    // Không gọi mintInitialSupply -> `spvWallet()` trả null, không có ví nào để đọc tồn.
     await getLedger(CHAIN).whitelist(ALICE);
     seedMockLedger({
       paymentBalances: { [ALICE]: 10_000_000n },
@@ -618,11 +513,7 @@ describe('placeOrder', () => {
   });
 });
 
-// =============================================================================
-//  BE-03 — XEM TRƯỚC ĐIỀU KIỆN MUA
-// =============================================================================
 describe('previewPurchase', () => {
-  /** Ảnh chụp mọi thứ xem trước KHÔNG được phép chạm tới. */
   async function snapshotStore() {
     return {
       orders: await getOrderStore().listOrders({}),
@@ -640,11 +531,8 @@ describe('previewPurchase', () => {
     if (!result.ok) return;
     expect(result.data.canPlaceOrder).toBe(true);
     expect(result.data.blockers).toEqual([]);
-    // Khớp BÁO GIÁ của ledger, không phải một con số gõ lại trong test.
     expect(result.data.vndAmount).toBe((await ledger.quotePurchase(3n)).toString());
     expect(result.data.wptAmount).toBe('3');
-    // Cả bốn phép kiểm đều đã chạy và đều đạt. Phép kiểm giá KHÔNG chạy: chưa có lệnh nào
-    // nên không có giá cũ để so.
     expect(result.data.checks.map((c) => c.id)).toEqual([
       'paymentBalance',
       'allowance',
@@ -654,13 +542,7 @@ describe('previewPurchase', () => {
     expect(result.data.checks.every((c) => c.ok)).toBe(true);
   });
 
-  /**
-   * Ca 2 — ba tình huống thiếu điều kiện. Kiểm đúng `blockers`, và kiểm luôn rằng xem trước
-   * không hề tạo lệnh: đây là đường mà FE-05 gọi liên tục trong lúc người dùng gõ.
-   */
   it('ca 2a — thiếu số dư VNDB: blockers đúng, có howToFix và actual/required', async () => {
-    // Thiếu ĐÚNG 1 VNDB so với giá một WPT. Suy từ `PRICE` chứ không gõ `99_999n`: con số tuyệt
-    // đối chỉ thiếu 1 khi giá mặc định còn là 100.000, còn phần thiếu là điều ca này thật sự kiểm.
     const shortfall = 1n;
     await seedReadyToBuy({ vndb: PRICE - shortfall, allowance: 10_000_000n });
 
@@ -677,7 +559,6 @@ describe('previewPurchase', () => {
     expect(blocked.reason).toMatch(/Số dư VNDB không đủ/);
     expect(blocked.actual).toBe((PRICE - shortfall).toString());
     expect(blocked.required).toBe(PRICE.toString());
-    // Viết cho cán bộ ngân hàng đọc: không có từ kỹ thuật của ví.
     expect(blocked.howToFix).toMatch(new RegExp(`Nạp thêm ${shortfall} VNDB`));
     expect(blocked.howToFix).not.toMatch(/allowance|approve|revert/i);
 
@@ -692,8 +573,6 @@ describe('previewPurchase', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.data.blockers).toEqual(['allowance']);
-    // Phép kiểm số dư đã chạy và ĐẠT, nên nó có mặt và `ok`. Phép kiểm sau nó thì vắng —
-    // vắng nghĩa là chưa kiểm, không phải đã đạt.
     expect(result.data.checks.map((c) => c.id)).toEqual(['paymentBalance', 'allowance']);
 
     const blocked = result.data.checks.find((c) => !c.ok);
@@ -718,7 +597,6 @@ describe('previewPurchase', () => {
     await seedReadyToBuy();
     const before = await snapshotStore();
 
-    // Gọi nhiều lần, cả ca đạt lẫn ca bị chặn: FE-05 gọi theo từng ký tự người dùng gõ.
     for (const wptAmount of ['1', '3', '999999']) {
       const result = await previewPurchase({ chain: CHAIN, investorWallet: ALICE, wptAmount });
       expect(result.ok, `wptAmount=${wptAmount}`).toBe(true);
@@ -727,24 +605,16 @@ describe('previewPurchase', () => {
     const after = await snapshotStore();
     expect(after.orders, 'không được tạo lệnh').toEqual(before.orders);
     expect(after.txns, 'không được ghi giao dịch').toEqual(before.txns);
-    // Kể cả sổ kiểm toán: `authorize()` ghi một bản ghi cho MỖI lời gọi, nên dùng nó ở đây
-    // sẽ đổ hàng chục bản ghi "đã cho phép xem" cho một lần mua.
     expect(after.audit, 'không được ghi sổ kiểm toán').toEqual(before.audit);
     expect(fault.sendCount).toBe(0);
   });
 
-  /**
-   * Ca 4 — CA THEN CHỐT. Cùng dữ liệu vào, xem trước và `executeOrder` phải trượt CÙNG MỘT
-   * phép kiểm. Đây là thứ giữ hai đường không lệch nhau về sau: cả hai gọi cùng một
-   * `runPurchaseChecks`, và ca này là cái đỏ lên nếu ai đó viết đường kiểm thứ hai.
-   */
   for (const scenario of DEGRADATIONS) {
     it(`ca 4 — ${scenario.name}: xem trước và khớp lệnh trượt cùng một phép kiểm`, async () => {
       await seedReadyToBuy();
       const orderId = await placeAsInvestor('3');
       await scenario.degrade();
 
-      // Xem trước TRƯỚC, vì nó chỉ đọc; khớp lệnh sau vì nó đổi trạng thái lệnh.
       actAs('INVESTOR');
       const preview = await previewPurchase({
         chain: CHAIN,
@@ -761,7 +631,6 @@ describe('previewPurchase', () => {
       const blocked = preview.data.checks.find((c) => !c.ok);
       if (!blocked || blocked.ok) throw new Error('xem trước phải thấy một phép kiểm trượt');
 
-      // Cùng phép kiểm, cùng mã lỗi, cùng câu lý do — không chỉ "cùng thất bại".
       expect(preview.data.blockers).toEqual([scenario.blocker]);
       expect(blocked.code).toBe(executed.code);
       expect(blocked.reason).toBe(executed.error);
@@ -788,8 +657,6 @@ describe('previewPurchase', () => {
       const preview = await previewPurchase({ chain: CHAIN, investorWallet: ALICE, wptAmount });
       const placed = await placeOrder({ chain: CHAIN, investorWallet: ALICE, wptAmount });
 
-      // Hai đường phải từ chối CÙNG mã: xem trước nói "hợp lệ" cho dữ liệu mà đặt lệnh từ
-      // chối vì sai dạng là đúng cái sai mà màn hình xem trước tồn tại để tránh.
       expect(preview.ok, `wptAmount=${wptAmount}`).toBe(false);
       expect(placed.ok).toBe(false);
       if (preview.ok || placed.ok) continue;
@@ -799,16 +666,7 @@ describe('previewPurchase', () => {
   });
 });
 
-// =============================================================================
-//  7.2 / 7.3 / 7.4 — TỪ CHỐI TRƯỚC KHI GỬI GIAO DỊCH
-// =============================================================================
 describe('executeOrder — từ chối trước khi gửi giao dịch', () => {
-  /**
-   * Cả ba ca dưới đây kiểm CÙNG ba điều: mã lỗi đúng, lệnh về `REJECTED`, và
-   * `executePurchase` KHÔNG được gọi. Điều thứ ba là điều quan trọng nhất — mục đích của
-   * bốn phép kiểm là không đốt phí vào giao dịch chắc chắn revert; test chỉ kiểm mã lỗi
-   * thì vẫn xanh khi ai đó xoá hết phép kiểm và để hợp đồng tự từ chối.
-   */
   async function expectRejected(orderId: string, code: string, reasonPattern: RegExp) {
     const before = await snapshotBalances();
     const result = await executeOrder({ chain: CHAIN, orderId });
@@ -818,7 +676,6 @@ describe('executeOrder — từ chối trước khi gửi giao dịch', () => {
     expect(result.code).toBe(code);
     expect(result.error).toMatch(reasonPattern);
 
-    // KHÔNG gửi giao dịch -> không tốn phí.
     expect(fault.sendCount, 'không được gửi giao dịch nào').toBe(0);
     expect(await snapshotBalances()).toEqual(before);
 
@@ -828,11 +685,6 @@ describe('executeOrder — từ chối trước khi gửi giao dịch', () => {
     expect(order?.reason).toMatch(reasonPattern);
   }
 
-  /**
-   * 7.2 / 7.3 / 7.4 — cùng ba tình huống cũ, dựng theo đường đi có thật sau BE-03: lệnh
-   * được đặt khi đủ điều kiện, rồi điều kiện tụt xuống trước khi khớp. Mã lỗi, câu lý do
-   * và trạng thái `REJECTED` giữ nguyên như BE-02.
-   */
   for (const scenario of DEGRADATIONS) {
     it(`${scenario.name} -> REJECTED, không gửi giao dịch`, async () => {
       await seedReadyToBuy();
@@ -844,7 +696,6 @@ describe('executeOrder — từ chối trước khi gửi giao dịch', () => {
   }
 
   it('thứ tự kiểm: thiếu cả tiền lẫn ủy quyền thì báo THIẾU TIỀN trước', async () => {
-    // Trả lời "chưa cấp ủy quyền" cho người chưa có tiền là chỉ sai việc phải làm.
     await seedReadyToBuy();
     const orderId = await placeAsInvestor('1');
     seedMockLedger({ paymentBalances: { [ALICE]: 0n }, paymentAllowances: { [ALICE]: 0n } });
@@ -859,14 +710,12 @@ describe('executeOrder — từ chối trước khi gửi giao dịch', () => {
     await seedReadyToBuy();
     const orderId = await placeAsInvestor('2');
 
-    // Ngân hàng đổi giá bán giữa lúc đặt và lúc khớp.
     seedMockLedger({ wptPriceVnd: 150_000n });
 
     const result = await executeOrder({ chain: CHAIN, orderId });
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.code).toBe('PRICE_CHANGED');
-    // Số đã chốt vẫn là số cũ: nghiệp vụ TỪ CHỐI, không âm thầm thu theo giá mới.
     const order = await getOrderStore().findOrder(orderId);
     expect(order?.vndAmount).toBe((2n * PRICE).toString());
     expect(fault.sendCount).toBe(0);
@@ -886,9 +735,6 @@ describe('executeOrder — từ chối trước khi gửi giao dịch', () => {
   });
 });
 
-// =============================================================================
-//  7.5 — KHỚP THÀNH CÔNG
-// =============================================================================
 describe('7.5 — khớp lệnh thành công', () => {
   it('số dư hai bên đổi đúng, cả WPT và VNDB', async () => {
     await seedReadyToBuy({ supply: 1_000n, vndb: 10_000_000n, allowance: 10_000_000n });
@@ -919,7 +765,6 @@ describe('7.5 — khớp lệnh thành công', () => {
     expect(result.data.status).toBe('COMPLETED');
     expect(result.data.txStatus).toBe('CONFIRMED');
     expect(result.data.txHash).toMatch(/^0x[0-9a-f]{64}$/);
-    // R3.4: không tin biên nhận, đọc lại số dư thật.
     expect(result.data.balanceAfter).toBe((await getLedger(CHAIN).balanceOf(ALICE)).toString());
     expect(result.data.balanceAfter).toBe('3');
 
@@ -938,7 +783,6 @@ describe('7.5 — khớp lệnh thành công', () => {
     expect(purchase, 'phải có bản ghi giao dịch để đối soát').toBeDefined();
     expect(purchase?.status).toBe('CONFIRMED');
     expect(purchase?.amount).toBe('2');
-    // Vai GỬI giao dịch, không phải vai đã đặt lệnh.
     expect(purchase?.actorRole).toBe('TELLER');
 
     const audit = await getStore().listAudit({ limit: 30 });
@@ -948,9 +792,6 @@ describe('7.5 — khớp lệnh thành công', () => {
   });
 });
 
-// =============================================================================
-//  7.6 — KHỚP THẤT BẠI
-// =============================================================================
 describe('7.6 — khớp lệnh thất bại', () => {
   it('gửi giao dịch lỗi: KHÔNG bên nào đổi số dư, lệnh về FAILED', async () => {
     await seedReadyToBuy();
@@ -964,12 +805,9 @@ describe('7.6 — khớp lệnh thất bại', () => {
     if (result.ok) return;
     expect(result.code).toBe('LEDGER');
 
-    // Điểm cốt lõi: không nửa vời. Không ai bị trừ, không ai được cộng.
     expect(await snapshotBalances()).toEqual(before);
 
     const order = await getOrderStore().findOrder(orderId);
-    // FAILED, KHÔNG phải REJECTED: đã chiếm EXECUTING nên không còn chứng minh được là
-    // chưa có giao dịch nào lên chuỗi.
     expect(order?.status).toBe('FAILED');
     expect(order?.reason).toMatch(/không đủ WPT/);
   });
@@ -990,7 +828,6 @@ describe('7.6 — khớp lệnh thất bại', () => {
 
     const order = await getOrderStore().findOrder(orderId);
     expect(order?.status).toBe('FAILED');
-    // R3.2: mã giao dịch được lưu TRƯỚC khi chờ biên nhận, nên vẫn còn dấu vết đối soát.
     expect(order?.txHash).toBe(`0x${'f'.repeat(64)}`);
 
     const txn = (await getStore().listTxns({ chain: CHAIN, wallet: ALICE })).find(
@@ -1014,9 +851,6 @@ describe('7.6 — khớp lệnh thất bại', () => {
   });
 });
 
-// =============================================================================
-//  SC-03 R5 — SỰ THẬT TRÊN CHUỖI THẮNG LỖI CỤC BỘ
-// =============================================================================
 describe('SC-03 R5 — tra chuỗi trước khi ghi FAILED/REJECTED', () => {
   it.each([
     ['lỗi trả về sau khi gửi', 'throw-after-settle'],
@@ -1053,13 +887,9 @@ describe('SC-03 R5 — tra chuỗi trước khi ghi FAILED/REJECTED', () => {
   });
 });
 
-// =============================================================================
-//  HF-05 (L-91): CHƯA CÓ BIÊN NHẬN THÌ CHƯA CÓ KẾT CỤC
-// =============================================================================
 const RECEIPT_UNKNOWN =
   'Giao dịch đã gửi, chưa có xác nhận. Lệnh giữ trạng thái đang quyết toán, ngân hàng sẽ đối soát.';
 
-/** Lệnh giữ EXECUTING kèm mã giao dịch, câu trả về không nói "thất bại", sổ ghi chờ đối soát. */
 async function expectStillExecuting(orderId: string, result: Awaited<ReturnType<typeof executeOrder>>) {
   expect(result.ok).toBe(false);
   if (result.ok) return;
@@ -1105,7 +935,6 @@ describe('HF-05: lệnh mua bán chưa có biên nhận giữ EXECUTING', () => 
     fault.mode = 'receipt-pending';
     await expectStillExecuting(orderId, await executeOrder({ chain: CHAIN, orderId }));
 
-    // Đối soát qua đường can thiệp BE-17 (EXECUTING có mã): biên nhận vẫn PENDING, rồi ném lỗi.
     await expectStillExecuting(orderId, await executeOrder({ chain: CHAIN, orderId }));
     fault.mode = 'receipt-pending-throws';
     await expectStillExecuting(orderId, await executeOrder({ chain: CHAIN, orderId }));
@@ -1145,9 +974,6 @@ describe('HF-05: lệnh mua bán chưa có biên nhận giữ EXECUTING', () => 
   });
 });
 
-// =============================================================================
-//  7.7 — CHỈ GỬI MỘT GIAO DỊCH
-// =============================================================================
 describe('7.7 — một lệnh chỉ gửi đúng một giao dịch', () => {
   it('gọi executeOrder hai lần tuần tự: chỉ một lần gửi', async () => {
     await seedReadyToBuy();
@@ -1161,7 +987,6 @@ describe('7.7 — một lệnh chỉ gửi đúng một giao dịch', () => {
     if (!second.ok) expect(second.code).toBe('ORDER_STATE');
 
     expect(fault.sendCount, 'chỉ được gửi ĐÚNG MỘT giao dịch').toBe(1);
-    // Nhà đầu tư bị trừ tiền đúng một lần.
     expect((await snapshotBalances()).investorVndb).toBe(10_000_000n - 3n * PRICE);
     expect((await snapshotBalances()).investorWpt).toBe(3n);
   });
@@ -1170,7 +995,6 @@ describe('7.7 — một lệnh chỉ gửi đúng một giao dịch', () => {
     await seedReadyToBuy();
     const orderId = await placeAsInvestor('3');
 
-    // Đây là ca mà khoá lạc quan tồn tại để xử lý: hai lời gọi cùng thấy PLACED.
     const [a, b] = await Promise.all([
       executeOrder({ chain: CHAIN, orderId }),
       executeOrder({ chain: CHAIN, orderId }),
@@ -1211,9 +1035,6 @@ describe('7.7 — một lệnh chỉ gửi đúng một giao dịch', () => {
   });
 });
 
-// =============================================================================
-//  BE-17 — BA NHÁNH CAN THIỆP VÀ DẤU VẾT KIỂM TOÁN
-// =============================================================================
 describe('BE-17 — can thiệp lệnh kẹt', () => {
   it('CHECKING được chạy tiếp và phát đúng một giao dịch', async () => {
     await seedReadyToBuy();
@@ -1369,14 +1190,9 @@ describe('BE-17 — can thiệp lệnh kẹt', () => {
   });
 });
 
-// =============================================================================
-//  7.8 — NHÀ ĐẦU TƯ KHÔNG XEM ĐƯỢC LỆNH CỦA VÍ KHÁC
-// =============================================================================
 describe('7.8 — listOrders lọc theo ví ở tầng nghiệp vụ', () => {
   async function seedTwoInvestors() {
     await seedReadyToBuy({ investor: ALICE });
-    // BOB phải có tiền, không chỉ có KYC: từ BE-03 `placeOrder` kiểm điều kiện nên một ví
-    // rỗng không đặt được lệnh nào, và cả bốn ca dưới đây cần BOB có đúng một lệnh.
     await fundInvestor(BOB);
     await placeAsInvestor('1', ALICE);
     await placeAsInvestor('2', BOB);
@@ -1399,8 +1215,6 @@ describe('7.8 — listOrders lọc theo ví ở tầng nghiệp vụ', () => {
     await seedTwoInvestors();
     actAs('INVESTOR');
 
-    // Rào chống rò dữ liệu: thiếu tham số phải thành lỗi validate, không thành
-    // "trả về toàn bộ sổ lệnh".
     const result = await listOrders({ chain: CHAIN });
 
     expect(result.ok).toBe(false);
@@ -1448,9 +1262,6 @@ describe('7.8 — listOrders lọc theo ví ở tầng nghiệp vụ', () => {
   });
 });
 
-// =============================================================================
-//  7.9 — VAI KHÔNG CÓ order:execute BỊ CHẶN VÀ CÓ BẢN GHI KIỂM TOÁN
-// =============================================================================
 describe('7.9 — cổng quyền order:execute', () => {
   it('ba vai không có quyền đều bị chặn, không gửi giao dịch, có bản ghi DENIED', async () => {
     await seedReadyToBuy();
@@ -1482,14 +1293,10 @@ describe('7.9 — cổng quyền order:execute', () => {
     actAs('INVESTOR');
     await executeOrder({ chain: CHAIN, orderId });
 
-    // Vẫn CHECKING: một lần bị chặn không được đẩy lệnh sang EXECUTING rồi bỏ đó.
     expect((await getOrderStore().findOrder(orderId))?.status).toBe('CHECKING');
   });
 });
 
-// =============================================================================
-//  LỆNH QUÁ HẠN
-// =============================================================================
 describe('expireStaleOrders', () => {
   it('chuyển lệnh PLACED quá hạn sang EXPIRED và ghi sổ kiểm toán', async () => {
     await seedReadyToBuy();
@@ -1498,12 +1305,6 @@ describe('expireStaleOrders', () => {
     const orderStore = getOrderStore();
     expect(await orderStore.listOrders({})).toHaveLength(1);
 
-    // Kéo `createdAt` về quá khứ thay vì chờ thật.
-    //
-    // Chạm thẳng vào state của bản bộ nhớ là có chủ ý: `IOrderStore` không có (và không nên
-    // có) method sửa thời điểm tạo — một method như vậy chỉ phục vụ test mà lại mở đường
-    // viết lại lịch sử trong sản phẩm. Đổi ngược đồng hồ hệ thống thì ảnh hưởng cả tiến
-    // trình. Cách này chỉ hỏng khi `memory.store.ts` đổi cấu trúc, và lúc đó test đỏ đúng chỗ.
     makeOrderStale(0, new Date(Date.now() - 60 * 60_000).toISOString());
 
     actAs('TELLER');
@@ -1533,7 +1334,6 @@ describe('expireStaleOrders', () => {
 
   it('olderThanMinutes = 0 bị chặn ở validate', async () => {
     actAs('TELLER');
-    // Cho 0 đi qua sẽ hết hạn cả lệnh vừa đặt xong, tức giết luồng mua bằng một tham số nhầm.
     const result = await expireStaleOrders({ olderThanMinutes: 0 });
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -1549,14 +1349,6 @@ describe('expireStaleOrders', () => {
   });
 });
 
-// =============================================================================
-//  BE-14 — CHIỀU BÁN VÀ NĂM BƯỚC QUYẾT TOÁN
-// =============================================================================
-//
-//  Nhà đầu tư có WPT bằng cách MUA trước qua đúng luồng mua (không có hàm nạp WPT), nên mọi ca
-//  dưới đây cũng đi qua chiều mua — chiều bán không có lối tắt nào khác ngoài đời.
-
-/** Nhà đầu tư mua `held` WPT qua luồng mua thật; ví SPV nhận VNDB từ chính lần mua đó. */
 async function holdWpt(held: string, investor = ALICE) {
   if (investor === ALICE) await seedReadyToBuy();
   else await fundInvestor(investor);
@@ -1565,7 +1357,6 @@ async function holdWpt(held: string, investor = ALICE) {
   expect(bought.ok, bought.ok ? '' : bought.error).toBe(true);
 }
 
-/** Dựng lệnh BÁN ở PLACED để kiểm riêng đường can thiệp tay. */
 async function placeSaleAsInvestor(wptAmount: string, investor = ALICE): Promise<string> {
   const placed = await getOrderStore().createOrder({
     chain: CHAIN,
@@ -1581,7 +1372,6 @@ async function placeSaleAsInvestor(wptAmount: string, investor = ALICE): Promise
   return placed.id;
 }
 
-/** Phần chưa phân phối (WPT còn trong ví SPV) và phần đang lưu hành — cùng công thức BE-12. */
 async function supplySplit() {
   const ledger = getLedger(CHAIN);
   const undistributed = await ledger.balanceOf(SPV);
@@ -1608,7 +1398,6 @@ describe('BE-14 ca 1 — bán thành công', () => {
     });
     expect(result.data.status).toBe('COMPLETED');
     expect(result.data.side).toBe('SELL');
-    // Số VNDB CHỐT lúc đặt lệnh theo giá cấu hình — nhà đầu tư không nhập giá.
     expect(result.data.vndAmount).toBe(proceeds.toString());
     expect(result.data.balanceAfter).toBe('6');
     expect(result.data.paymentBalanceAfter).toBe((before.investorVndb + proceeds).toString());
@@ -1663,7 +1452,6 @@ describe('BE-14 ca 2 — bán khi thiếu token: từ chối, KHÔNG gửi giao 
     await holdWpt('5');
     await getLedger(CHAIN).whitelist(BOB);
     const orderId = await placeSaleAsInvestor('5');
-    // Nhà đầu tư chuyển bớt WPT đi sau khi đặt lệnh bán.
     await getLedger(CHAIN).transfer(ALICE, BOB, 2n);
     fault.sendCount = 0;
     const before = await snapshotBalances();
@@ -1682,7 +1470,6 @@ describe('BE-14 ca 2 — bán khi thiếu token: từ chối, KHÔNG gửi giao 
 describe('BE-14 ca 3 — ví người bán thiếu VNDB: từ chối, không bên nào đổi số dư', () => {
   it('xem trước và đặt lệnh nêu đúng phép kiểm thanh khoản người bán', async () => {
     await holdWpt('5');
-    // Ví SPV chỉ còn đủ trả cho 1 WPT.
     seedMockLedger({ paymentBalances: { [SPV]: PRICE } });
     actAs('INVESTOR');
 
@@ -1769,7 +1556,6 @@ describe('BE-14 ca 5 — năm bước quyết toán có mốc thời gian, ánh 
     const times = steps.map((step) => Date.parse(step.at!));
     expect([...times].sort((a, b) => a - b)).toEqual(times);
 
-    // Bước quyết toán là MỘT bước: bốn bút toán, cùng thành công.
     expect(settlement.atomic).toBe(true);
     expect(settlement.outcome).toBe('APPLIED');
     expect(settlement.rule).toMatch(/cùng thành công hoặc cùng huỷ/);
@@ -1781,10 +1567,6 @@ describe('BE-14 ca 5 — năm bước quyết toán có mốc thời gian, ánh 
     ]);
   });
 
-  /**
-   * Bảy trạng thái -> năm bước. Dựng lệnh ở từng trạng thái qua CHÍNH cổng lưu trữ (đúng các
-   * lần chuyển mà nghiệp vụ dùng), rồi đọc qua `listOrders` — tức là đọc đúng thứ giao diện nhận.
-   */
   it.each([
     ['PLACED', [], ['done', 'pending', 'pending', 'pending', 'pending']],
     ['CHECKING', ['CHECKING'], ['done', 'current', 'pending', 'pending', 'pending']],
@@ -1805,7 +1587,6 @@ describe('BE-14 ca 5 — năm bước quyết toán có mốc thời gian, ánh 
     });
     let from: string = 'PLACED';
     for (const to of path) {
-      // Đúng luồng thật: rời EXECUTING thì giao dịch đã được gửi và gắn mã.
       if (from === 'EXECUTING') {
         await store.attachOrderTxHash({ id: created.id, txHash: `0x${'a'.repeat(63)}${path.length}` });
       }
@@ -1821,8 +1602,6 @@ describe('BE-14 ca 5 — năm bước quyết toán có mốc thời gian, ánh 
     const { steps } = listed.data[0];
     expect(listed.data[0].status).toBe(status);
     expect(steps.map((step) => step.state)).toEqual(expected);
-    // Bước xong, đang làm hoặc trượt đều có mốc (trừ "quyết toán đang làm" khi chưa gửi giao
-    // dịch); bước chưa tới không có mốc.
     for (const step of steps) {
       if (step.state === 'pending') expect(step.at, step.id).toBeNull();
       else if (!(step.id === 'settling' && step.state === 'current')) expect(step.at, step.id).not.toBeNull();
@@ -1896,12 +1675,12 @@ describe('BE-14 ca 6 — nhà đầu tư không xem được lệnh của ví kh
 
 describe('BE-14 ca 7 — số liệu khớp lệnh trong ngày đủ bốn ô, đúng cả hai chiều', () => {
   it('hai lệnh mua và một lệnh bán đã khớp; lệnh chưa khớp không được đếm', async () => {
-    await holdWpt('10'); // mua 1: 10 WPT
-    const secondBuy = await placeAsInvestor('2'); // mua 2: 2 WPT
+    await holdWpt('10');
+    const secondBuy = await placeAsInvestor('2');
     await executeOrder({ chain: CHAIN, orderId: secondBuy });
-    const sale = await placeSaleAsInvestor('3'); // bán: 3 WPT
+    const sale = await placeSaleAsInvestor('3');
     await executeOrder({ chain: CHAIN, orderId: sale });
-    await placeSaleAsInvestor('1'); // còn PLACED — không đếm
+    await placeSaleAsInvestor('1');
 
     actAs('SELLER');
     const stats = await orderDailyStats({ chain: CHAIN });

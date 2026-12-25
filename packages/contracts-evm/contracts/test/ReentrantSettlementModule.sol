@@ -7,7 +7,6 @@ interface IReentrantSettlement {
     function sell(bytes32 orderRef, address investor, uint256 wptAmount, uint256 vndbAmount) external;
 }
 
-/** @dev Test-only module. It disarms before re-entering so a missing guard fails deterministically. */
 contract ReentrantSettlementModule is IERC3643Module {
     IReentrantSettlement public immutable settlement;
     bytes32 public orderRef;

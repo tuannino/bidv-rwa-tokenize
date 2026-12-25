@@ -1,18 +1,8 @@
-/**
- * SPEC TEST - P12 TẤT TOÁN / HOÀN VỐN (EVM)
- *
- * Kiểm acceptance criteria của spec `.kiro/specs/p12-redemption/`.
- *
- * Lưu ý mô hình EVM: redeem dùng `burnFrom` nên nhà đầu tư PHẢI approve WPT
- * cho hợp đồng Redemption trước. Đây là điểm khác biệt so với bản Stellar
- * (Soroban burn chính chủ, không cần approve) và là chỗ dev hay quên.
- */
 const { expect } = require("chai");
 const { loadFixture } = require("@nomicfoundation/hardhat-network-helpers");
 const { deploySpecFixture, whitelist } = require("./helpers/spec-fixture");
 const { seedProjectBalances } = require("./helpers/seed-project-balances");
 
-/** A giữ 100 WPT, kho VNDB của Redemption đã nạp 2.000.000, tỷ giá 10.000. */
 async function readyToRedeem() {
   const f = await loadFixture(deploySpecFixture);
   const { project, payout, admin, investorA, redemption } = f;
@@ -20,7 +10,6 @@ async function readyToRedeem() {
   await whitelist(project, admin, [investorA]);
   await seedProjectBalances(project, admin, admin, [{ wallet: investorA, amount: 100n }]);
 
-  // Ngân hàng nạp kho VNDB qua fund() (cần approve trước vì fund dùng transferFrom).
   await payout.connect(admin).mint(admin.address, 2_000_000);
   await payout.connect(admin).approve(await redemption.getAddress(), 2_000_000);
   await redemption.connect(admin).fund(2_000_000);
@@ -118,7 +107,6 @@ describe("SPEC P12 - Tất toán WPT sang VNDB", function () {
       const { redemption, project, registry, admin, investorA } = await readyToRedeem();
       await project.connect(investorA).approve(await redemption.getAddress(), 100);
 
-      // Xoá danh tính để mô phỏng ví chưa KYC.
       await registry.connect(admin).deleteIdentity(investorA.address);
 
       await expect(
@@ -131,7 +119,6 @@ describe("SPEC P12 - Tất toán WPT sang VNDB", function () {
       await whitelist(project, admin, [investorA]);
       await seedProjectBalances(project, admin, admin, [{ wallet: investorA, amount: 100n }]);
 
-      // Chỉ nạp kho 1.000 VNDB, không đủ cho 100 WPT * 10.000.
       await payout.connect(admin).mint(admin.address, 1_000);
       await payout.connect(admin).approve(await redemption.getAddress(), 1_000);
       await redemption.connect(admin).fund(1_000);
@@ -142,14 +129,12 @@ describe("SPEC P12 - Tất toán WPT sang VNDB", function () {
         redemption.connect(investorA).redeem(100)
       ).to.be.revertedWith("thieu thanh khoan VND");
 
-      // WPT không bị đốt.
       expect(await project.balanceOf(investorA.address)).to.equal(100n);
     });
 
     it("P12-13: THIẾU APPROVE thì tất toán thất bại (bẫy hay gặp của bản EVM)", async function () {
       const { redemption, project, investorA } = await readyToRedeem();
 
-      // Cố ý KHÔNG approve.
       await expect(redemption.connect(investorA).redeem(100)).to.be.reverted;
 
       expect(await project.balanceOf(investorA.address)).to.equal(100n);

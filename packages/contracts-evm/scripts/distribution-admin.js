@@ -1,11 +1,3 @@
-// Đóng kỳ chia lợi nhuận sau hạn nhận (SC-06 QĐ-H). Mặc định chỉ in kế hoạch;
-// đặt DISTRIBUTION_ADMIN_CONFIRM=yes mới gửi giao dịch.
-//
-//   DISTRIBUTION_ADMIN_ACTION=status|close DISTRIBUTION_PERIOD_KEY=<chain>:<mã kỳ> \
-//     npx hardhat run scripts/distribution-admin.js --network <mạng>
-//
-// `closeDistribution` không chuyển tiền: phần chưa trả trở về quỹ chưa phân bổ, kỳ sau chia tiếp.
-// Ứng dụng đọc lại kỳ ở lượt chia sau và chuyển kỳ sang CLOSED. Cần DEFAULT_ADMIN_ROLE.
 const fs = require("fs");
 const path = require("path");
 const { ethers } = require("hardhat");
@@ -17,7 +9,6 @@ function chainKey(chainId) {
   return chainId === 31337n || chainId === 1337n ? "hardhat-local" : "evm";
 }
 
-/** Kỳ trên chuỗi theo nhãn, kèm phần sẽ trở về quỹ nếu đóng bây giờ. */
 async function readPeriod(distributor, periodKey) {
   const [exists, id] = await distributor.distributionIdOfPeriod(periodKey);
   if (!exists) throw new Error(`Không có kỳ chia mang nhãn "${periodKey}" trên chuỗi.`);

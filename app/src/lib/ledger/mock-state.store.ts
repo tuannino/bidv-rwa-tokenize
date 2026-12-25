@@ -10,33 +10,26 @@ export interface MockSnapshotRecord {
   totalSupply: bigint;
 }
 
-/** Hạn nhận mặc định của `ProfitDistributor.claimWindow` (180 ngày), dùng cho mock. */
 export const MOCK_CLAIM_WINDOW_MS = 180 * 24 * 60 * 60 * 1000;
 
-/** Một kỳ chia của mock, ngang hàng `ProfitDistributor.Distribution` (SC-06). */
 export interface MockDistributionRecord {
   snapshotId: number;
   period: string;
   amount: bigint;
   claimed: bigint;
   totalSupplyAt: bigint;
-  /** Mốc hết hạn nhận, mili giây từ epoch. */
   claimDeadline: number;
   closed: boolean;
-  /** Ví đã nhận (kể cả phần 0), như `hasClaimed` của hợp đồng. */
   paid: Set<string>;
 }
 
-/** Sổ kỳ chia và sổ dự trữ của quỹ một chiều (SC-06 QĐ-A, QĐ-B). */
 export interface MockDistributionLedger {
   distributions: Map<number, MockDistributionRecord>;
-  /** Nhãn kỳ đã dùng ở `openDistribution` -> mã kỳ. */
   byPeriod: Map<string, number>;
   nextDistributionId: number;
   totalReserved: bigint;
 }
 
-/** Sự kiện `Withdrawn` bền của vault mock; `blockNumber` là bộ đếm `nonce` lúc ghi. */
 export interface MockVaultWithdrawal {
   to: string;
   amount: bigint;
@@ -45,7 +38,6 @@ export interface MockVaultWithdrawal {
   blockNumber: number;
 }
 
-/** Sự kiện `PeriodClosed` bền của vault mock; `timestamp` là giây từ epoch. */
 export interface MockVaultPeriodClose {
   periodRef: bigint;
   distributedPrev: bigint;
@@ -57,7 +49,6 @@ export interface MockVaultPeriodClose {
   timestamp: number;
 }
 
-/** Sự kiện cấu hình bền của vault mock (BE-13 QĐ-C1), như bốn sự kiện cấu hình của hợp đồng. */
 export interface MockVaultConfigEvent {
   param: VaultConfigParam;
   value: string;
@@ -66,10 +57,6 @@ export interface MockVaultConfigEvent {
   timestamp: number;
 }
 
-/**
- * FE-23 QĐ-4: một lần chuyển VNDB mà máy chủ làm THAY ví của Nhà đầu tư trên mock, kèm nhãn lệnh.
- * Nhãn là khoá chống chuyển lần hai: cùng nhãn thì trả lại giao dịch cũ.
- */
 export interface MockPaymentTransfer {
   tag: string;
   txHash: string;
@@ -79,7 +66,6 @@ export interface MockPaymentTransfer {
   blockNumber: number;
 }
 
-/** Biến trạng thái của `SpvPaymentVault`, ngang hàng từng biến của hợp đồng (BE-13 QĐ-G). */
 export interface MockVaultState {
   lockMode: VaultLockMode;
   fixedLockAmount: bigint;
@@ -97,7 +83,6 @@ export interface MockVaultState {
   configEvents: MockVaultConfigEvent[];
 }
 
-/** Toàn bộ nguồn sự thật của chain mock. Không thêm state ở ngoài kiểu này. */
 export interface MockLedgerState {
   balances: Map<string, bigint>;
   whitelisted: Set<string>;
@@ -110,10 +95,6 @@ export interface MockLedgerState {
   priceHydrated: boolean;
   paymentBalances: Map<string, bigint>;
   paymentAllowances: Map<string, bigint>;
-  /**
-   * Mã lệnh -> mã giao dịch giả. Với Postgres, trường này nằm trong cùng một dòng JSONB
-   * của chain nên mỗi lần ghi sẽ ghi lại cả khối; chấp nhận được ở quy mô bản trình diễn.
-   */
   settledOrders: Map<string, string>;
   snapshots: Map<number, MockSnapshotRecord>;
   lastSnapshotId: number;
@@ -121,13 +102,10 @@ export interface MockLedgerState {
   profitPool: bigint;
   settlementMode: boolean;
   navRate: bigint;
-  /** Vault thanh toán mock ở địa chỉ logic `MOCK_VAULT_ADDRESS`. */
   vault: MockVaultState;
-  /** FE-23: các lần chuyển VNDB rút của Nhà đầu tư, mỗi nhãn một lần. */
   paymentTransfers: MockPaymentTransfer[];
 }
 
-/** Callback phải đồng bộ để một mutate luôn nằm trọn trong cùng critical section/transaction. */
 export interface MockLedgerStateStore {
   readonly kind: 'memory' | 'postgres';
   read<T>(fn: (state: Readonly<MockLedgerState>) => T): Promise<T>;
@@ -144,7 +122,6 @@ const emptyDistributionLedger = (): MockDistributionLedger => ({
   totalReserved: 0n,
 });
 
-/** Vault vừa triển khai: `UNSET` (khoá toàn bộ), chưa có ví nhận, chưa tạm dừng. */
 export function createDefaultMockVaultState(): MockVaultState {
   return {
     lockMode: 'UNSET',
@@ -164,7 +141,6 @@ export function createDefaultMockVaultState(): MockVaultState {
   };
 }
 
-/** `deploy.js` whitelist vault ngay khi triển khai để Mint đầu vào được; mock làm như vậy từ đầu. */
 const MOCK_VAULT_KEY = addressKey(MOCK_VAULT_ADDRESS);
 
 export function createDefaultMockLedgerState(): MockLedgerState {
@@ -293,7 +269,6 @@ type EncodedVaultState = {
   paused: boolean;
   withdrawals: EncodedVaultWithdrawal[];
   periodCloses: EncodedVaultPeriodClose[];
-  /** Thiếu ở dòng ghi trước QĐ-C1: đọc ra rỗng. */
   configEvents?: MockVaultConfigEvent[];
 };
 
@@ -316,9 +291,7 @@ export type EncodedMockLedgerState = {
   profitPool: string;
   settlementMode: boolean;
   navRate: string;
-  /** Thiếu ở dòng lưu trước BE-13: giải mã thành vault `UNSET` (QĐ-G). */
   vault?: EncodedVaultState;
-  /** Thiếu ở dòng lưu trước FE-23: đọc ra rỗng. */
   paymentTransfers?: Array<Omit<MockPaymentTransfer, 'value'> & { value: string }>;
 };
 
@@ -572,7 +545,6 @@ function decodeVault(value: unknown): MockVaultState {
   };
 }
 
-/** Lỗi trạng thái mock cũ không đủ dữ liệu để chuyển đổi chính xác (SC-06 QĐ-D). */
 export class MockLedgerMigrationError extends Error {
   constructor(detail: string) {
     super(
@@ -584,14 +556,6 @@ export class MockLedgerMigrationError extends Error {
   }
 }
 
-/**
- * Chuyển ảnh chụp kiểu cũ (trước SC-06: mỗi ảnh chụp mang `distributable` và tập `paid`) thành
- * sổ kỳ chia CHÍNH XÁC, không coi là sổ rỗng (SC-06 QĐ-D):
- * - mỗi ảnh chụp có `distributable > 0` thành kỳ `distributionId = snapshotId`;
- * - `claimed` = tổng phần nguyên của các ví trong tập đã trả, cùng công thức với hợp đồng;
- * - hạn nhận tính lại từ lúc chuyển đổi; bộ đếm kỳ mới bắt đầu từ `max(snapshotId) + 1`.
- * Thiếu số dư tại ảnh chụp hoặc tổng cung thì báo lỗi cần reset, không đoán.
- */
 function migrateLegacyDistributions(
   rawSnapshots: Record<string, unknown>,
   now: number,
@@ -639,8 +603,6 @@ function migrateLegacyDistributions(
 export function decodeMockLedgerState(value: unknown, now: number = Date.now()): MockLedgerState {
   const root = record(value, 'state');
   const rawSnapshots = record(root.snapshots, 'snapshots');
-  // Trạng thái lưu trước SC-06 không có sổ kỳ chia: chuyển đổi chính xác từ ảnh chụp kiểu cũ,
-  // TRƯỚC khi giải mã ảnh chụp, để thiếu dữ liệu báo đúng lỗi cần reset.
   const distributionLedger =
     root.distributionLedger === undefined
       ? migrateLegacyDistributions(rawSnapshots, now)
@@ -661,8 +623,6 @@ export function decodeMockLedgerState(value: unknown, now: number = Date.now()):
     throw new Error('MockLedgerState.spvWallet phải là string hoặc không có.');
   }
 
-  // Dòng JSONB lưu trước BE-13 không có vault: dựng vault vừa triển khai (`UNSET`) và whitelist
-  // địa chỉ vault như lúc triển khai, không báo lỗi (QĐ-G).
   const whitelisted = new Set(stringArray(root.whitelisted, 'whitelisted'));
   const vault = root.vault === undefined ? createDefaultMockVaultState() : decodeVault(root.vault);
   if (root.vault === undefined) whitelisted.add(MOCK_VAULT_KEY);
@@ -679,7 +639,6 @@ export function decodeMockLedgerState(value: unknown, now: number = Date.now()):
     priceHydrated: booleanValue(root.priceHydrated, 'priceHydrated'),
     paymentBalances: decodeBigintMap(root.paymentBalances, 'paymentBalances'),
     paymentAllowances: decodeBigintMap(root.paymentAllowances, 'paymentAllowances'),
-    // Tương thích trạng thái Neon có trước SC-03: thiếu trường = chưa lệnh nào quyết toán.
     settledOrders: new Map(
       Object.entries(root.settledOrders === undefined ? {} : record(root.settledOrders, 'settledOrders'))
         .map(([orderId, txHash]) => [orderId, stringValue(txHash, `settledOrders.${orderId}`)]),

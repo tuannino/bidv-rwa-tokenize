@@ -26,14 +26,6 @@ import {
   resetStoreCache,
 } from '@/lib/store';
 
-/**
- * SC-06 trên nút Hardhat THẬT (`TEST_HARDHAT_RPC`, dựng bằng `bash scripts/evm-local.sh reset`).
- *
- * Ca 12: adapter EVM khớp `ProfitDistributor` (mở kỳ, tra kỳ, chia lô, đã trả, đóng kỳ, sổ dự
- * trữ) và chốt kỳ vault. Chạy được sau `evm-issuance.test.ts` trên cùng nút: mọi số kỳ vọng tính
- * từ trạng thái đọc được, nhãn kỳ mang mốc thời gian để không trùng lần chạy trước.
- */
-
 const HARDHAT_RPC = process.env.TEST_HARDHAT_RPC;
 const CHAIN = 'hardhat-local' as const;
 const ADMIN = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' as const;
@@ -67,7 +59,6 @@ async function rpc(method: string, params: unknown[] = []): Promise<unknown> {
   return body.result;
 }
 
-/** Tua đồng hồ của chuỗi rồi đào một khối để `block.timestamp` đổi thật. */
 async function advanceChainTime(seconds: number) {
   await rpc('evm_increaseTime', [seconds]);
   await rpc('evm_mine');
@@ -80,7 +71,6 @@ async function confirmed(ledger: ILedgerPort, pending: Promise<TxResult>) {
   return tx;
 }
 
-/** Nhà đầu tư nắm WPT trên chuỗi: Mint đầu vào vault (nếu chưa) rồi thu hồi một phần sang ví. */
 async function ensureHolders(ledger: ILedgerPort) {
   if (!(await ledger.isInitialSupplyMinted())) {
     await confirmed(ledger, ledger.mintInitialSupply(VAULT, 1_000n));
@@ -133,7 +123,6 @@ live('SC-06 ca 12: adapter EVM khớp ProfitDistributor trên Hardhat thật', (
     expect(await ledger.unallocatedProfit()).toBe(0n);
     expect(await ledger.reservedProfit()).toBe(reservedBefore + unallocated);
 
-    // Nhãn trùng bị hợp đồng chặn ngay ở bước mô phỏng, với cờ "chắc chắn revert".
     await confirmed(ledger, ledger.mintPayment(DISTRIBUTOR, 10n));
     const duplicate = await ledger.openDistribution(label).catch((error: unknown) => error);
     expect(duplicate).toBeInstanceOf(LedgerError);
@@ -185,10 +174,6 @@ live('SC-06 ca 12: adapter EVM khớp ProfitDistributor trên Hardhat thật', (
     expect((again as LedgerError).reverted).toBe(true);
   });
 });
-
-// ===========================================================================
-//  Ca 14 đến 19, phần EVM: nghiệp vụ BE-06/BE-07 chạy trên nút thật
-// ===========================================================================
 
 async function rawWrite(from: Hex, address: Hex, abi: Abi | readonly unknown[], functionName: string, args: readonly unknown[]) {
   const account: Account = { address: from, type: 'json-rpc' };
@@ -273,10 +258,6 @@ live('SC-06 ca 14 đến 19: nghiệp vụ chia lợi nhuận trên Hardhat th�
     resetStoreCache();
   });
 
-  /**
-   * Mở kỳ bằng đường cũ rồi ghi kỳ đã duyệt đúng số trên chuỗi ở cổng lưu trữ (FE-08: lõi chia đòi
-   * `APPROVED`). Luồng duyệt thật trên nút này kiểm ở `fe-08-approval-evm.test.ts`.
-   */
   async function openOk(periodKey: string) {
     const result = await service.openPeriod({ chain: CHAIN, periodKey });
     expect(result.ok, result.ok ? '' : result.error).toBe(true);
@@ -324,7 +305,6 @@ live('SC-06 ca 14 đến 19: nghiệp vụ chia lợi nhuận trên Hardhat th�
       totalAmount: unallocated.toString(),
       totalSupplyAt: onChain.totalSupplyAt.toString(),
       snapshotId: onChain.snapshotId,
-      // FE-08 QĐ-D: chốt kỳ vault là cửa trước lô đầu tiên, không còn chạy lúc mở kỳ.
       vaultCloseStatus: null,
     });
     expect((await getDistributionStore().findPeriod(period.id))!.distributorAddress).toBe(DISTRIBUTOR);
@@ -396,7 +376,6 @@ live('SC-06 ca 14 đến 19: nghiệp vụ chia lợi nhuận trên Hardhat th�
       return original(input);
     });
 
-    // FE-08 QĐ-D: lỗi khi chốt vault trả về cho người gọi, lượt chia dừng trước lô đầu tiên.
     const failed = await service.distributePeriod({ chain: CHAIN, periodId: period.id });
     expect(failed.ok).toBe(false);
     if (!failed.ok) expect(failed.error).toContain('mất kết nối');
@@ -417,8 +396,7 @@ live('SC-06 ca 14 đến 19: nghiệp vụ chia lợi nhuận trên Hardhat th�
     const before = (await ledger.vaultStatus())!.lastPeriodRef;
     const store = getDistributionStore();
     const period = await openOk(nextKey());
-    vi.spyOn(store, 'transitionVaultClose').mockImplementationOnce(async () => null); // lần giành quyền đầu thua
-    // FE-08 QĐ-D: vault chưa DONE thì lượt chia dừng, không gửi lô.
+    vi.spyOn(store, 'transitionVaultClose').mockImplementationOnce(async () => null);
     const blocked = await distributeOk(period.id);
     expect(blocked).toMatchObject({ vault: 'WAITING', batches: 0 });
     expect((await store.findPeriod(period.id))!.vaultCloseStatus).toBe('PENDING');
@@ -461,13 +439,11 @@ live('SC-06 ca 14 đến 19: nghiệp vụ chia lợi nhuận trên Hardhat th�
     expect(second.ok && second.data.outcome).toBe('NO_NEW_FUNDS');
   });
 
-  // FE-08 việc kèm: ca này chạy hai lần `hardhat run` nên vượt ngưỡng 5 giây mặc định (đo 21/10:
-  // 5,27 giây); ngưỡng riêng để bộ thường chạy không kèm `--testTimeout`.
   it('ca 18: quá hạn thì EXPIRED không gửi lô; đóng bằng distribution-admin.js thì CLOSED', { timeout: 30_000 }, async () => {
     await setBatchLimits(1, 1);
     await confirmed(ledger, ledger.mintPayment(DISTRIBUTOR, 100_000n));
     const period = await openOk(nextKey());
-    await distributeOk(period.id); // một ví nhận, ví kia chưa
+    await distributeOk(period.id);
     await advanceChainTime(181 * DAY_S);
 
     const expired = await distributeOk(period.id);
@@ -487,7 +463,6 @@ live('SC-06 ca 14 đến 19: nghiệp vụ chia lợi nhuận trên Hardhat th�
         },
         encoding: 'utf8',
       });
-    // Mặc định chỉ in kế hoạch, không gửi gì.
     expect(runScript(false)).toContain('DRY-RUN');
     expect((await ledger.distributionState(period.distributionId!)).closed).toBe(false);
     expect(runScript(true)).toContain('CONFIRMED');
@@ -509,18 +484,15 @@ live('SC-06 ca 14 đến 19: nghiệp vụ chia lợi nhuận trên Hardhat th�
     expect(period.vaultCloseStatus).toBe('PENDING');
     vi.restoreAllMocks();
 
-    // Kiểm soát viên chạy script chen vào, chốt đúng mã đã giữ chỗ với số khác.
     await confirmed(ledger, ledger.closeVaultPeriod(BigInt(period.vaultPeriodRef!), 999n));
     const housekeeping = await service.reconcileChainPeriods(CHAIN, 'TELLER', 'kiem-thu');
     expect(housekeeping.vault).toContain('CONFLICT');
     expect((await store.findPeriod(period.id))!.vaultCloseStatus).toBe('CONFLICT');
     const ref = (await ledger.vaultStatus())!.lastPeriodRef;
     expect(ref).toBe(BigInt(period.vaultPeriodRef!));
-    // FE-08 QĐ-D: CONFLICT khoá chia, không lô nào được gửi.
     const locked = await distributeOk(period.id);
     expect(locked).toMatchObject({ vault: 'CONFLICT', batches: 0 });
 
-    // 16d (FE-08): kỳ CONFLICT còn giữ chỗ hoạt động của chain nên kỳ sau không mở được, vault không đổi.
     await confirmed(ledger, ledger.mintPayment(DISTRIBUTOR, 100_000n));
     const next = await service.openPeriod({ chain: CHAIN, periodKey: nextKey() });
     expect(next.ok).toBe(false);
@@ -529,7 +501,6 @@ live('SC-06 ca 14 đến 19: nghiệp vụ chia lợi nhuận trên Hardhat th�
   });
 });
 
-/** `claim(id)` do chính nhà đầu tư ký: không thuộc cổng của ngân hàng nên khai riêng cho ca 17. */
 const CLAIM_ABI = [
   {
     type: 'function',

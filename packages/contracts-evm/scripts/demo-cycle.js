@@ -1,6 +1,4 @@
 const { wptSupplyCap } = require("../../shared/src/token-parameters.json");
-// Chạy trọn một chu kỳ trên mạng in-process (hardhat) để minh họa.
-//   npx hardhat run scripts/demo-cycle.js
 const { ethers } = require("hardhat");
 const { seedProjectBalances } = require("../test/helpers/seed-project-balances");
 

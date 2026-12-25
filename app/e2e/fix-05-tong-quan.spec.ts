@@ -1,9 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * FIX-05: màn Tổng quan dùng dữ liệu thật qua một lời gọi `getOpsOverviewAction`; ghi chú
- * "(đang hiển thị dữ liệu mẫu)" sau tiêu đề ba màn vận hành. Chain mock, máy chủ bản build.
- */
 async function actAs(context: BrowserContext, baseURL: string, role: 'TELLER' | 'CONTROLLER') {
   await context.addCookies([
     { name: 'bidv_channel', value: role === 'TELLER' ? 'teller' : 'controller', url: baseURL },
@@ -11,11 +7,6 @@ async function actAs(context: BrowserContext, baseURL: string, role: 'TELLER' | 
   ]);
 }
 
-/**
- * Đếm POST có header `next-action` khi mở màn (cách `recall.spec.ts`). Không dừng ở `networkidle`:
- * lời gọi đọc số liệu chạy trong effect sau khi hydrate nên có lúc `networkidle` tới trước nó. Chờ
- * tới khi đếm đủ `expected` lời gọi, rồi đợi thêm để bắt lời gọi thừa nếu có.
- */
 async function countActions(page: Page, path: string, expected: number): Promise<number> {
   let count = 0;
   const onRequest = (request: import('@playwright/test').Request) => {
@@ -35,7 +26,6 @@ const LABELS = ['Dự án đang triển khai', 'Tổng cung token', 'Nhà đầu
 test.describe('FIX-05 màn Tổng quan', () => {
   test('Giao dịch viên: 5 thẻ số liệu, ghi chú unverified, một lời gọi khi mở', async ({ page, context, baseURL }) => {
     await actAs(context, baseURL!, 'TELLER');
-    // Trên dev màn này không gọi action nào khi mở (0); FIX-05 QĐ-2 thêm đúng một.
     expect(await countActions(page, '/', 1)).toBe(1);
     const main = page.getByRole('main');
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Tổng quan');

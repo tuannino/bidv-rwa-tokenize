@@ -5,21 +5,9 @@ import { getStore, resetMemoryStore, resetStoreCache } from '@/lib/store';
 import { getPortfolio, getWalletTransactions } from '@/lib/bank/portfolio.service';
 import { WPT_ISSUE_PRICE_VND } from '@/lib/bank/issuance';
 
-/**
- * Vị thế nhà đầu tư: kiểm hai thứ dễ sai nhất và đắt nhất nếu sai.
- *
- * 1. Cổng quyền `portfolio:read` — nếu hở thì cán bộ ngân hàng xem được màn nhà đầu tư.
- * 2. Lọc theo ví — nếu hở thì nhà đầu tư A thấy giao dịch của nhà đầu tư B. Đây là rò dữ liệu,
- *    không phải lỗi hiển thị.
- *
- * Vai điều khiển qua `DEMO_ROLE`: ngoài request scope `cookies()` ném lỗi, `currentRole()` bắt
- * lỗi đó rồi lùi về env — nên test đặt được vai mà không cần dựng request giả.
- */
-
 const ALICE = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const BOB = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';
 
-/** `mock` để không cần RPC; adapter mock nghiêm ngặt ngang contract thật. */
 const CHAIN = 'mock';
 
 function actAs(role: string) {
@@ -110,7 +98,6 @@ describe('getPortfolio — số liệu', () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    // Chuỗi, không phải number: uint256 vượt Number.MAX_SAFE_INTEGER là mất chính xác.
     expect(typeof result.data.valueVnd).toBe('string');
     expect(result.data.valueVnd).toBe(String(3 * WPT_ISSUE_PRICE_VND));
   });
@@ -128,7 +115,6 @@ describe('getPortfolio — số liệu', () => {
 });
 
 describe('getWalletTransactions — lọc theo ví', () => {
-  /** Dựng dữ liệu: một giao dịch của ALICE, một của BOB. */
   async function seedTwoWallets() {
     const store = getStore();
     await store.saveTxn({
@@ -166,7 +152,6 @@ describe('getWalletTransactions — lọc theo ví', () => {
     if (!result.ok) return;
     expect(result.data).toHaveLength(1);
     expect(result.data[0].toWallet).toBe(ALICE);
-    // Điểm cốt lõi: không có giao dịch nào của BOB rơi vào danh sách của ALICE.
     expect(result.data.some((txn) => txn.toWallet === BOB)).toBe(false);
   });
 
@@ -183,8 +168,6 @@ describe('getWalletTransactions — lọc theo ví', () => {
   it('thiếu ví thì lỗi validate, KHÔNG trả về danh sách của mọi ví', async () => {
     await seedTwoWallets();
 
-    // Đây là rào chống rò dữ liệu: nếu `wallet` optional thì lời gọi thiếu tham số sẽ
-    // trả giao dịch của toàn hệ thống ra màn hình nhà đầu tư.
     const result = await getWalletTransactions({ chain: CHAIN });
 
     expect(result.ok).toBe(false);

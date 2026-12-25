@@ -6,11 +6,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAINS } from '@bidv/shared';
 import type { NativeBalanceView } from '@/lib/hooks/use-native-balance';
 
-/**
- * FE-UX-04c (design mục 3): số lời gọi action, effect của `/orders`, `/orders/[id]`, `/wallet` (QĐ-2) và các trạng thái
- * ví không dựng được trên mock, dựng bằng `renderToStaticMarkup` với dữ liệu giả.
- */
-
 const balanceState: { current: NativeBalanceView } = {
   current: { amount: null, symbol: null, loading: false, error: null },
 };
@@ -67,7 +62,6 @@ const banner = (props: Partial<Parameters<typeof WrongChainBanner>[0]> = {}) =>
     createElement(WrongChainBanner, { currentLabel: 'chain ID 1', expectedLabel: 'Hardhat Local', onSwitch: () => {}, ...props }),
   );
 
-/** Thuộc tính `disabled` trên thẻ mở `button` (lớp Tailwind `disabled:` không tính). */
 const isDisabled = (button: string) => /\sdisabled(=|\s|>)/.test(button.match(/<button[^>]*>/)![0]);
 
 describe('FE-UX-04c nhóm 2: WrongChainBanner', () => {

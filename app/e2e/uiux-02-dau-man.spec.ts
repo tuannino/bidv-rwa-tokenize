@@ -1,9 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * UIUX-02: ô chọn token ở đầu màn, bỏ dòng mô tả, gợi ý khi dừng chuột trên menu, tiêu đề Tổng quan.
- * Chain mock. Ô chọn định vị bằng `#token-scope` (nhiều nhãn khác có chữ "token").
- */
 type Role = 'TELLER' | 'CONTROLLER' | 'INVESTOR' | 'SELLER';
 const CHANNEL: Record<Role, string> = {
   TELLER: 'teller',
@@ -19,7 +15,6 @@ async function actAs(context: BrowserContext, baseURL: string, role: Role) {
   ]);
 }
 
-/** Nút đổi theme chỉ hiện sau khi mount: có nó là trang đã hydrate, thao tác bàn phím mới có tác dụng. */
 async function waitForHydration(page: Page) {
   await expect(page.locator('button[title^="Chuyển sang"]')).toBeVisible();
 }
@@ -111,7 +106,6 @@ test.describe('UIUX-02 ô chọn token', () => {
     await expect(input).toHaveValue('WPT');
     await expect(listbox(page)).toHaveCount(0);
 
-    // Bàn phím từ trạng thái đóng.
     await input.focus();
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
@@ -147,7 +141,6 @@ test.describe('UIUX-02 ô chọn token', () => {
 const APPROVAL_HINT = 'Duyệt hoặc từ chối yêu cầu phát hành, huỷ token do Giao dịch viên lập.';
 const AUDIT_HINT = 'Xem lịch sử mọi thao tác và lần kiểm quyền trong hệ thống.';
 
-/** Màn ở bảng QĐ-7, vai được vào, câu mở đầu của dòng mô tả cũ (design mục 6). */
 const OLD_SUBTITLES: [Role, string, string][] = [
   ['INVESTOR', '/account', 'Thông tin hồ sơ của tài'],
   ['CONTROLLER', '/approvals', 'Xem yêu cầu Giao dịch viên'],

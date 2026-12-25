@@ -12,14 +12,10 @@ import { MOCK_PROJECTS, MOCK_WIND_STATS } from '@/lib/mock-data';
 
 vi.mock('@/app/actions/session', () => ({ setChannel: vi.fn() }));
 
-/**
- * FE-UX-08: chuyển động hoàn thiện (design mục 3).
- */
 const APP = path.resolve(__dirname, '..');
 const read = (file: string) => readFileSync(path.join(APP, file), 'utf8');
 const FORBIDDEN = /[\u00b7\u2014\u2192]/;
 
-/** Sáu giá trị của hàng ô số liệu `/gioi-thieu`, tính từ hằng như trang (không viết cứng). */
 const KPI_TEXTS = [
   integer(MOCK_PROJECTS.length),
   oneDecimal(MOCK_WIND_STATS.totalCapacityMw),
@@ -81,7 +77,6 @@ describe('FE-UX-08 nhóm 1: mã nguồn', () => {
     expect(rolling).toContain('transitionend');
     expect(rolling).toMatch(new RegExp(`propertyName\\s*[!=]==\\s*${q}translate${q}`));
     expect(rolling).toMatch(new RegExp(`pseudoElement\\s*[!=]==\\s*${q}::before${q}`));
-    // Sự kiện kết thúc ngắn hơn thời lượng cột (Chromium trên CI bắn `elapsedTime` 0) không được tính.
     expect(rolling).toMatch(/event\.elapsedTime\s*\*\s*1000\s*<\s*ROLL_MS/);
     for (const [name, source] of [
       ['reveal-on-scroll', reveal],

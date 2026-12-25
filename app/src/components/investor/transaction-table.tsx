@@ -12,10 +12,6 @@ import {
 import type { TxnView } from '@/lib/bank/mint.service';
 import { operationLabel } from '@/lib/txn-labels';
 
-/**
- * Bảng "Giao dịch gần đây" (FE-UX-04a QĐ-5): dời nguyên văn từ `transaction-history-box.tsx`. Chỉ nhận các dòng,
- * không gọi action, không có state hay effect.
- */
 export function TransactionTable({ rows }: { rows: TxnView[] }) {
   return (
     <Table>
@@ -52,10 +48,6 @@ export function TransactionTable({ rows }: { rows: TxnView[] }) {
                 </Badge>
               </TableCell>
               <TableCell className="text-right">
-                {/*
-                  Chain cục bộ và mock không có trình khám phá nên `explorerTxUrl` trả null.
-                  Khi đó hiện mã giao dịch dạng chữ, không dựng link chết.
-                */}
                 {url ? (
                   <a
                     href={url}

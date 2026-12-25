@@ -24,7 +24,6 @@ export function tokenInfoReadErrorMessage(error: unknown, id: string): string {
   return `${message}${response ? ` HTTP ${response.status}.` : ''}${response?.cfRay ? ` CF-Ray: ${response.cfRay}.` : ''} Vui lòng thử lại. Mã tra cứu: ${id}`;
 }
 
-/** GET độc lập với hàng chờ Server Actions. Hủy fetch cũ; không tự gửi lại thao tác ghi. */
 export async function fetchTokenInfo(
   chain: string, tokenSymbol: string, id: string, signal: AbortSignal,
 ): Promise<Result<TokenInfoView>> {

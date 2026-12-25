@@ -1,8 +1,3 @@
-/* FE-UX-07a: chuyển động và trang trí riêng của trang giới thiệu (bản chốt index.html dòng 10-156,
-   c.css dòng 586-589). Chỉ dùng var(...), không mã màu. Quy tắc prefers-reduced-motion toàn cục ở
-   globals.css tắt mọi animation và transition. */
-
-/* Gốc trang `.root` (thẻ main): bấm neo thì cuộn mượt, trừ khi người dùng chọn giảm chuyển động. */
 :global(html):has(.root) {
   scroll-behavior: smooth;
 }
@@ -12,7 +7,6 @@
   }
 }
 
-/* Đường gió chạy ngang cảnh tua-bin. */
 .streak {
   stroke-dasharray: 90 700;
   animation: streak 7s linear infinite;
@@ -22,7 +16,6 @@
   to { stroke-dashoffset: 0; }
 }
 
-/* Khung video: viền gradient, quầng sáng phía sau. */
 .player {
   background: linear-gradient(135deg, var(--tile-hl-bar), color-mix(in oklab, var(--tile-hl-ink) 18%, transparent) 40%, var(--ring));
 }
@@ -40,7 +33,6 @@
   to { opacity: .5; transform: scale(.94); }
 }
 
-/* Vòng sóng quanh nút phát. */
 .bigplay::before,
 .bigplay::after {
   content: "";
@@ -58,8 +50,6 @@
   100% { transform: scale(2.8); opacity: 0; }
 }
 
-/* Gợi ý cuộn ở đáy màn đầu. FE-UX-08 QĐ-7: hàng ô số liệu kéo lên đè đáy màn đầu 36 px (từ 760 px
-   56 px, lớp `-mt-9`, `-mt-14` ở `landing-page.tsx`), nên gợi ý đặt trên mép trên hàng ô 8 px. */
 .hint {
   position: absolute;
   bottom: calc(36px + 8px);
@@ -93,8 +83,6 @@
   }
 }
 
-/* FE-UX-08 QĐ-2: sáu ô số liệu vào lần lượt ngay khi trang hiện (chạy cả trước hydrate). Ô đã nhận
-   `data-reveal-state` (nằm dưới mép lúc hydrate, hiện khi cuộn tới; hoặc đã xong) không chạy kiểu này. */
 .kpiIn:not([data-reveal-state]) {
   animation: kpi-in .8s var(--ease-wind) calc(.45s + var(--i) * .07s) both;
 }
@@ -102,8 +90,6 @@
   from { opacity: 0; translate: 0 18px; }
 }
 
-/* Năm chặng: ba chấm chạy dọc đường ray. Mỗi chấm là một lớp rộng bằng đường ray, dịch bằng
-   translate theo phần trăm bề rộng của chính nó (chỉ đổi translate, opacity). */
 .pulse {
   position: absolute;
   inset: 0 auto auto 0;
@@ -137,7 +123,6 @@
   100% { translate: 98% 0; opacity: 0; }
 }
 
-/* Thị sai khi cuộn: cảnh trời màn đầu trôi chậm và mờ dần, cảnh trong ảnh thẻ dự án trôi ngang. */
 @supports (animation-timeline: scroll()) {
   .sky {
     animation: sky linear both;
@@ -158,8 +143,6 @@
   }
 }
 
-/* Thanh trên: nền kính mờ; ẩn thì dịch lên và mờ đi (QĐ-10). Tab vào thanh đang ẩn thì hiện lại, để
-   tiêu điểm không nằm ngoài màn hình. */
 .bar {
   background: color-mix(in oklab, var(--card) 75%, transparent);
   backdrop-filter: blur(12px);
@@ -174,8 +157,6 @@
   opacity: 1;
 }
 
-/* Nút về đầu trang (QĐ-8): góc phải ngay dưới thanh trên, nằm trong lề phải từ 1304 px. Lúc nghỉ mờ,
-   không làm mờ nền phía sau; di chuột hoặc tiêu điểm thì rõ. Ẩn thì trong suốt, dịch 8 px. */
 .toTop {
   right: max(12px, calc((100% - 1200px) / 2 - 56px));
   background: color-mix(in oklab, var(--card) 40%, transparent);
@@ -200,8 +181,6 @@
   outline-offset: 2px;
 }
 
-/* Nút phát phóng to khi di chuột lên khung. Đường cong lò xo viết thẳng vì `--ease-spring` ở
-   `@theme inline` chỉ được Tailwind chèn vào lớp `ease-spring`, không có biến CSS lúc chạy. */
 .bigplay {
   transition: scale .5s cubic-bezier(.34, 1.4, .64, 1);
 }
@@ -211,7 +190,6 @@
   }
 }
 
-/* Năm chặng: đường ray, bong bóng ảnh (viền nền trang 8 px che đường ray), nghiêng nhẹ khi di chuột. */
 .rail {
   background: linear-gradient(90deg, var(--primary), var(--accent));
   opacity: .25;
@@ -227,7 +205,6 @@
   }
 }
 
-/* Chữ lớn ở chân trang: chữ gradient xanh sang vàng. */
 .word {
   background: linear-gradient(90deg, var(--primary), var(--accent));
   background-clip: text;

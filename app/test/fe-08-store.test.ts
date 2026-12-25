@@ -9,13 +9,6 @@ import { createMemoryKeeperStore } from '@/lib/store/memory.keeper.store';
 import { resetMemoryStores } from '@/lib/store/memory.state';
 import { UNIQUE_CONSTRAINTS, UniqueConstraintError } from '@/lib/store/store.errors';
 
-/**
- * FE-08 QĐ-B: cột duyệt, `activeChain` (mỗi chain tối đa một kỳ hoạt động) và `triggerSource` ở
- * CẢ HAI cổng lưu trữ, cùng một bộ ca (bản bộ nhớ phải nghiêm ngặt ngang Postgres). Bản Postgres
- * chạy trên database RIÊNG của tệp rồi xoá, vì ca kiểm cần chain trống kỳ hoạt động. Thêm ca nâng
- * lược đồ trên database có sẵn (mẫu `be-13-postgres-upgrade.test.ts`).
- */
-
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 const DB_NAME = `bidv_fe08_${process.pid}`;
 const UPGRADE_DB = `bidv_fe08_up_${process.pid}`;
@@ -104,7 +97,6 @@ describe.each(backends)('FE-08 QĐ-B: cổng lưu trữ bản %s', (_label, make
   beforeEach(async () => {
     store = await make();
     store.reset();
-    // Mỗi ca bắt đầu với mọi chain trống kỳ hoạt động (database riêng của tệp, không đụng ai).
     for (const chain of ['mock', 'evm', 'hardhat-local', 'stellar'] as const) {
       const active = await store.distribution.findActivePeriod(chain);
       if (!active) continue;
@@ -121,7 +113,6 @@ describe.each(backends)('FE-08 QĐ-B: cổng lưu trữ bản %s', (_label, make
     await expect(
       store.distribution.reservePeriod({ periodKey: `mock:${randomUUID()}`, chain: 'mock' }),
     ).rejects.toMatchObject({ name: 'UniqueConstraintError', table: 'DistributionPeriod', columns: ['activeChain'] });
-    // Chain khác không bị ảnh hưởng.
     const other = await store.distribution.reservePeriod({ periodKey: `evm:${randomUUID()}`, chain: 'evm' });
     expect(other.activeChain).toBe('evm');
     expect(await store.distribution.listPeriods({ chain: 'mock', limit: 10 })).toHaveLength(1);
@@ -202,13 +193,11 @@ describe.each(backends)('FE-08 QĐ-B: cổng lưu trữ bản %s', (_label, make
     expect(both.filter(Boolean)).toHaveLength(1);
     const current = (await store.distribution.findPeriod(period.id))!;
 
-    // Sai `from` thì không đổi gì.
     const wrongFrom = current.approvalStatus === 'APPROVED' ? 'AMOUNT_CHANGED' : 'APPROVED';
     expect(
       await store.distribution.setApproval({ id: period.id, from: wrongFrom, approvalStatus: 'APPROVED', approvedAmount: '1' }),
     ).toBeNull();
 
-    // Duyệt lại từ đúng kết luận: ghi đủ trường.
     const at = now();
     const re = await store.distribution.setApproval({
       id: period.id,
@@ -222,7 +211,6 @@ describe.each(backends)('FE-08 QĐ-B: cổng lưu trữ bản %s', (_label, make
     expect(re).toMatchObject({ approvalStatus: 'APPROVED', approvedAmount: '105', approvedBy: 'KSV002', reapprovedFrom: '100' });
     expect(re!.approvedAt).toBe(at);
 
-    // Kỳ đã ở trạng thái cuối thì không ghi kết luận nữa.
     await store.distribution.setPeriodStatus({ id: period.id, status: 'COMPLETED', completedAt: now() });
     expect(
       await store.distribution.setApproval({ id: period.id, from: 'APPROVED', approvalStatus: 'AMOUNT_CHANGED' }),
@@ -267,7 +255,7 @@ describe.each(backends)('FE-08 QĐ-B: cổng lưu trữ bản %s', (_label, make
     const key = `mock:2026_10%21-01`;
     const keeperRun = await store.keeper.startRun({ jobName: job, periodKey: `${key}#1` });
     const manualRun = await store.keeper.startRun({ jobName: job, periodKey: `${key}#2`, triggerSource: 'MANUAL' });
-    await store.keeper.startRun({ jobName: job, periodKey: 'mock:2026x10y21-01#1' }); // khớp nếu `_`/`%` là ký tự đại diện
+    await store.keeper.startRun({ jobName: job, periodKey: 'mock:2026x10y21-01#1' });
     expect(keeperRun.triggerSource).toBe('KEEPER');
     expect(manualRun.triggerSource).toBe('MANUAL');
 
@@ -280,10 +268,6 @@ describe.each(backends)('FE-08 QĐ-B: cổng lưu trữ bản %s', (_label, make
     await expect(store.keeper.startRun({ jobName: job, periodKey: 'x#1', triggerSource: 'CRON' })).rejects.toThrow();
   });
 });
-
-// ===========================================================================
-//  NÂNG LƯỢC ĐỒ TRÊN DATABASE CÓ SẴN (ca 15)
-// ===========================================================================
 
 async function freshModules() {
   vi.resetModules();
@@ -312,7 +296,6 @@ describe.skipIf(!TEST_DATABASE_URL)('FE-08 ca 15: nâng lược đồ trên data
     process.env.USE_MOCK_DB = 'false';
     await (await freshModules()).pool.pgQuery('SELECT 1');
 
-    // Giả lập database trước FE-08: gỡ bảy cột kỳ chia, cột KeeperRun và chỉ mục duy nhất.
     await admin(
       `DROP INDEX "DistributionPeriod_activeChain_key";
        ALTER TABLE "DistributionPeriod" DROP COLUMN "approvalStatus", DROP COLUMN "expectedAmount",
@@ -344,7 +327,6 @@ describe.skipIf(!TEST_DATABASE_URL)('FE-08 ca 15: nâng lược đồ trên data
 
     const distribution = store.getDistributionStore();
     expect(distribution.kind).toBe('prisma');
-    // Kỳ cũ hoạt động sớm nhất mỗi chain giữ chỗ; kỳ cũ thứ hai cùng chain và kỳ đã xong thì không.
     expect((await distribution.findActivePeriod('mock'))?.id).toBe('cu-1');
     expect((await distribution.findActivePeriod('evm'))?.id).toBe('cu-4');
     expect((await distribution.findPeriod('cu-2'))?.activeChain).toBeNull();
@@ -354,7 +336,6 @@ describe.skipIf(!TEST_DATABASE_URL)('FE-08 ca 15: nâng lược đồ trên data
     const [run] = await store.getKeeperStore().listRuns({ jobName: 'distribution-trigger', limit: 5 });
     expect(run).toMatchObject({ id: 'run-cu', triggerSource: 'KEEPER' });
 
-    // Ràng buộc mới chạy trên database vừa nâng.
     await expect(distribution.reservePeriod({ periodKey: 'mock:moi', chain: 'mock' })).rejects.toMatchObject({
       columns: ['activeChain'],
     });

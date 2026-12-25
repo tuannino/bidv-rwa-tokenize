@@ -3,16 +3,6 @@ import { Card, CardContent, CardHeader, CardTitle, CardTitleIcon } from '@/compo
 import type { TokenInfoView } from '@/lib/bank/token-request.service';
 import { formatAmount, formatDateTime } from '@/lib/format';
 
-/**
- * Khối thông tin token — dùng chung cho thẻ tạo token, thẻ huỷ token và màn chi tiết (FE-22).
- *
- * Chỉ HIỂN THỊ `TokenInfoView` máy chủ đã tính (`getTokenInfo`). Không cộng trừ con số nào ở đây:
- * "số còn được phát hành" hay "đang lưu hành" tự tính lại ở giao diện là có hai nguồn cho cùng
- * một con số, và khối này sẽ nói khác khối kiểm tra ngay khi một trong hai đổi cách tính.
- *
- * FE-UX-02b: ô nền nhạt bo 18 px (`Card tone="tint"`, bản chốt `.inner`); giữ cặp `dt`/`dd` liền kề
- * (test đọc `dd` ngay sau `dt`) và câu lỗi nằm trong khối.
- */
 export function TokenInfoBlock({
   info,
   error,

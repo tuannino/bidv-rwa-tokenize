@@ -8,11 +8,6 @@ import { getLedger } from '@/lib/ledger';
 import { resetMockLedger, seedMockLedger } from '@/lib/ledger/mock.adapter';
 import { getConfigStore, getOrderStore, getVaultStore, resetMemoryStore, resetStoreCache } from '@/lib/store';
 
-/**
- * BE-13 ca 13 (gỡ hạn mức và phí FE-21, QĐ-H) và ca 14 (danh sách giao dịch Người bán gộp lệnh rút,
- * QĐ-I), trên chain mock và bộ lưu trữ trong bộ nhớ.
- */
-
 const CHAIN = 'mock' as const;
 const PAYOUT = SAMPLE_WALLETS.NB001;
 const INVESTOR = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
@@ -45,7 +40,6 @@ beforeEach(async () => {
   await seedMockLedger({ paymentBalances: { [MOCK_VAULT_ADDRESS]: 1_000n } });
   const saved = await saveVaultConfig({ chain: CHAIN, mode: 'FIXED', fixedLock: '400' });
   expect(saved.ok, saved.ok ? '' : saved.error).toBe(true);
-  // FIX-01 QĐ-8: Kiểm soát viên không còn đặt ví nhận; phần chuẩn bị đặt thẳng trên vault.
   await getLedger(CHAIN).setVaultPayoutWallet(PAYOUT);
   actAs('SELLER');
 });
@@ -135,7 +129,6 @@ describe('BE-13 ca 14: danh sách giao dịch Người bán gộp lệnh rút', 
 
     const pages = [await list({ pageSize: 2, page: 1 }), await list({ pageSize: 2, page: 2 })];
     expect(pages.flatMap((p) => p.rows.map((r) => r.id))).toEqual(expected);
-    // Đọc lại cho đúng cùng thứ tự.
     const again = [await list({ pageSize: 2, page: 1 }), await list({ pageSize: 2, page: 2 })];
     expect(again.flatMap((p) => p.rows.map((r) => r.id))).toEqual(expected);
   });
@@ -145,7 +138,6 @@ describe('BE-13 ca 14: danh sách giao dịch Người bán gộp lệnh rút', 
     const done = await withdraw('100');
     expect(done.ok).toBe(true);
     await getVaultStore().acquireOperationLock({ chain: CHAIN, kind: 'WITHDRAW', refId: 'review', actor: 'NB001' });
-    // Một lệnh NEEDS_REVIEW dựng thẳng ở tầng lưu trữ (luồng tới trạng thái này đã có ở ca 10, 11).
     const review = await getVaultStore().createWithdrawRequest({
       id: 'review',
       chain: CHAIN,
@@ -162,7 +154,6 @@ describe('BE-13 ca 14: danh sách giao dịch Người bán gộp lệnh rút', 
 
     expect((await list({ type: 'WITHDRAW', status: 'NEEDS_REVIEW' })).rows.map((r) => r.id)).toEqual(['review']);
     expect((await list({ type: 'WITHDRAW', status: 'COMPLETED' })).rows.map((r) => r.type)).toEqual(['WITHDRAW']);
-    // Không lọc loại: COMPLETED khớp cả lệnh mua và lệnh rút.
     expect((await list({ status: 'COMPLETED' })).rows.map((r) => r.type).sort()).toEqual(['BUY', 'WITHDRAW']);
     expect((await list({ status: 'NEEDS_REVIEW' })).total).toBe(1);
 

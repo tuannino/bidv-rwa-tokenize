@@ -8,18 +8,13 @@ import { headerProgress, stepProgress } from '@/components/layout/header-progres
 import { HeaderWalletButtonView } from '@/components/layout/header-wallet-button';
 import { resolveWalletStatus } from '@/lib/wallet/wallet-status';
 
-/**
- * FE-UX-07b: thanh đầu theo bản chốt, nhãn chain "Private Chain" (design mục 3).
- */
 const APP = path.resolve(__dirname, '..');
 const read = (file: string) => readFileSync(path.join(APP, file), 'utf8');
 const flat = (file: string) => read(file).replace(/\s+/g, ' ');
-/** Lớp đứng riêng (ranh giới token), để `top-2.5` không khớp nhầm `top-2`. */
 const hasClass = (source: string, name: string) => {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp('(^|[\\s"\'`])' + escaped + '([\\s"\'`]|$)').test(source);
 };
-/** Màu cứng và `*-destructive` (cùng regex tasks bước 6b). */
 const HARD_COLOR =
   /\b(bg|text|border|ring|fill|stroke|from|to|via)-(white|black|(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]{2,3})\b|#[0-9a-fA-F]{3,8}\b|rgba?\(|-destructive\b/;
 const isComment = (line: string) => /^\s*(\*|\/\/|\/\*|\{\/\*)/.test(line);
@@ -38,7 +33,6 @@ describe('FE-UX-07b nhóm 1: mã nguồn', () => {
   });
 
   it('kích thước, vị trí theo QĐ-1; bỏ nền thẻ cũ và dính sát đỉnh', () => {
-    // Tên lớp ghép từ mảnh: Tailwind quét cả thư mục test, viết liền sẽ sinh thêm CSS.
     const wide = ['min-[1100px]', ':'].join('');
     for (const name of [`${wide}mx-6`, ['mx', '3'].join('-'), ['top', '2'].join('-'), `${wide}top-2.5`, ['h', '[46px]'].join('-'), `${wide}h-11`]) {
       expect(hasClass(header, name), name).toBe(true);

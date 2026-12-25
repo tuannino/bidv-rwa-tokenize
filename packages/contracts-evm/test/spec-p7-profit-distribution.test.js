@@ -1,19 +1,8 @@
-/**
- * SPEC TEST - P7 CHIA LỢI TỨC (EVM)
- *
- * Kiểm acceptance criteria của spec `.kiro/specs/p7-profit-distribution/`.
- * Bao gồm cả nhánh nhập tay (createDistribution) và nhánh oracle
- * (createDistributionFromOracle), vì spec yêu cầu cả hai.
- *
- * Trọng tâm nghiệp vụ: phần chia phải tính theo SỐ DƯ TẠI SNAPSHOT, không phải
- * số dư hiện tại. Đây là tiêu chí dễ hỏng nhất khi dev sửa về sau.
- */
 const { expect } = require("chai");
 const { loadFixture, time } = require("@nomicfoundation/hardhat-network-helpers");
 const { deploySpecFixture, whitelist } = require("./helpers/spec-fixture");
 const { seedProjectBalances } = require("./helpers/seed-project-balances");
 
-/** Dựng sẵn: A giữ 700 WPT, B giữ 300 WPT, kho VNDB của distributor đã nạp. */
 async function withHolders() {
   const f = await loadFixture(deploySpecFixture);
   const { project, payout, admin, investorA, investorB, distributor } = f;
@@ -24,7 +13,6 @@ async function withHolders() {
     { wallet: investorB, amount: 300n },
   ]);
 
-  // Ngân hàng có VNDB và cấp quyền cho distributor kéo về (safeTransferFrom).
   await payout.connect(admin).mint(admin.address, 10_000_000);
   await payout.connect(admin).approve(await distributor.getAddress(), 10_000_000);
 
@@ -41,7 +29,7 @@ describe("SPEC P7 - Chia lợi tức", function () {
       expect(await distributor.distributionsCount()).to.equal(1n);
       const d = await distributor.distributions(0);
       expect(d.amount).to.equal(1_000_000n);
-      expect(d.supplyAtSnapshot).to.equal(1000n); // 700 + 300
+      expect(d.supplyAtSnapshot).to.equal(1000n);
       expect(d.period).to.equal("Q1-2026");
     });
 
@@ -82,7 +70,6 @@ describe("SPEC P7 - Chia lợi tức", function () {
     it("P7-6: thiếu SNAPSHOT_ROLE thì tạo kỳ thất bại (bẫy triển khai hay gặp)", async function () {
       const { project, distributor, admin } = await withHolders();
 
-      // Rút SNAPSHOT_ROLE để mô phỏng deploy quên cấp quyền.
       await project.connect(admin).revokeRole(
         await project.SNAPSHOT_ROLE(),
         await distributor.getAddress()
@@ -107,11 +94,9 @@ describe("SPEC P7 - Chia lợi tức", function () {
       const { project, distributor, admin, investorA, investorB } = await withHolders();
       await distributor.connect(admin).createDistribution(1_000_000, "Q1-2026");
 
-      // A chuyển toàn bộ cho B SAU khi chốt.
       await project.connect(investorA).transfer(investorB.address, 700);
       expect(await project.balanceOf(investorA.address)).to.equal(0n);
 
-      // Phần chia KHÔNG đổi vì dùng balanceOfAt.
       expect(await distributor.entitlementOf(0, investorA.address)).to.equal(700_000n);
       expect(await distributor.entitlementOf(0, investorB.address)).to.equal(300_000n);
     });
@@ -148,7 +133,7 @@ describe("SPEC P7 - Chia lợi tức", function () {
       await distributor.connect(admin).createDistribution(1_000_000, "Q1-2026");
 
       await distributor.connect(investorA).claim(0);
-      await distributor.connect(investorA).claim(0); // không revert, nhưng trả 0
+      await distributor.connect(investorA).claim(0);
 
       expect(await payout.balanceOf(investorA.address)).to.equal(700_000n);
       expect(await distributor.hasClaimed(0, investorA.address)).to.equal(true);
@@ -185,15 +170,14 @@ describe("SPEC P7 - Chia lợi tức", function () {
   });
 
   describe("Nhánh oracle (sản lượng điện)", function () {
-    // Doanh thu gộp = kWh * đơn giá; ròng = gộp - opex; chia = ròng * bankShareBps / 10000
     const kWh = 1_000_000n;
-    const tariff = 2_000n;          // VNDB / kWh
+    const tariff = 2_000n;
     const opex = 500_000_000n;
-    const bankShareBps = 3_000n;    // 30%
+    const bankShareBps = 3_000n;
 
-    const gross = kWh * tariff;               // 2.000.000.000
-    const net = gross - opex;                 // 1.500.000.000
-    const distributable = (net * bankShareBps) / 10_000n; // 450.000.000
+    const gross = kWh * tariff;
+    const net = gross - opex;
+    const distributable = (net * bankShareBps) / 10_000n;
 
     it("P7-16: oracle tính đúng doanh thu gộp, ròng và phần chia", async function () {
       const { oracle, admin } = await withHolders();
@@ -221,7 +205,6 @@ describe("SPEC P7 - Chia lợi tức", function () {
     it("P7-18: oracle chưa chốt kỳ thì không tạo được đợt chia", async function () {
       const { oracle, distributor, admin } = await withHolders();
 
-      // Cần 2 xác nhận nên lần submit đầu chưa finalize.
       await oracle.connect(admin).setRequiredConfirmations(2);
       await oracle.connect(admin).submitReading(1, kWh, tariff, opex, bankShareBps);
       expect(await oracle.isFinalized(1)).to.equal(false);
@@ -265,7 +248,6 @@ describe("SPEC P7 - Chia lợi tức", function () {
     });
   });
 
-  // SC-06 QĐ-C: sweepDust thay bằng closeDistribution; phần chưa nhận trở về quỹ, không rút ra.
   describe("Đóng kỳ sau thời hạn nhận", function () {
     it("P7-22: chưa hết hạn thì không đóng được", async function () {
       const { distributor, admin } = await withHolders();
@@ -279,9 +261,9 @@ describe("SPEC P7 - Chia lợi tức", function () {
     it("P7-23: hết hạn thì phần chưa ai nhận trở về quỹ chưa phân bổ", async function () {
       const { distributor, payout, admin, investorA } = await withHolders();
       await distributor.connect(admin).createDistribution(1_000_000, "Q1-2026");
-      await distributor.connect(investorA).claim(0); // A nhận 700.000, còn 300.000
+      await distributor.connect(investorA).claim(0);
 
-      await time.increase(181 * 24 * 60 * 60); // vượt claimWindow 180 ngày
+      await time.increase(181 * 24 * 60 * 60);
 
       const fund = await distributor.getAddress();
       const adminBefore = await payout.balanceOf(admin.address);

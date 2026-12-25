@@ -11,24 +11,12 @@ import {
   type TxResult,
 } from './ledger.port';
 
-/**
- * Chỗ cắm Stellar/Soroban (Phase 7). Contract Rust đã có ở `packages/contracts-stellar`.
- *
- * Stub này tồn tại để CHỨNG MINH biên interface đủ tổng quát: thêm chain khác họ
- * không cần sửa `ILedgerPort` hay nghiệp vụ, chỉ cần một file như file này.
- * Mọi method ném lỗi rõ ràng thay vì trả giá trị giả — số dư giả còn tệ hơn lỗi.
- *
- * Vì sao KHÔNG trả 0 / mảng rỗng / false cho các hàm đọc: giá trị giả đi tiếp vào
- * nghiệp vụ và nhân lên thành quyết định sai (chia lợi nhuận 0 đồng, báo "chưa phát
- * hành" khi đã phát hành) mà không ai thấy dấu hiệu gì. Lỗi thì dừng ngay tại chỗ.
- */
 export function createStellarLedger(chain: ChainKey = 'stellar'): ILedgerPort {
   const hint = 'Sẽ hiện thực ở Phase 7 bằng SDK Soroban (packages/contracts-stellar).';
   const todo = (operation: string): never => {
     throw new LedgerNotImplementedError(chain, operation, hint);
   };
 
-  /** Gợi ý riêng cho method cần đối tượng Soroban chưa có bản Rust tương ứng. */
   const todoNeeds = (operation: string, needs: string): never => {
     throw new LedgerNotImplementedError(chain, operation, `${hint} Cần: ${needs}.`);
   };
@@ -36,7 +24,6 @@ export function createStellarLedger(chain: ChainKey = 'stellar'): ILedgerPort {
   return {
     chain,
 
-    // --- Tuân thủ ---
     async whitelist(): Promise<TxResult> {
       return todo('whitelist');
     },
@@ -50,12 +37,9 @@ export function createStellarLedger(chain: ChainKey = 'stellar'): ILedgerPort {
       return todo('isFrozen');
     },
     async canTransfer(): Promise<TransferCheck> {
-      // KHÔNG trả { allowed: false, reason: 'chưa hỗ trợ' }: giao diện sẽ hiểu là
-      // "quy tắc tuân thủ từ chối" và người dùng đi sửa hồ sơ KYC vô ích.
       return todoNeeds('canTransfer', 'hàm đọc kiểm tra tuân thủ trong contract Soroban');
     },
 
-    // --- Phát hành / thu hồi ---
     async mint(): Promise<TxResult> {
       return todo('mint');
     },
@@ -78,7 +62,6 @@ export function createStellarLedger(chain: ChainKey = 'stellar'): ILedgerPort {
       return todoNeeds('spvWallet', 'contract phát hành một lần bản Soroban (SC-02)');
     },
 
-    // --- Khớp lệnh mua ---
     async quotePurchase(): Promise<bigint> {
       return todoNeeds('quotePurchase', 'contract khớp lệnh bản Soroban (SC-03)');
     },
@@ -116,7 +99,6 @@ export function createStellarLedger(chain: ChainKey = 'stellar'): ILedgerPort {
       return todoNeeds('executeSale', 'contract khớp lệnh bản Soroban (SC-03)');
     },
 
-    // --- Chốt quyền ---
     async takeSnapshot(): Promise<SnapshotResult> {
       return todoNeeds('takeSnapshot', 'cơ chế snapshot trong contract Soroban');
     },
@@ -127,14 +109,12 @@ export function createStellarLedger(chain: ChainKey = 'stellar'): ILedgerPort {
       return todoNeeds('totalSupplyAt', 'cơ chế snapshot trong contract Soroban');
     },
 
-    // --- Chia lợi nhuận ---
     async profitPoolBalance(): Promise<bigint> {
       return todoNeeds('profitPoolBalance', 'địa chỉ ví chia lợi nhuận trên Stellar');
     },
     async distributeBatch(): Promise<TxResult> {
       return todoNeeds('distributeBatch', 'contract chia lợi nhuận bản Soroban');
     },
-    // SC-06: quỹ chia một chiều. Không trả 0 cho hàm đọc, cùng lý do ở đầu tệp.
     async unallocatedProfit(): Promise<bigint> {
       return todoNeeds('unallocatedProfit', 'contract chia lợi nhuận bản Soroban có sổ dự trữ');
     },
@@ -157,7 +137,6 @@ export function createStellarLedger(chain: ChainKey = 'stellar'): ILedgerPort {
       return todoNeeds('closeDistribution', 'contract chia lợi nhuận bản Soroban');
     },
 
-    // --- Tất toán ---
     async setSettlementMode(): Promise<TxResult> {
       return todoNeeds('setSettlementMode', 'cờ tất toán trong contract Soroban');
     },
@@ -171,21 +150,18 @@ export function createStellarLedger(chain: ChainKey = 'stellar'): ILedgerPort {
       return todoNeeds('navRate', 'contract tất toán bản Soroban');
     },
 
-    // SC-07: Stellar chưa triển khai vault, nhưng đây là trạng thái hợp lệ thay vì lỗi adapter.
     async vaultStatus() {
       return null;
     },
     async vaultPeriodCloses() {
       return [];
     },
-    // SC-06: không có vault thì không có kỳ nào để chốt; gửi chốt là lỗi gọi sai chain.
     async closeVaultPeriod(): Promise<TxResult> {
       return todoNeeds('closeVaultPeriod', 'vault thanh toán SPV bản Soroban');
     },
     async findVaultPeriodClose() {
       return null;
     },
-    // BE-13: ghi và đối soát vault là lỗi gọi sai chain, từ chối rõ ràng thay vì trả rỗng.
     async setVaultPercentRate(): Promise<TxResult> {
       return todoNeeds('setVaultPercentRate', 'vault thanh toán SPV bản Soroban');
     },
@@ -210,7 +186,6 @@ export function createStellarLedger(chain: ChainKey = 'stellar'): ILedgerPort {
     async txReceiptStatus(): Promise<never> {
       return todo('txReceiptStatus');
     },
-    // FE-23: rút VNDB của Nhà đầu tư chưa có trên Stellar.
     async paymentTxSender(): Promise<never> {
       return todo('paymentTxSender');
     },
@@ -223,12 +198,10 @@ export function createStellarLedger(chain: ChainKey = 'stellar'): ILedgerPort {
     async vaultWithdrawalReceipt(): Promise<never> {
       return todoNeeds('vaultWithdrawalReceipt', 'sự kiện rút của vault thanh toán SPV bản Soroban');
     },
-    // Không có vault thì không có lịch sử cấu hình: trạng thái hợp lệ, như `vaultPeriodCloses`.
     async vaultConfigEvents() {
       return [];
     },
 
-    // --- Đọc / giao dịch ---
     async balanceOf(): Promise<bigint> {
       return todo('balanceOf');
     },

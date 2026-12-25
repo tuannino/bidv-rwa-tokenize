@@ -35,24 +35,10 @@ import { formatAmount } from '@/lib/format';
 import type { TokenRequestRecord, TokenRequestType } from '@/lib/store/token-request.store.port';
 import { TokenScopeSelect } from '@/components/token/token-scope-select';
 
-/**
- * Màn **Lập lệnh** — vai Giao dịch viên (FE-22 việc 1–7).
- *
- * Component này KHÔNG gọi chuỗi và KHÔNG tự tính điều kiện nào: thông tin token, khối kiểm tra, số
- * liệu và danh sách đều do server action trả (`app/actions/token-request.ts` → `token-request.service`).
- * Nút gửi bị khoá theo đúng kết quả khối kiểm tra máy chủ trả; chốt chặn thật vẫn ở service vì server
- * action gọi được bằng POST trực tiếp.
- *
- * FE-UX-02b: hai ô số liệu `Kpi` (sắc thường, giữ `aria-label`), hai thẻ biểu mẫu có biểu tượng tiêu
- * đề, ô nhập `fieldClass`, cảnh báo và phản hồi dùng `Alert` giữ đúng `role`; bảng yêu cầu hiện khung
- * đang tải khi chưa có dữ liệu. Không đổi hook, handler, điều kiện khoá.
- */
 const KPI_VALUE = (value: number | null) => (value === null ? '–' : formatAmount(value));
 
-/** Chờ người dùng gõ xong rồi mới hỏi máy chủ — không thì mỗi ký tự là một lượt gọi. */
 const LOOKUP_DEBOUNCE_MS = 300;
 
-/** Một phép đọc bị kẹt không được giữ giao diện ở trạng thái loading vô hạn. */
 const READ_TIMEOUT_MS = 15_000;
 
 class DraftReadTimeoutError extends Error {}
@@ -73,7 +59,6 @@ function withReadTimeout<T>(promise: Promise<T>): Promise<T> {
   });
 }
 
-/** Số dòng mỗi bảng "yêu cầu đã lập". */
 const MY_REQUESTS_LIMIT = 50;
 
 interface Feedback {
@@ -85,7 +70,6 @@ export function DraftPage() {
   const { chain } = useSelectedChain();
   const router = useRouter();
 
-  /** Tăng sau mỗi lần gửi thành công — khoá nạp lại số liệu và bảng. */
   const [revision, setRevision] = useState(0);
   const loadKey = `${chain}|${revision}`;
   const [stats, setStats] = useState<{ key: string; data: DraftStatsView | null; error: string | null } | null>(null);
@@ -142,7 +126,6 @@ export function DraftPage() {
 
   const onSubmitted = useCallback(() => {
     setRevision((value) => value + 1);
-    // Số việc chờ cạnh menu do `AppLayout` (Server Component) dựng — làm mới để nó đọc lại.
     router.refresh();
   }, [router]);
 
@@ -217,10 +200,6 @@ const TYPE_TEXT: Record<TokenRequestType, { title: string; verb: string; idPrefi
   BURN: { title: 'Huỷ token', verb: 'huỷ', idPrefix: 'burn' },
 };
 
-/**
- * Thẻ tạo token / huỷ token. Hai thẻ cùng một khuôn vì cùng một schema lập yêu cầu ở máy chủ, chỉ
- * khác ví đích (Mint) và nguồn (Burn).
- */
 function RequestForm({
   type,
   chain,
@@ -247,7 +226,6 @@ function RequestForm({
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [submitting, startSubmit] = useTransition();
 
-  // ---- Khối thông tin token: tra theo ký hiệu đã gõ ----
   const infoKey = symbol.trim() ? `${chain}|${symbol.trim()}|${revision}` : null;
   const [lookupRevision, setLookupRevision] = useState(0);
   const [loadedInfo, setLoadedInfo] = useState<{
@@ -292,14 +270,8 @@ function RequestForm({
   const infoFresh = infoKey !== null && loadedInfo?.key === infoKey && loadedInfo.revision === lookupRevision ? loadedInfo : null;
   const info = infoFresh?.data ?? null;
 
-  /**
-   * Ví đích của Mint: ví thanh toán SPV máy chủ đã trả. Chưa phát hành lần nào thì chuỗi chưa ghi
-   * ví SPV — lúc đó mới cho nhập tay, và khối kiểm tra của máy chủ quyết định ví đó có hợp lệ không.
-   */
   const effectiveWallet = info?.spvWallet ?? wallet.trim();
 
-  // ---- Khối kiểm tra: hỏi máy chủ mỗi khi nội dung đổi ----
-  // FIX-02 C1: Burn "Toàn bộ nguồn cung" luôn lấy tổng cung hiện tại, không lấy số đã gõ.
   const amountShown = burnAmountShown(type, burnSource, amount, info?.totalSupply ?? null);
   const payload =
     info && amountShown.trim() !== ''

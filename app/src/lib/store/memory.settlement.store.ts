@@ -26,14 +26,6 @@ import {
   MAX_BULK_ROWS,
 } from './store.errors';
 
-/**
- * Đợt tất toán + hồ sơ người nắm giữ trong bộ nhớ.
- *
- * ⚠️ Bản này phải NGHIÊM NGẶT NGANG bản Postgres (BE-09 QĐ-3): duy nhất
- * `(roundId, holderWallet)` phải được kiểm bằng tay ở đây, vì nó là chốt chặn chi trả hoặc
- * đốt trùng cho một ví — hỏng chỗ này là mất tiền thật.
- */
-
 interface SettlementState {
   rounds: SettlementRoundRecord[];
   cases: SettlementCaseRecord[];
@@ -68,7 +60,6 @@ function newCase(roundId: string, row: NewSettlementCase, now: string): Settleme
   return record;
 }
 
-/** Ghi cột thời điểm (và cột mã giao dịch nếu bước đó có) theo `SETTLEMENT_CASE_COLUMNS`. */
 function stamp(
   record: SettlementCaseRecord,
   status: SettlementCaseStatus,
@@ -84,7 +75,6 @@ function stamp(
   }
 
   record.status = status;
-  // Tên cột lấy từ bảng dữ liệu trong settlement.store.port.ts, không phải input.
   (record as unknown as Record<string, unknown>)[columns.at] = at;
   if (txHash !== undefined && columns.txHash !== null) {
     (record as unknown as Record<string, unknown>)[columns.txHash] = txHash;
@@ -146,7 +136,6 @@ export function createMemorySettlementStore(): ISettlementStore {
       const now = new Date().toISOString();
       const records = rows.map((row) => newCase(roundId, row, now));
 
-      // Đợt phải tồn tại: bản Postgres có khoá ngoài `SettlementCase_roundId_fkey`.
       if (!state().rounds.some((round) => round.id === roundId)) {
         throw new ForeignKeyError(
           'SettlementCase',
@@ -155,7 +144,6 @@ export function createMemorySettlementStore(): ISettlementStore {
         );
       }
 
-      // TẤT CẢ HOẶC KHÔNG: kiểm hết ràng buộc duy nhất trước, rồi mới ghi dòng đầu tiên.
       for (const record of records) {
         const clash = state().cases.find(
           (item) => item.roundId === record.roundId && item.holderWallet === record.holderWallet,
@@ -175,13 +163,9 @@ export function createMemorySettlementStore(): ISettlementStore {
 
     async markCase({ roundId, holderWallet, status, txHash }) {
       const next = assertSettlementCaseStatus(status);
-      // Khớp CHÍNH XÁC như ràng buộc duy nhất của Postgres — xem ghi chú ở markPayout.
       const found = state().cases.find(
         (item) => item.roundId === roundId && item.holderWallet === holderWallet,
       );
-      // Kiểm lời gọi TRƯỚC khi kết luận không tìm thấy: `markCase` với txHash cho bước
-      // không có cột mã giao dịch là lỗi lập trình, và nó phải nổ ra kể cả khi hồ sơ chưa
-      // tồn tại — nếu không thì lỗi chỉ hiện ra tuỳ dữ liệu.
       if (txHash !== undefined && SETTLEMENT_CASE_COLUMNS[next].txHash === null) {
         throw new StoreUsageError(
           `Bước "${next}" của SettlementCase không có cột mã giao dịch — nó không sinh giao dịch nào. ` +

@@ -1,11 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-/**
- * FE-UX-04c: Quản lý lệnh (`/orders`), Chi tiết lệnh (`/orders/[id]`), Ví của tôi (`/wallet`). Chỉ chạy trên project
- * `mock` (không có trong `testMatch` của project `hardhat`), vai Nhà đầu tư; KHÔNG đặt lệnh, không đổi dữ liệu. Mã lệnh
- * giả không tồn tại. Luồng có lệnh thật, chi tiết có dữ liệu, ví đã kết nối do `ops-transactions`, `permit-order` phủ.
- */
-
 const FAKE_ORDER = '00000000-0000-4000-8000-000000000000';
 
 async function actAsInvestor(context: BrowserContext, baseURL: string) {
@@ -15,10 +9,6 @@ async function actAsInvestor(context: BrowserContext, baseURL: string) {
   ]);
 }
 
-/**
- * "Tải xong" như nhau ở mốc và nhánh mới: `networkidle`, rồi `main` hết chữ "Đang tải", "Đang kiểm tra". Bỏ phần
- * tử `select` khi đọc chữ: ô lọc Trạng thái của `/orders` có lựa chọn "Đang kiểm tra" (nhãn trạng thái lệnh).
- */
 async function openPage(page: Page, path: string) {
   await page.goto(path);
   await page.waitForLoadState('networkidle');
@@ -31,15 +21,10 @@ async function openPage(page: Page, path: string) {
   await expect.poll(async () => /Đang (tải|kiểm tra)/.test(await mainText()), { message: path }).toBe(false);
 }
 
-/** Chờ hydrate trước mọi `selectOption` (cách `wallet-connect.spec.ts:33`). */
 async function waitForHydration(page: Page) {
   await expect(page.locator('button[title^="Chuyển sang"]')).toBeVisible();
 }
 
-/**
- * Số `role` trong `main` đo trên `release/ui-v2` @ e6604d0 TRƯỚC khi sửa, bằng chính ca 1, ca 2 chạy trên máy chủ MỚI
- * trong lượt e2e mock đầy đủ (spec chép vào bản mốc).
- */
 type RoleCount = { status: number; note: number; alert: number };
 const ROLE_COUNTS: Record<'/orders' | '/wallet', RoleCount> = {
   '/orders': { status: 0, note: 1, alert: 0 },
@@ -121,7 +106,6 @@ test.describe('FE-UX-04c Quản lý lệnh, Chi tiết lệnh, Ví của tôi', 
     expect(scopeBox.y, 'ghi chú phạm vi dưới thẻ mô phỏng').toBeGreaterThanOrEqual(mockCard.y + mockCard.height - 1);
     expect(Math.abs(scopeBox.width - mockCard.width), 'hai khối rộng bằng nhau').toBeLessThan(4);
 
-    // Ô chọn chain nằm trong ngăn kéo menu ở 390 px: trả 1440 px trước khi chọn.
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.locator('#chain-selector').selectOption('hardhat-local');
     await expect(main.getByRole('heading', { name: 'Chưa có ví trong trình duyệt' })).toBeVisible();
@@ -186,7 +170,6 @@ test.describe('FE-UX-04c Quản lý lệnh, Chi tiết lệnh, Ví của tôi', 
     }
   });
 
-  /** Số action khi mở màn (QĐ-2), cách đếm như `fix-04-noi-du-lieu-that.spec.ts`, thêm chờ 1 giây. */
   test('ca 5: số action khi mở màn trên mock', async ({ browser, baseURL }) => {
     const expected: [string, number][] = [
       ['/orders', 1],

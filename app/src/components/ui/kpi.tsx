@@ -3,11 +3,6 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
-/**
- * Ô số liệu (FE-UX-02a). Gốc có `data-kpi`, `data-tone`; nhận và chuyển tiếp mọi thuộc tính còn lại
- * (`data-testid`, `aria-*`). Phần tử `tabular-nums` ĐẦU TIÊN trong ô là giá trị và chỉ chứa giá trị;
- * đơn vị nằm ngoài nó. Sắc `hl`, `au`, `leaf`, `gold` dùng utility `tile-*` (nền gradient, chữ theo nền).
- */
 const kpiVariants = cva(
   "lift relative isolate flex min-w-0 flex-col overflow-hidden rounded-[22px] p-5 text-card-foreground",
   {

@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-/**
- * Demo runner một lệnh: whitelist -> mint 100 -> in balance.
- *
- *   node scripts/demo-mint.mjs                                  # mock
- *   node scripts/demo-mint.mjs --chain mock --amount 250
- *   BASE_URL=http://localhost:3000 node scripts/demo-mint.mjs
- *
- * Cố tình gọi qua HTTP API của app (chứ không import trực tiếp thư viện):
- * như vậy chạy đúng đường mà UI đi — RBAC, validate, waitReceipt, lưu Txn + audit.
- * Script này xanh nghĩa là luồng nghiệp vụ xanh, không phải chỉ vài hàm rời xanh.
- */
 
 const args = process.argv.slice(2);
 
@@ -21,7 +10,6 @@ function arg(name, fallback) {
 const BASE_URL = (process.env.BASE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 const CHAIN = arg('chain', 'mock');
 const AMOUNT = arg('amount', '100');
-// Hardhat account #1 — ví nhà đầu tư mặc định cho demo.
 const WALLET = arg('wallet', '0x70997970C51812dc3A010C7d01b50e0d17dc79C8');
 
 const C = {
@@ -36,14 +24,9 @@ const step = (n, title) => log(`\n${C.bold}[${n}] ${title}${C.reset}`);
 const good = (message) => log(`    ${C.green}OK${C.reset}  ${message}`);
 const bad = (message) => log(`    ${C.red}FAIL${C.reset} ${message}`);
 
-/**
- * Explorer theo chain — chỉ chain công khai mới có. Lấy từ cùng nguồn sự thật mà app dùng
- * (`packages/shared/src/chains.ts`), chỉ nhắc lại phần cần cho script CLI này.
- */
 const EXPLORER = { evm: 'https://sepolia.etherscan.io' };
 const txLink = (hash) => (EXPLORER[CHAIN] ? `${EXPLORER[CHAIN]}/tx/${hash}` : null);
 
-/** Chain công khai chậm hơn: cho phép chờ lâu hơn trước khi kết luận. */
 const IS_PUBLIC_CHAIN = CHAIN === 'evm';
 
 async function call(method, path, body) {
@@ -108,7 +91,6 @@ async function main() {
   let failed = false;
 
   if (mint.status === 'PENDING') {
-    // Timeout KHÔNG phải thất bại: tx vẫn có thể vào block sau (p4 AC#9).
     bad(`tx còn PENDING sau khi hết thời gian chờ — chưa kết luận được`);
     if (txLink(mint.txHash)) log(`         Tra trạng thái thật: ${txLink(mint.txHash)}`);
     failed = true;

@@ -15,12 +15,6 @@ import { useSelectedChain } from '@/lib/chains/use-selected-chain';
 import { formatDateTime } from '@/lib/format';
 import { ROLE_LABELS } from '@/lib/role-labels';
 
-/**
- * Màn **Định danh ví** (FIX-01 B1 tới B4), chỉ Giao dịch viên: định danh ví trên chuỗi và gắn ví cho
- * hồ sơ khách hàng trong MỘT thao tác. Mở màn gọi đúng một action (danh sách ví đã gắn, kèm danh sách
- * hồ sơ cho ô chọn); mọi kiểm tra nằm ở máy chủ.
- */
-
 type Feedback = { tone: 'ok' | 'error'; message: string };
 
 export function WalletBindingPage() {
@@ -53,7 +47,6 @@ export function WalletBindingPage() {
     };
   }, [chain, requestKey]);
 
-  // Giữ số liệu cũ cùng chain trong lúc tải lại sau khi gắn; đổi chain thì bỏ hẳn.
   const fresh = loaded?.chain === chain ? loaded : null;
   const data = fresh?.data ?? null;
   const profiles = data?.profiles ?? [];

@@ -1,51 +1,28 @@
-# Dependencies
 node_modules/
-# Next.js build output
 app/.next/
 app/.open-next/
 app/out/
-# Test output
 app/test-results/
 app/playwright-report/
 app/blob-report/
-# Env files — KHÔNG commit key thật
 .env
 .env.*
 !.env.example
-# Hardhat build artifacts
 packages/contracts-evm/artifacts/
 packages/contracts-evm/cache/
 packages/contracts-evm/typechain-types/
 packages/contracts-evm/trex/artifacts/
 packages/contracts-evm/trex/cache/
-# Rust/Soroban build artifacts (sinh ra khi chạy `cargo test` / `stellar contract build`)
 packages/contracts-stellar/target/
 packages/contracts-stellar/Cargo.lock
 packages/contracts-stellar/contracts/*/test_snapshots/
-# Prisma client sinh ra (22MB, chỉ cần khi tới Phase 4 — xem app/prisma/schema.prisma)
 app/src/generated/
-# macOS
 .DS_Store
-# TypeScript
 *.tsbuildinfo
 app/next-env.d.ts
-# Vercel
 .vercel
-# Debug logs
 npm-debug.log*
 yarn-debug.log*
-# Trạng thái máy sinh của bộ theo dõi task Kiro (đổi mỗi lần một checkbox đổi).
-# Theo tiền lệ be-02 / be-09: không commit.
 .kiro/specs/*/tasks.meta.json
-# other
 BIDV_RWA_Analysis.docx
 .claude
-
-# ─────────────────────────────────────────────────────────────────────
-# CỐ TÌNH COMMIT (dù là file sinh ra):
-#   packages/shared/src/addresses.json    — địa chỉ hardhat-local là tất định; free-tier
-#                                           không đọc được filesystem lúc runtime.
-#   packages/shared/generated/*.abi.json  — test app/test/abi-contract-sync.test.ts đối chiếu
-#                                           ABI tối giản với ABI thật; thiếu file này test đỏ.
-#   app/prisma/init.sql                   — DDL sinh từ schema.prisma, postgres.store đọc lúc chạy.
-# ─────────────────────────────────────────────────────────────────────

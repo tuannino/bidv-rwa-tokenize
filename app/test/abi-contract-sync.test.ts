@@ -12,18 +12,6 @@ import {
   vndTokenAbi,
 } from '@bidv/shared';
 
-/**
- * Chốt an toàn cho quyết định "ABI tối giản viết tay".
- *
- * ABI trong `packages/shared/src/abi/` chỉ giữ những hàm cần dùng, để bundle edge gọn.
- * Cái giá là ABI có thể LỆCH với contract mà không ai biết, và lệch ABI thì lỗi chỉ lộ
- * ra lúc runtime dưới dạng "function not found" rất khó truy.
- *
- * Test này đối chiếu từng chữ ký với ABI đầy đủ mà deploy script xuất ra
- * (`packages/shared/generated/*.abi.json`, sinh từ artifact Hardhat).
- * Sửa contract mà quên sửa ABI tối giản -> test này đỏ.
- */
-
 const GENERATED_DIR = path.resolve(__dirname, '../../packages/shared/generated');
 
 interface AbiParameter {
@@ -39,7 +27,6 @@ interface AbiEntry {
   stateMutability?: string;
 }
 
-/** `mint(address,uint256)` — đủ để phát hiện lệch tên/kiểu tham số. */
 function signature(entry: AbiEntry): string {
   const inputs = (entry.inputs ?? []).map((input) => input.type).join(',');
   return `${entry.type} ${entry.name}(${inputs})`;

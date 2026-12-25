@@ -1,43 +1,4 @@
 #!/usr/bin/env node
-// =============================================================================
-//  SINH SƠ ĐỒ LUỒNG THỰC THI từ marker @flow trong mã nguồn
-//
-//  Chạy từ GỐC repo:
-//    node scripts/gen-flow-diagram.mjs purchase            ghi docs/flows/purchase.md
-//    node scripts/gen-flow-diagram.mjs purchase --check     so tệp trên đĩa với marker
-//    node scripts/gen-flow-diagram.mjs --check              so MỌI luồng + bắt tệp mồ côi
-//
-//  Quy ước marker: .kiro/steering/make-control.md mục 4
-//  Quyết định thiết kế: .kiro/specs/mc-01-make-control/design.md QĐ-5, QĐ-6
-//
-// -----------------------------------------------------------------------------
-//  KHÔNG QUÉT LẠI MÃ NGUỒN
-// -----------------------------------------------------------------------------
-//  Toàn bộ dữ liệu vào lấy từ `scan()` của scripts/scan-pending.mjs. Viết lại biểu thức
-//  chính quy ở đây là tạo bản quy ước thứ hai, và nó sẽ lệch bản thứ nhất ngay lần đầu ai
-//  đó sửa cú pháp — lúc đó sơ đồ mô tả một quy ước không còn tồn tại.
-//
-// -----------------------------------------------------------------------------
-//  VÌ SAO CÓ --check (và vì sao nó nằm trong test, không nằm trong run-local-all.sh)
-// -----------------------------------------------------------------------------
-//  Tệp sinh ra được COMMIT vào repo, nên nó lạc hậu ÂM THẦM: ai đó sửa marker, quên sinh
-//  lại, và từ đó sơ đồ nói một đằng còn mã làm một nẻo. Không có gì đổ vỡ nên không ai
-//  phát hiện. `--check` biến chuyện đó thành đỏ.
-//
-//  Phép kiểm được cắm vào app/test/pending-markers.test.ts thay vì thêm một mục vào
-//  scripts/run-local-all.sh: nó cùng một loại với các ca "marker không lạc hậu" đã có ở
-//  đó, và đặt cạnh nhau thì người sửa marker thấy cả hai nghĩa vụ trong một lần chạy.
-//
-// -----------------------------------------------------------------------------
-//  TỪ CHỐI SINH KHI SỐ BƯỚC SAI
-// -----------------------------------------------------------------------------
-//  Số bước trùng hoặc nhảy cách (BAD_FLOW_STEP) nghĩa là chuỗi bước không còn là một
-//  chuỗi. Sinh sơ đồ từ dữ liệu đó ra một hình vẽ trông hợp lệ nhưng thiếu bước hoặc nối
-//  sai — tệ hơn là không sinh, vì người đọc không có cách nào biết. Nên: từ chối, chỉ
-//  sang `scan-pending.mjs --check`.
-//
-//  Môi trường: Node 20 trở lên, ESM thuần, KHÔNG phụ thuộc gói ngoài.
-// =============================================================================
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -47,7 +8,6 @@ import { FLOW_NAMES, scan } from './scan-pending.mjs';
 const REPO_ROOT = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
 const OUT_DIR = 'docs/flows';
 
-/** Nghiệp vụ của từng luồng — cùng bảng với steering mục 4, dùng làm tiêu đề tệp sinh ra */
 const FLOW_TITLES = Object.freeze({
   purchase: 'Nhà đầu tư mua WPT',
   issue: 'Ngân hàng phát hành WPT',
@@ -56,35 +16,14 @@ const FLOW_TITLES = Object.freeze({
   onboard: 'KYC và whitelist ví',
 });
 
-/** Nhãn dài hơn mức này thì cắt — ô Mermaid quá rộng là ô không đọc được */
 const MAX_LABEL_CHARS = 96;
 
-// -----------------------------------------------------------------------------
-//  NHÃN MERMAID
-// -----------------------------------------------------------------------------
-//  Nhãn đi vào giữa `["..."]`. Bốn ký tự phá cú pháp hoặc phá cách hiển thị:
-//    "   đóng chuỗi nhãn sớm    -> &quot;
-//    #   mở entity của Mermaid  -> &num;
-//    <   mở thẻ HTML            -> &lt;   (trừ <br/> do CHÍNH script này chèn)
-//    >   đóng thẻ HTML          -> &gt;
-//  Ghi chú trong mã thật CÓ những ký tự đó: `@pending FE-06` của `listOrdersAction` chứa
-//  dấu ngoặc kép quanh "vai nào xem được sổ lệnh nào". Không thoát là sơ đồ không render nổi.
-//
-//  `#` thoát thành `&num;` chứ KHÔNG thành `&#35;`: bản thay thế `&#35;` lại chứa `#`, nên
-//  phép tự kiểm UNSAFE_IN_LABEL sẽ báo đỏ chính bản đã thoát — một phép kiểm tự bác bỏ
-//  mình thì sớm muộn bị nới ra cho xanh, và lúc đó nó không còn bắt được gì.
-
-/** Ký tự thô còn sót trong nhãn = sơ đồ hỏng. Dùng cho phép tự kiểm trước khi ghi. */
 const UNSAFE_IN_LABEL = /["#`]|<(?!br\/>)|(?<!<br\/)>/;
 
 function escapeLabel(text) {
   return String(text)
     .replace(/\s+/g, ' ')
     .trim()
-    // Dấu nháy ngược BỎ HẲN chứ không thoát: Mermaid từ v10 coi `["` liền ngay một dấu
-    // nháy ngược là mở "markdown string", nên ký tự này có nghĩa với bộ phân tích. Ghi chú
-    // trong mã dùng nó rất nhiều (quanh tên hàm, tên quyền), mà in nguyên nó ra trong một
-    // ô sơ đồ cũng không thêm gì cho người đọc.
     .replace(/`/g, '')
     .replace(/&/g, '&amp;')
     .replace(/"/g, '&quot;')
@@ -93,7 +32,6 @@ function escapeLabel(text) {
     .replace(/>/g, '&gt;');
 }
 
-/** Cắt ở ranh giới từ, không cắt giữa từ — cắt giữa từ làm nhãn khó đọc hơn là ngắn */
 function truncate(text, max = MAX_LABEL_CHARS) {
   const t = String(text).replace(/\s+/g, ' ').trim();
   if (t.length <= max) return t;
@@ -102,26 +40,14 @@ function truncate(text, max = MAX_LABEL_CHARS) {
   return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
 }
 
-/** Ghép nhiều dòng thành một nhãn Mermaid đã thoát, ngắt dòng bằng <br/> */
 function mermaidLabel(lines) {
   return lines.filter((l) => l !== '' && l != null).map(escapeLabel).join('<br/>');
 }
 
-// -----------------------------------------------------------------------------
-//  DỰNG NỘI DUNG
-// -----------------------------------------------------------------------------
-
-/** Ký hiệu để in: `placeOrderAction()`, hoặc `(không suy ra được tên hàm)` */
 function symbolLabel(step) {
   return step.symbol ? `${step.symbol}()` : '(không suy ra được tên hàm)';
 }
 
-/**
- * Điểm cắm / điểm chặn nằm ĐÚNG trên ký hiệu của một bước.
- *
- * Đây là cách sơ đồ nói được "màn hình gọi vào chưa có" mà KHÔNG phải gắn marker vào tệp
- * không tồn tại: dữ liệu đến từ marker thật trên hàm thật, script chỉ nối hai thứ đã có.
- */
 function markersOnStep(report, step) {
   return report.markers.filter(
     (m) => m.file === step.file && m.symbol !== null && m.symbol === step.symbol,
@@ -141,8 +67,6 @@ function buildMermaid(report, steps) {
     );
   }
 
-  // Điểm cắm / điểm chặn: hình bầu dục + mũi tên gạch rời, để nhìn là biết nó KHÔNG phải
-  // một bước của luồng mà là một task chưa nối vào.
   let waitIndex = 0;
   const waitEdges = [];
   for (const step of steps) {
@@ -200,12 +124,6 @@ function buildPendingSection(report, steps) {
 }
 
 /**
- * Toàn bộ nội dung tệp `docs/flows/<luồng>.md`.
- *
- * Hàm này THUẦN (không đọc đĩa, không ghi đĩa) để `--check` và chế độ ghi dùng đúng một
- * đường sinh. Hai đường sinh khác nhau thì `--check` sẽ so bản này với bản kia và báo lệch
- * vì lý do không liên quan gì tới marker.
- *
  * @param {ReturnType<typeof scan>} report
  * @param {string} flowName
  * @returns {string}
@@ -271,10 +189,6 @@ ${buildPendingSection(report, steps)}
   return body;
 }
 
-// -----------------------------------------------------------------------------
-//  ĐĨA
-// -----------------------------------------------------------------------------
-
 function outPathFor(flowName) {
   return path.join(OUT_DIR, `${flowName}.md`);
 }
@@ -287,7 +201,6 @@ function readIfExists(rel) {
   }
 }
 
-/** Số dòng đầu tiên khác nhau, để thông báo chỉ được vào chỗ cần xem */
 function firstDiffLine(a, b) {
   const la = a.split('\n');
   const lb = b.split('\n');
@@ -304,7 +217,6 @@ function firstDiffLine(a, b) {
 }
 
 /**
- * Tệp trên đĩa có khớp marker hiện tại hay không.
  * @param {ReturnType<typeof scan>} report
  * @param {string} flowName
  * @returns {{ok:true}|{ok:false, reason:string}}
@@ -333,9 +245,8 @@ export function checkFlowDoc(report, flowName) {
 }
 
 /**
- * Tệp trong docs/flows/ không còn luồng nào gắn marker — sinh ra rồi marker bị xóa hết.
  * @param {ReturnType<typeof scan>} report
- * @returns {string[]} đường dẫn tương đối gốc repo
+ * @returns {string[]}
  */
 export function orphanFlowDocs(report) {
   const coMarker = new Set(report.flows.map((f) => f.flow));
@@ -351,10 +262,6 @@ export function orphanFlowDocs(report) {
     .filter((name) => !coMarker.has(name))
     .map((name) => outPathFor(name));
 }
-
-// -----------------------------------------------------------------------------
-//  CLI
-// -----------------------------------------------------------------------------
 
 const USAGE = `Dùng: node scripts/gen-flow-diagram.mjs <tên-luồng> [--check]
        node scripts/gen-flow-diagram.mjs --check
@@ -402,8 +309,6 @@ function generateOne(report, flowName) {
     return 1;
   }
 
-  // Tự kiểm trước khi ghi: ký tự phá cú pháp Mermaid còn sót thì tệp ghi ra không render
-  // nổi, và lỗi hiện ra ở chỗ xa nguyên nhân (người đọc tài liệu, không phải người sửa mã).
   const mermaidBlock = content.split('```mermaid')[1]?.split('```')[0] ?? '';
   for (const [i, line] of mermaidBlock.split('\n').entries()) {
     const label = line.match(/\["(.*)"\]|\(\["(.*)"\]\)/);

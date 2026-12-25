@@ -1,21 +1,12 @@
-# Chế độ VPS — dựng toàn bộ PoC bằng 1 lệnh:  docker compose up
-# Mục tiêu: mint chạy được ngay với chain hardhat-local + tích hợp mock.
-#
-# Chế độ còn lại (free-tier serverless, KHÔNG có container nào) xem docs/DEPLOYMENT.md.
-# Cùng một codebase, chỉ khác feature-flag.
-
 services:
   chain:
     build:
       context: ./packages/contracts-evm
-    # entrypoint.sh: chạy hardhat node, CHỜ RPC sẵn sàng, rồi deploy + ghi addresses.json.
     ports:
       - "8545:8545"
     volumes:
-      # Bind-mount để addresses.json/ABI sinh ra nhìn thấy được ngay trên host (git diff).
       - ./packages/shared:/shared
     healthcheck:
-      # Chờ tới khi ProjectToken đã deploy, không chỉ khi cổng mở.
       test:
         - CMD-SHELL
         - >-
@@ -48,7 +39,6 @@ services:
       context: .
       dockerfile: app/Dockerfile
       args:
-        # RPC mà BROWSER gọi — cổng đã publish trên host, khác RPC của server bên dưới.
         NEXT_PUBLIC_RPC_HARDHAT: http://localhost:8545
         NEXT_PUBLIC_DEFAULT_CHAIN: mock
     depends_on:
@@ -58,21 +48,16 @@ services:
         condition: service_healthy
     environment:
       NEXT_PUBLIC_DEFAULT_CHAIN: mock
-      # RPC mà SERVER gọi (trong mạng compose).
       RPC_HARDHAT: http://chain:8545
       DATABASE_URL: postgresql://bidv:bidv@db:5432/bidv_rwa
-      # Khóa test công khai của Hardhat account #0 — chỉ dùng cho hardhat-local.
       SERVER_SIGNER_PRIVATE_KEY: "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
       SIGNER_KIND: server
       USE_MOCK_KYC: "true"
       USE_MOCK_ORACLE: "true"
       USE_MOCK_COREBANK: "true"
-      # Chế độ VPS có Postgres thật -> lưu Txn/audit vào DB.
       USE_MOCK_DB: "false"
       DEMO_ROLE: TELLER
-      # Bản PoC bật nạp VNDB để demo mua token; production bắt buộc ghi đè false.
       ENABLE_DEMO_PAYMENT_MINT: "true"
-      # Mint WPT chính thức phải qua luồng Giao dịch viên lập → Kiểm soát viên duyệt.
       ENABLE_DEMO_TOKEN_MINT: "false"
     ports:
       - "3000:3000"

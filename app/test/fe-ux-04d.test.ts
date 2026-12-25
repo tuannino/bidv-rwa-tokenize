@@ -10,11 +10,6 @@ import { PAYMENT_WITHDRAW_STATUS_LABELS, PAYMENT_WITHDRAW_STATUS_TONES } from '@
 import { WithdrawRequestRow } from '@/components/withdraw/withdraw-request-row';
 import type { PaymentWithdrawView } from '@/lib/bank/payment-withdraw.service';
 
-/**
- * FE-UX-04d (design mục 3): số lời gọi action, effect của `/withdraw` (QĐ-2), biểu thức khoá nguyên văn (QĐ-1),
- * `WithdrawRequestRow` dựng bằng `renderToStaticMarkup` với dữ liệu giả, bảng sắc trạng thái (QĐ-6).
- */
-
 const read = (file: string) => readFileSync(join(__dirname, '..', 'src/components', file), 'utf8');
 const count = (source: string, needle: string) => source.split(needle).length - 1;
 const flat = (source: string) => source.replace(/\s+/g, ' ');
@@ -100,9 +95,7 @@ const row = (extra: Partial<PaymentWithdrawView>, chain: ChainKey = 'mock', busy
 const text = (html: string) => html.replace(/<[^>]+>/g, '');
 const buttons = (html: string) => [...html.matchAll(/<button[^>]*>.*?<\/button>/g)].map((match) => match[0]);
 const button = (html: string, label: string) => buttons(html).find((b) => text(b) === label);
-/** Thuộc tính `disabled` trên thẻ mở `button` (lớp Tailwind `disabled:` không tính). */
 const isDisabled = (b: string) => /\sdisabled(=|\s|>)/.test(b.match(/<button[^>]*>/)![0]);
-/** Ô thứ `index` (0 là Mã) của dòng. */
 const cell = (html: string, index: number) => [...html.matchAll(/<td[^>]*>.*?<\/td>/g)][index][0];
 
 describe('FE-UX-04d nhóm 2: WithdrawRequestRow', () => {

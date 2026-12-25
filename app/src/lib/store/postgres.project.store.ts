@@ -11,17 +11,10 @@ import {
 import { pgQuery, type PgQuery } from './postgres.pool';
 import { assertAmount, mapPgConstraintError } from './store.errors';
 
-/**
- * Dự án đã token hoá, trong Postgres (`USE_MOCK_DB=false`).
- *
- * Mọi GIÁ TRỊ đi vào câu lệnh dưới dạng tham số `$n`. Không có tên cột nào đến từ input.
- */
-
 interface ProjectRow {
   id: string;
   tokenSymbol: string;
   name: string;
-  /** `pg` trả `numeric` về dạng chuỗi — đúng thứ ta cần. */
   totalSupply: string;
   status: string;
   chain: string;
@@ -83,17 +76,12 @@ export function createPostgresProjectStore(query: PgQuery = pgQuery): IProjectSt
         '"issuedAt" = $2::timestamptz',
         '"updatedAt" = CURRENT_TIMESTAMP',
       ];
-      // `undefined` = không chạm cột; `null` = xoá giá trị cũ. Dựng SET động để phân biệt được —
-      // `COALESCE($n, "col")` thì không xoá được.
       if (contractAddress !== undefined) {
         params.push(contractAddress);
         sets.push(`"contractAddress" = $${params.length}`);
       }
       params.push('DRAFT' satisfies ProjectStatus);
 
-      // Điều kiện nằm TRONG câu UPDATE: cơ sở dữ liệu làm trọng tài, nên hai lời gọi đồng thời
-      // chỉ một bên đổi được. Đọc `issuedAt` rồi mới ghi thì cả hai đều thấy `null`, đều kết
-      // luận "chưa phát hành", và nguồn cung ra gấp đôi con số đã công bố.
       const rows = await mapPgConstraintError(() =>
         query<ProjectRow>(
           `UPDATE "Project" SET ${sets.join(', ')}

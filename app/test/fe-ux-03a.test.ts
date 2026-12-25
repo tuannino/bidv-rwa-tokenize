@@ -5,12 +5,6 @@ import { actionBlocks, ApprovalActions } from '@/components/maker-checker/approv
 import type { TokenRequestDetailView } from '@/lib/bank/token-request.service';
 import type { TokenRequestStatus } from '@/lib/store/token-request.store.port';
 
-/**
- * FE-UX-03a (design mục 3): khối hành động của màn chi tiết yêu cầu dựng từ `actionBlocks` với dữ liệu giả.
- * Kiểm `disabled` của từng nút theo tên, có hay không có nút Đối soát, và các `data-testid`. Hai trạng thái
- * có cảnh báo duyệt và `EXECUTING` có `canReconcile` không e2e nào tạo được, nên kiểm ở đây.
- */
-
 const WARNING = {
   kind: 'MINT_REMAINING',
   message: 'Số lượng vượt phần còn được phép phát hành.',
@@ -18,7 +12,6 @@ const WARNING = {
   available: '100',
 } as NonNullable<TokenRequestDetailView['approveWarning']>;
 
-/** Dữ liệu giả chỉ gồm trường `actionBlocks` và `ApprovalActions` đọc. */
 function fakeDetail(status: TokenRequestStatus, opts: { warning?: boolean; canReconcile?: boolean }) {
   return {
     request: { status },
@@ -47,7 +40,6 @@ function render(detail: TokenRequestDetailView, working: boolean, rejectReason: 
   );
 }
 
-/** Thẻ mở của nút có chữ `name` (chữ nằm cuối nội dung nút), hoặc `null` khi không có nút đó. */
 function buttonTag(html: string, name: string): string | null {
   for (const match of html.matchAll(/<button\b[^>]*>(.*?)<\/button>/g)) {
     if (match[1]!.replace(/<[^>]+>/g, '').trim() === name) return match[0].slice(0, match[0].indexOf('>') + 1);
@@ -55,7 +47,6 @@ function buttonTag(html: string, name: string): string | null {
   return null;
 }
 const isDisabled = (tag: string | null) => tag !== null && /\sdisabled(=""|\s|>)/.test(tag);
-/** Thuộc tính `disabled` của ô lý do (không nhầm với lớp `disabled:...` trong `fieldClass`). */
 const textareaDisabled = (html: string) => isDisabled(html.match(/<textarea[^>]*id="reject-reason"[^>]*>/)?.[0] ?? null);
 
 describe('FE-UX-03a khối hành động theo trạng thái', () => {

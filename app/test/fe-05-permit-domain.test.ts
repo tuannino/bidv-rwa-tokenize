@@ -4,11 +4,6 @@ import { assertSupportedPermitDomain } from '@/lib/bank/permit';
 import type { PermitDomain } from '@/lib/ledger';
 import { LedgerError } from '@/lib/ledger';
 
-/**
- * FE-05 ca 1b: domain permit chỉ nhận khuôn chuẩn đang hỗ trợ; `buildPermitTypedData` bắt buộc
- * `version`. Domain giả dựng theo đúng address book hardhat-local (địa chỉ tất định).
- */
-
 const VND_TOKEN = '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512';
 const PROJECT_TOKEN = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
 const ZERO_SALT = `0x${'0'.repeat(64)}` as const;

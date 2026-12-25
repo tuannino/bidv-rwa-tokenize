@@ -23,38 +23,6 @@ import { authorize, toResult } from './authorize';
 import { err, ok, type Result } from './result';
 import { issueInitialSupplySchema } from './schemas';
 
-/**
- * Nghiệp vụ PHÁT HÀNH vào ví thanh toán SPV — NHIỀU LẦN, mỗi lần không vượt trần còn lại (BE-12).
- *
- * Trước BE-12 đây là hành vi MỘT LẦN đưa toàn bộ nguồn cung vào ví SPV. Tài liệu yêu cầu có khái
- * niệm trần phát hành và số còn được phát hành, nên chốt chặn "một lần" được thay bằng:
- *
- *     trần còn lại = Project.totalSupply − tổng cung hiện tại trên chuỗi
- *
- * ## Bốn chốt chặn, theo đúng thứ tự
- *
- * 1. **Trần đọc từ `Project`**, không nhận từ input. Input chỉ được chọn số lượng TRONG trần.
- * 2. **Tổng cung đọc từ chuỗi**, không cộng dồn trong cơ sở dữ liệu: Burn làm giảm tổng cung, và
- *    một bộ đếm riêng sẽ lệch chuỗi ngay lần Burn đầu tiên.
- * 3. **Lần đầu đi qua `mintInitialSupply`** — chuỗi ghi lại ví SPV ở lần đó, và luồng mua đọc
- *    ví SPV từ chuỗi. Các lần sau đi qua `mint` vào ĐÚNG ví SPV chuỗi đã ghi.
- * 4. **Lưu giao dịch ở trạng thái chờ TRƯỚC khi đợi biên nhận.**
- *
- * LUẬT #1 chain qua `getLedger()` · LUẬT #2 ký qua `getBankSigner()` · LUẬT #3 quyền qua `authorize()`.
- */
-
-/**
- * Địa chỉ ví đang ký, `null` khi chain này không có signer.
- *
- * Vì sao không để lỗi lọt ra: `actorAddress` là DỮ LIỆU ĐỐI SOÁT trên dòng giao dịch, không phải
- * đầu vào của phép kiểm quyền nào — quyền đã do `authorize()` quyết định xong ở trên. Chuỗi `mock`
- * không ký gì cả nên không có địa chỉ để ghi, và làm cả lượt phát hành thất bại vì thiếu một nhãn
- * đối soát là đánh đổi sai: nó chặn đúng luồng chính của BE-04 ở chế độ triển khai mặc định của
- * demo công khai.
- *
- * ⚠️ KHÔNG mở rộng cách này sang chuỗi thật: ở đó thiếu signer nghĩa là giao dịch sẽ thất bại ngay
- * ở bước gửi, trước khi tới đây.
- */
 export async function signerAddressOrNull(chain: ChainKey): Promise<string | null> {
   try {
     return await getBankSigner(chain).getAddress();
@@ -63,26 +31,12 @@ export async function signerAddressOrNull(chain: ChainKey): Promise<string | nul
   }
 }
 
-/**
- * Guard cục bộ dùng ở cả lúc lập/duyệt và ngay trước khi gửi Mint đầu. Chain mock có vault logic
- * riêng nên cùng luật (BE-13 QĐ-G).
- */
 export function vaultMintTargetError(chain: ChainKey, wallet: string): string | null {
   const vault = vaultAddressFor(chain);
   if (!vault || vault.toLowerCase() === wallet.toLowerCase()) return null;
   return `Chain "${chain}" đã triển khai vault thanh toán SPV; ví nhận Mint đầu phải là vault (${vault}), không phải ${wallet}.`;
 }
 
-/**
- * Lưu giao dịch đã gửi ở trạng thái chờ, báo mã giao dịch cho người gọi, rồi đợi biên nhận.
- *
- * Dùng chung cho phát hành và cho Burn của `token-request.service.ts`: thứ tự "lưu trước, đợi
- * sau" là thứ giữ cho tiến trình chết giữa chừng vẫn để lại vết đối soát, và chép thứ tự đó ra
- * hai nơi là để một nơi lệch đi ở lần sửa đầu tiên.
- *
- * `onSubmitted` chạy SAU khi giao dịch có vết trong sổ và TRƯỚC khi đợi biên nhận — chỗ lần duyệt
- * yêu cầu gắn mã giao dịch vào yêu cầu.
- */
 export interface SubmitTxnInput {
   chain: ChainKey;
   pending: TxResult;
@@ -92,14 +46,9 @@ export interface SubmitTxnInput {
   amount: bigint | null;
   role: Role;
   onSubmitted?: (txHash: string) => Promise<void>;
-  /**
-   * IN-04 E3: địa chỉ ký ghi vào `Txn.actorAddress`. Có thì dùng thay địa chỉ khoá máy chủ: giao dịch
-   * qua Fireblocks do vault ký, không do khoá trên máy chủ.
-   */
   actorAddress?: string;
 }
 
-/** Lưu giao dịch PENDING và gắn hash vào hồ sơ nghiệp vụ, tuyệt đối không chờ receipt. */
 export async function submitTxn(input: SubmitTxnInput): Promise<TxnRecord> {
   const { chain, pending } = input;
   const store = getStore();
@@ -107,7 +56,6 @@ export async function submitTxn(input: SubmitTxnInput): Promise<TxnRecord> {
     chain,
     operation: input.operation,
     txHash: pending.txHash,
-    // Giao dịch vừa gửi luôn được ghi PENDING; trạng thái adapter trả về không thay thế receipt.
     status: 'PENDING',
     fromWallet: input.fromWallet,
     toWallet: input.toWallet,
@@ -124,21 +72,13 @@ export async function trackTxn(input: Omit<SubmitTxnInput, 'amount'> & { amount:
   const { chain, pending } = input;
   const store = getStore();
 
-  // @flow issue:4 | lưu giao dịch ở trạng thái chờ, TRƯỚC khi đợi biên nhận
   const saved = await submitTxn(input);
 
-  // @flow issue:5 | đợi biên nhận theo timeout của chuỗi, rồi cập nhật trạng thái giao dịch
   const receipt = await getLedger(chain).waitReceipt(pending.txHash, receiptTimeoutFor(chain));
   await store.updateTxnStatus(saved.id, receipt.status, receipt.reason);
   return receipt;
 }
 
-/**
- * Trần còn lại = trần trong bảng dự án − tổng cung hiện tại trên chuỗi. Không âm.
- *
- * Không âm vì tổng cung vượt trần là tình huống ĐỐI SOÁT (ai đó phát hành ngoài hệ thống), không
- * phải "còn âm N token để phát hành"; người gọi so `amount > remaining` nên 0 là đủ để chặn.
- */
 export async function remainingIssuanceCap(
   chain: ChainKey,
   project: ProjectRecord,
@@ -148,27 +88,14 @@ export async function remainingIssuanceCap(
   return { cap, supply, remaining: supply >= cap ? 0n : cap - supply };
 }
 
-/** Năm chỉ tiêu nguồn cung của một token. Chuỗi vì `bigint` không qua được biên. */
 export interface SupplyMetrics {
-  /** Trần phát hành theo bảng dự án. */
   cap: string;
-  /** Số còn được phát hành: trần − tổng cung, không âm. */
   remaining: string;
-  /** Tổng cung hiện tại, đọc từ chuỗi. */
   totalSupply: string;
-  /** Chưa phân phối: WPT còn trong ví thanh toán SPV. 0 khi chưa phát hành. */
   undistributed: string;
-  /** Đang lưu hành: tổng cung − chưa phân phối, tức WPT đã ra tay nhà đầu tư. */
   circulating: string;
 }
 
-/**
- * Năm chỉ tiêu nguồn cung, tính MỘT chỗ ở máy chủ (FE-21 yêu cầu 16).
- *
- * Màn Người bán và màn Giao dịch viên phải ra cùng con số ở cùng thời điểm, nên cả hai đọc qua
- * hàm này; giao diện chỉ hiển thị. Từ FE-22 khối kiểm tra Burn và khối thông tin token của
- * `token-request.service.ts` cũng gọi thẳng hàm này, không còn công thức thứ hai.
- */
 export async function readSupplyMetrics(
   chain: ChainKey, project: ProjectRecord, spvRead?: Promise<string | null>,
 ): Promise<SupplyMetrics> {
@@ -190,25 +117,15 @@ export async function readSupplyMetrics(
 export interface IssueInitialSupplyView {
   chain: ChainKey;
   tokenSymbol: string;
-  /** Ví thanh toán SPV nhận phần phát hành. */
   spvWallet: string;
-  /** Số WPT đã phát hành LẦN NÀY. Chuỗi vì bigint không qua được biên. */
   amount: string;
   txHash: string;
   status: TxStatus;
-  /** Tổng cung ĐỌC LẠI TỪ CHUỖI sau khi xong — sự thật cuối cùng, không phải con số đã gửi đi. */
   totalSupplyOnChain: string;
-  /** Trần còn lại sau lần này. */
   remainingCap: string;
-  /** Mốc phát hành LẦN ĐẦU của dự án. */
   issuedAt: string;
 }
 
-/**
- * IN-04: cách gửi của lần duyệt. `SERVER` là khoá máy chủ (như trước IN-04). `FIREBLOCKS` gửi qua
- * vault theo bối cảnh ký đã ghi lúc chiếm quyền; `markAttempted` báo cho người gọi là đã gọi tạo
- * giao dịch (QĐ-8b).
- */
 export type CustodyRoute =
   | { kind: 'SERVER'; onSubmitted?: (txHash: string) => Promise<void> }
   | {
@@ -219,19 +136,13 @@ export type CustodyRoute =
       markAttempted(): void;
     };
 
-/** IN-04: lần gửi qua Fireblocks chưa rõ kết quả, hoặc thua lượt gắn mã (QĐ-16): giữ `EXECUTING`. */
 export interface CustodyUnknown {
   status: 'UNKNOWN';
   txHash: null;
   reason: string;
-  /** Thua lượt gắn mã: lượt khác đã gắn; KHÔNG ghi sổ. */
   lostClaim: boolean;
 }
 
-/**
- * IN-04: lỗi của lần thực hiện, kèm hai cờ cho người gọi biết có được ghi `FAILED` sau khi đã gọi tạo
- * giao dịch Fireblocks hay không (QĐ-8b): chắc chắn chưa lên chuỗi, hoặc biên nhận `FAILED`.
- */
 export type ExecutionResult<T> =
   | { ok: true; data: T }
   | {
@@ -243,26 +154,17 @@ export type ExecutionResult<T> =
       receiptFailed?: boolean;
     };
 
-/** Kết quả gửi của lần duyệt: biên nhận (kèm bản ghi vừa gắn mã với Fireblocks), hoặc chưa rõ. */
 export type ApprovalSubmission = (IssuanceSubmission & { claimed: TokenRequestRecord | null }) | CustodyUnknown;
 
 type CustodySend =
   | { kind: 'RECEIPT'; receipt: TxResult; claimed: TokenRequestRecord | null }
   | { kind: 'NOT_SENT'; reason: string }
   | { kind: 'UNKNOWN'; reason: string; lostClaim: boolean }
-  /** Lỗi lưu trữ SAU khi đã gọi tạo giao dịch: không chứng minh gì về chuỗi, người gọi giữ `EXECUTING`. */
   | { kind: 'STORE_ERROR'; reason: string };
 
 const FIREBLOCKS_POLL_MS = 3_000;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/**
- * Gửi MỘT trong ba lời gọi của luồng lập và duyệt (`mintInitialSupply`, `mint`, `burn`) theo cách gửi.
- *
- * `SERVER`: y như trước IN-04 (khoá máy chủ, `trackTxn`). `FIREBLOCKS`: `submitViaFireblocks`, rồi
- * gắn mã CÓ ĐIỀU KIỆN (`claimTxHash`, QĐ-16): CHỈ lượt thắng ghi `Txn` (địa chỉ ký là vault) và chờ
- * biên nhận; lượt thua dừng, không ghi gì.
- */
 export async function sendViaCustody(input: {
   chain: ChainKey;
   operation: CustodyCallOperation;
@@ -272,7 +174,6 @@ export async function sendViaCustody(input: {
   fromWallet: string | null;
   toWallet: string | null;
   route: CustodyRoute;
-  /** Đường `SERVER`: lời gọi khoá máy chủ, giữ ở chính hàm thực hiện (Mint ở đây, Burn ở `executeBurn`). */
   sendWithServerKey: () => Promise<TxResult>;
 }): Promise<CustodySend> {
   const { chain, operation, wallet, amount, role, route } = input;
@@ -328,7 +229,6 @@ export async function sendViaCustody(input: {
   if (!claimed) {
     return { kind: 'UNKNOWN', reason: 'Yêu cầu đang được đối soát ở lượt khác.', lostClaim: true };
   }
-  // Mã đã gắn ở bước claim: `trackTxn` chỉ ghi `Txn` (địa chỉ ký là vault) rồi chờ biên nhận.
   const receipt = await trackTxn({
     chain,
     pending: { txHash: outcome.txHash, status: 'PENDING' },
@@ -342,45 +242,20 @@ export async function sendViaCustody(input: {
   return { kind: 'RECEIPT', receipt, claimed };
 }
 
-/** Kết quả gửi phát hành khi biên nhận KHÔNG phải `FAILED` (HF-05). */
 export interface IssuanceSubmission {
   txHash: string;
-  /** `CONFIRMED` hoặc `PENDING` (hết giờ chờ biên nhận: chưa có kết cục). */
   status: TxStatus;
-  /** Mốc phát hành của dự án TRƯỚC lần gửi này (đã đối soát với chuỗi nếu lệch). */
   issuedAt: string | null;
 }
 
-/**
- * Phát hành `amount` vào ví SPV, KHÔNG kiểm quyền — người gọi đã kiểm.
- *
- * Tách khỏi `issueInitialSupply` vì có hai đường vào với hai chốt chặn khác nhau: lần duyệt yêu cầu
- * Mint chạy bằng `order:approve` của Kiểm soát viên (đường chính thức), còn `issueInitialSupply` là
- * đường dữ liệu thử sau hai lớp chặn `demo:mint-token` + cờ (FE-22). Bắt lần duyệt đi qua một quyền
- * tạo token trực tiếp thì phải cấp quyền đó cho Kiểm soát viên — tức cho họ tự phát hành không qua ai.
- *
- * ⚠️ Chỉ hai nơi được gọi hàm này: `approveTokenRequest` và `issueInitialSupply`.
- * `test/maker-checker-ui.test.ts` ca 10 quét mã nguồn để giữ điều đó.
- *
- * Trần còn lại được kiểm LẠI ở đây, ngay trước khi gửi, dù người gọi đã kiểm: đây là chốt cuối
- * cùng trước khi token ra đời, và nó không được phụ thuộc vào việc mọi người gọi đều nhớ kiểm.
- *
- * HF-05: hàm này DỪNG ở biên nhận. Biên nhận `FAILED` thì ghi sổ thất bại và trả lỗi; còn lại
- * (`CONFIRMED` hoặc `PENDING`) trả mã giao dịch cùng trạng thái biên nhận, KHÔNG ghi mốc phát
- * hành, KHÔNG ghi sổ thành công. Chốt là việc của người gọi: lần duyệt yêu cầu chốt nguyên tử qua
- * `finalizeTokenRequest` và chỉ khi `CONFIRMED`; đường dữ liệu thử chốt qua
- * `completeDirectIssuance` như trước.
- */
 export async function executeIssuance(input: {
   chain: ChainKey;
   project: ProjectRecord;
   spvWallet: string;
   amount: bigint;
   role: Role;
-  /** Câu mở đầu cho dòng sổ kiểm toán, ví dụ mã yêu cầu đã được duyệt. */
   auditContext?: string;
   onSubmitted?: (txHash: string) => Promise<void>;
-  /** IN-04: cách gửi; mặc định khoá máy chủ với `onSubmitted` ở trên. */
   route?: CustodyRoute;
 }): Promise<ExecutionResult<ApprovalSubmission>> {
   const { chain, project, spvWallet, amount, role } = input;
@@ -395,9 +270,6 @@ export async function executeIssuance(input: {
   const minted = await ledger.isInitialSupplyMinted();
   let issuedAt = project.issuedAt;
 
-  // Chuỗi đã phát hành mà bảng dự án chưa ghi mốc: hai nguồn lệch nhau (ví dụ lần trước giao dịch
-  // thành công rồi tiến trình chết trước khi ghi mốc, hoặc DB mới trỏ vào bộ contract đã chạy).
-  // Chuỗi là nguồn sự thật cuối cùng: ghi bù mốc, nhưng chính bước đối soát KHÔNG phát hành token.
   if (minted && issuedAt === null) {
     const reconciled = await getProjectStore().markIssued({
       id: project.id,
@@ -416,8 +288,6 @@ export async function executeIssuance(input: {
         chain,
       });
     } else {
-      // Một request khác có thể vừa ghi xong giữa phép đọc và markIssued. Đọc lại rồi đi tiếp
-      // nếu mốc đã có; chỉ lỗi khi cả chuỗi và lần đọc lại vẫn không thể làm DB hội tụ.
       const current = await getProjectStore().findProject({ tokenSymbol, chain });
       if (!current?.issuedAt) {
         return err(
@@ -439,7 +309,6 @@ export async function executeIssuance(input: {
     );
   }
 
-  // Các lần sau lần đầu chỉ được vào ĐÚNG ví SPV mà chuỗi đã ghi: luồng mua bán từ ví đó.
   const registeredSpv = minted ? await ledger.spvWallet() : null;
   if (registeredSpv && registeredSpv.toLowerCase() !== spvWallet.toLowerCase()) {
     return err(
@@ -449,7 +318,6 @@ export async function executeIssuance(input: {
     );
   }
 
-  // @flow issue:3 | gửi giao dịch phát hành vào ví SPV: lần đầu qua mintInitialSupply, các lần sau qua mint
   const sent = await sendViaCustody({
     chain,
     operation: minted ? 'mint' : 'mintInitialSupply',
@@ -477,21 +345,12 @@ export async function executeIssuance(input: {
       detail: `${context}Phát hành ${amount} ${tokenSymbol} thất bại on-chain; tx ${receipt.txHash}`,
       chain,
     });
-    // KHÔNG đánh dấu `issuedAt`: giao dịch revert nghĩa là chưa phát hành, và đánh dấu ở đây sẽ
-    // làm bảng dự án nói đã phát hành trong khi chuỗi chưa có token nào.
     return { ok: false, code: 'LEDGER', error: receipt.reason ?? 'Giao dịch phát hành thất bại on-chain.', receiptFailed: true };
   }
 
   return ok({ txHash: receipt.txHash, status: receipt.status, issuedAt, claimed: sent.claimed });
 }
 
-/**
- * Chốt một lần phát hành của ĐƯỜNG DỮ LIỆU THỬ (`issueInitialSupply`): ghi mốc phát hành lần đầu,
- * đọc lại tổng cung, ghi sổ thành công. Giữ đúng hành vi trước HF-05 cho đường này.
- *
- * Lần duyệt yêu cầu Mint KHÔNG đi qua đây: nó chốt nguyên tử qua `finalizeTokenRequest`, và chỉ
- * khi biên nhận `CONFIRMED`.
- */
 async function completeDirectIssuance(input: {
   chain: ChainKey;
   project: ProjectRecord;
@@ -506,16 +365,11 @@ async function completeDirectIssuance(input: {
   let issuedAt = submission.issuedAt;
 
   if (issuedAt === null) {
-    // @flow issue:6 | lần đầu: ghi mốc phát hành vào bảng dự án bằng khoá lạc quan
     const marked = await getProjectStore().markIssued({
       id: project.id,
       issuedAt: new Date().toISOString(),
     });
     if (!marked) {
-      /**
-       * Giao dịch ĐÃ thành công nhưng không ghi được mốc: dòng đã bị một lời gọi khác đổi. Không
-       * trả `ok` — trạng thái cần người đối soát, và báo thành công sẽ làm không ai đi xem.
-       */
       await store.appendAudit({
         actorRole: role,
         action: 'token:mint',
@@ -535,7 +389,6 @@ async function completeDirectIssuance(input: {
     issuedAt = marked.issuedAt;
   }
 
-  // @flow issue:7 | đọc lại tổng cung từ chuỗi làm sự thật cuối cùng
   const after = await remainingIssuanceCap(chain, project);
 
   await store.appendAudit({
@@ -562,19 +415,6 @@ async function completeDirectIssuance(input: {
   });
 }
 
-/**
- * Phát hành trực tiếp vào ví thanh toán SPV, trong trần còn lại — ĐƯỜNG DỮ LIỆU THỬ (FE-22).
- *
- * Tên giữ từ BE-04 để không đổi chữ ký server action FE-07 đang chờ; hành vi nay là NHIỀU LẦN.
- * Không truyền `amount` thì phát hành TOÀN BỘ trần còn lại — lần gọi đầu như vậy cho đúng kết
- * quả của bản một lần trước đây.
- *
- * ⚠️ Từ FE-22 hàm này nằm sau HAI LỚP CHẶN: quyền `demo:mint-token` VÀ cờ `ENABLE_DEMO_TOKEN_MINT`
- * (mặc định tắt). Phát hành chính thức là lập yêu cầu Mint rồi Kiểm soát viên duyệt
- * (`token-request.service`), và lần duyệt gọi thẳng `executeIssuance`, không qua đây.
- *
- * @flow issue:2 | validate, kiểm hai lớp chặn dữ liệu thử (quyền demo:mint-token và cờ ENABLE_DEMO_TOKEN_MINT), đọc trần phát hành từ bảng dự án
- */
 export async function issueInitialSupply(
   input: unknown,
 ): Promise<Result<IssueInitialSupplyView>> {
@@ -610,7 +450,6 @@ export async function issueInitialSupply(
 
     const submitted = await executeIssuance({ chain, project, spvWallet, amount, role });
     if (!submitted.ok) return submitted;
-    // Đường dữ liệu thử luôn đi khoá máy chủ (không truyền `route`), nên không có kết quả "chưa rõ".
     if (submitted.data.status === 'UNKNOWN') {
       throw new Error('Lỗi lập trình: đường phát hành thử nhận kết quả chưa rõ của Lưu ký Fireblocks.');
     }
@@ -630,25 +469,13 @@ export async function issueInitialSupply(
 export interface IssuanceStatusView {
   chain: ChainKey;
   tokenSymbol: string;
-  /** Trần phát hành theo bảng dự án. */
   plannedTotalSupply: string;
-  /** Tổng cung THẬT trên chuỗi. Bằng 0 khi chưa phát hành. */
   totalSupplyOnChain: string;
-  /** Số còn được phát hành: trần trong bảng dự án trừ tổng cung trên chuỗi. */
   remainingCap: string;
   issuedAt: string | null;
-  /** Ví SPV theo chuỗi; `null` khi chưa phát hành. */
   spvWallet: string | null;
 }
 
-/**
- * Trạng thái phát hành: con số DỰ KIẾN (bảng dự án) đứng cạnh con số THẬT (chuỗi).
- *
- * Trả về cả hai thay vì một, vì chúng trả lời hai câu khác nhau và lệch nhau là tín hiệu cần đối
- * soát — gộp thành một con số là bỏ mất chính tín hiệu đó.
- *
- * @flow issue:9 | đọc trạng thái phát hành: con số dự kiến trong bảng dự án đứng cạnh tổng cung thật trên chuỗi
- */
 export async function getIssuanceStatus(input: unknown): Promise<Result<IssuanceStatusView>> {
   const parsed = issueInitialSupplySchema
     .omit({ spvWallet: true })

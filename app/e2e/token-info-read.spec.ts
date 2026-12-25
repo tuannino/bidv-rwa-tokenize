@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 
-/** Chỉ đọc: không lập/duyệt yêu cầu, không whitelist, không gửi giao dịch. */
 test('tra cứu WPT vẫn chạy khi hàng chờ Server Action bị giữ', async ({ page }) => {
   let release!: () => void;
   const blocked = new Promise<void>((resolve) => { release = resolve; });

@@ -49,8 +49,6 @@ export function RecallDialog({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">{children}</div>
-        {/* FE-UX-02b QĐ-5: khung `Alert` KHÔNG có `role`; đoạn lỗi bên trong giữ `ref`, `role="alert"`,
-            `tabIndex={-1}` để effect trên đưa tiêu điểm vào đúng câu lỗi. */}
         {error && (
           <Alert tone="bad">
             <p ref={errorRef} role="alert" tabIndex={-1}>{error}</p>

@@ -22,14 +22,6 @@ import {
   StoreUsageError,
 } from './store.errors';
 
-/**
- * Đợt tất toán + hồ sơ người nắm giữ trong Postgres (`USE_MOCK_DB=false`).
- *
- * Mọi GIÁ TRỊ là tham số `$n`. Tên cột thời điểm và cột mã giao dịch lấy từ bảng dữ liệu
- * `SETTLEMENT_CASE_COLUMNS` ở `settlement.store.port.ts` — hằng số trong mã nguồn, không
- * phải input.
- */
-
 interface RoundRow {
   id: string;
   snapshotId: number;
@@ -102,7 +94,6 @@ const toCase = (row: CaseRow): SettlementCaseRecord => ({
   updatedAt: row.updatedAt.toISOString(),
 });
 
-/** Bốn cột thời điểm, đúng thứ tự dùng trong câu INSERT của `createCases`. */
 const CASE_AT_COLUMNS = ['notifiedAt', 'confirmedAt', 'paidAt', 'burnSentAt', 'burnedAt', 'failedAt'] as const;
 
 async function insertAudit(
@@ -222,8 +213,6 @@ export function createPostgresSettlementStore(
           assertAmount('payoutAmount', row.payoutAmount),
           status,
         );
-        // Cột thời điểm của ĐÚNG trạng thái ban đầu được đặt, ba cột còn lại để NULL: hồ
-        // sơ không bao giờ có trạng thái mà thiếu mốc thời gian của trạng thái đó.
         const stamps = CASE_AT_COLUMNS.map((column) =>
           column === SETTLEMENT_CASE_COLUMNS[status].at ? 'CURRENT_TIMESTAMP' : 'NULL',
         );
@@ -244,7 +233,6 @@ export function createPostgresSettlementStore(
         ),
       );
 
-      // Giữ đúng thứ tự đầu vào như bản bộ nhớ — xem ghi chú ở createPayouts.
       const byWallet = new Map(inserted.map((row) => [row.holderWallet, toCase(row)]));
       return rows.map((row) => {
         const record = byWallet.get(row.holderWallet);
@@ -274,7 +262,6 @@ export function createPostgresSettlementStore(
         sets.push(`"${columns.txHash}" = $${params.length}`);
       }
 
-      // So khớp CHÍNH XÁC, không `lower()` — cặp cột này mang ràng buộc duy nhất.
       const updated = await query<CaseRow>(
         `UPDATE "SettlementCase" SET ${sets.join(', ')}
           WHERE "roundId" = $1 AND "holderWallet" = $2

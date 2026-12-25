@@ -11,13 +11,8 @@ import { KEEPER_RUN_STATUSES } from '@/lib/store/keeper.store.port';
 import { TOKEN_REQUEST_STATUSES } from '@/lib/store/token-request.store.port';
 import { WITHDRAW_STATUSES, WITHDRAW_TERMINAL_STATUSES } from '@/lib/store/vault.store.port';
 
-/**
- * OP-05 QĐ-F: tập trạng thái "chưa kết thúc" trong `scripts/op05-db-check.sql` phải lấy từ mã. Thêm
- * trạng thái mới trong mã mà quên sửa câu kiểm thì runbook báo "0 bản ghi dở" sai: test này đỏ.
- */
 const sql = readFileSync(path.resolve(__dirname, '../../scripts/op05-db-check.sql'), 'utf8');
 
-/** Danh sách trong `IN (...)` thứ `nth` (đếm từ 0) của khối SELECT bắt đầu bằng nhãn bảng. */
 function listOf(label: string, nth = 0): string[] {
   const start = sql.indexOf(`'${label}'`);
   expect(start, label).toBeGreaterThan(-1);

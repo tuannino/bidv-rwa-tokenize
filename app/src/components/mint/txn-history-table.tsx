@@ -5,10 +5,8 @@ import { operationLabel } from '@/lib/txn-labels';
 
 type BadgeVariant = NonNullable<React.ComponentProps<typeof Badge>['variant']>;
 
-/** FE-UX-06b QĐ-5: sắc nhãn trạng thái giao dịch, chữ nhãn giữ mã trạng thái. */
 const TXN_STATUS_TONES: Record<TxnView['status'], BadgeVariant> = { CONFIRMED: 'ok', FAILED: 'bad', PENDING: 'warn' };
 
-/** Bảng lịch sử giao dịch của `/mint` (FE-UX-06b QĐ-2: dời nguyên văn từ `components/pages/mint.tsx`). */
 export function TxnHistoryTable({ txns }: { txns: TxnView[] }) {
   return (
     <Table>

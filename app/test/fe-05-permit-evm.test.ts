@@ -22,24 +22,11 @@ import type { OrderPermit } from '@/lib/store/order.store.port';
 import { resetServerEnvCache } from '@/lib/config/env';
 import { placeSignedOrder, signPreparedPermit } from './helpers/permit-signer';
 
-/**
- * FE-05 trên nút Hardhat THẬT: ca 1 (domain đọc từ chuỗi), 4, 5, 6, 7b, 8, 11.
- *
- * Chạy trên chuỗi VỪA RESET, một tệp một lệnh (các tệp nút thật dùng chung trạng thái chuỗi):
- *   bash scripts/evm-local.sh reset
- *   (cd app && TEST_HARDHAT_RPC=http://127.0.0.1:8545 npx vitest --run test/fe-05-permit-evm.test.ts)
- *
- * Nhà đầu tư là ví mẫu NDT001 (Hardhat #1): seed cục bộ chỉ KYC, KHÔNG approve gì, nên ủy quyền
- * ban đầu bằng 0. Tệp này cũng không approve lần nào: mọi lệnh đi qua chữ ký permit do nút ký hộ
- * (`eth_signTypedData_v4`), không khoá riêng nào nằm trong mã.
- */
-
 const HARDHAT_RPC = process.env.TEST_HARDHAT_RPC;
 const ADMIN = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' as Hex;
 const INVESTOR = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8' as Hex;
 const ADMIN_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
 const PRICE = BigInt(tokenParameters.wptIssuePriceVnd);
-/** Ca gọi tua thời gian hoặc nhiều giao dịch: ngưỡng riêng, không dựa vào 5 giây mặc định. */
 const SLOW = 30_000;
 
 const live = HARDHAT_RPC ? describe.sequential : describe.skip;
@@ -101,7 +88,6 @@ live('FE-05: chữ ký permit trên nút Hardhat thật', () => {
     return result.data;
   }
 
-  /** Chữ ký đã ký và tách sẵn, đúng khuôn mà `placeOrder` lưu cùng lệnh. */
   async function storedPermit(side: 'BUY' | 'SELL', wptAmount: string): Promise<OrderPermit> {
     const data = await prepared(side, wptAmount);
     const signed = await signPreparedPermit(HARDHAT_RPC!, INVESTOR, data);
@@ -118,7 +104,6 @@ live('FE-05: chữ ký permit trên nút Hardhat thật', () => {
     };
   }
 
-  /** Bên khác dùng chữ ký trước: gửi thẳng `permit` lên token từ ví quản trị. */
   async function frontRun(token: Hex, permit: OrderPermit) {
     await writeAs(ADMIN, token, vndTokenAbi, 'permit', [
       INVESTOR,
@@ -167,8 +152,6 @@ live('FE-05: chữ ký permit trên nút Hardhat thật', () => {
       await ledger.waitReceipt((await ledger.mintInitialSupply(vault, 5_000n)).txHash);
     }
     await writeAs(ADMIN, vndb, vndTokenAbi, 'mint', [INVESTOR, 2_000_000_000n]);
-    // Phát hành ở trên đi thẳng lên chuỗi, không qua nghiệp vụ phát hành; ghi mốc phát hành vào bảng
-    // dự án như nghiệp vụ làm, để điều kiện "token được phép giao dịch" của màn xem trước đọc đúng.
     const { getProjectStore } = await import('@/lib/store');
     const [project] = await getProjectStore().listProjects({ chain: 'hardhat-local' });
     if (project && !project.issuedAt) {
@@ -306,7 +289,6 @@ live('FE-05: chữ ký permit trên nút Hardhat thật', () => {
     expect(result.ok, result.ok ? '' : result.error).toBe(true);
     if (!result.ok) return;
     expect(result.data.status).toBe('COMPLETED');
-    // Chữ ký đã dùng nên quyết toán bằng ủy quyền thực tế mà chính chữ ký đó vừa cấp.
     expect(await settlementFunction(result.data.txHash)).toBe('buy');
   }, SLOW);
 

@@ -1,7 +1,3 @@
-/**
- * ABI **TỐI GIẢN** của VNDToken (VNDB) — token thanh toán do ngân hàng phát hành/thu hồi.
- * Dùng cho khớp lệnh mua (đọc số dư + mức ủy quyền), chia lợi tức và hoàn vốn.
- */
 export const vndTokenAbi = [
   {
     type: 'function',
@@ -10,10 +6,6 @@ export const vndTokenAbi = [
     inputs: [{ name: 'account', type: 'address' }],
     outputs: [{ name: '', type: 'uint256' }],
   },
-  /**
-   * Mức ủy quyền VNDB mà `owner` đã cấp cho `spender` (hợp đồng khớp lệnh).
-   * Khớp lệnh thiếu ủy quyền sẽ revert, nên phải đọc được trước khi gửi giao dịch.
-   */
   {
     type: 'function',
     name: 'allowance',
@@ -98,8 +90,6 @@ export const vndTokenAbi = [
     outputs: [{ name: '', type: 'uint256' }],
   },
   {
-    // ERC-5267 (FE-05 QĐ-B): domain EIP-712 THẬT của token cho chữ ký permit. Không dùng
-    // `version()` của ProjectToken: đó là phiên bản nghiệp vụ, không phải version EIP-712.
     type: 'function',
     name: 'eip712Domain',
     stateMutability: 'view',
@@ -131,7 +121,6 @@ export const vndTokenAbi = [
     ],
   },
 
-  // --- Custom error (OpenZeppelin v5) — thiếu thì viem chỉ trả về 4 byte selector ---
   {
     type: 'error',
     name: 'AccessControlUnauthorizedAccount',

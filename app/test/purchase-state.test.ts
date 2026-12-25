@@ -14,19 +14,6 @@ import {
   type OrderStatus,
 } from '@/lib/bank/purchase.state';
 
-/**
- * Mô hình trạng thái lệnh mua — phần chốt trước, vì BE-09 dựng bảng dữ liệu theo nó.
- *
- * Ba thứ đáng test nhất, theo mức thiệt hại nếu sai:
- *   1. R4.2 — không có trạng thái "đã trả tiền chưa nhận token". Sai chỗ này là mô tả
- *      sai bản chất nguyên khối của giao dịch, kéo theo mã đối soát cho tình huống
- *      không tồn tại.
- *   2. R4.1 — một chiều, trừ đúng cạnh phục hồi SC-03 có khóa chống trùng on-chain.
- *   3. R4.3 — chuyển sai bị từ chối. Hở chỗ này thì một lệnh COMPLETED có thể bị đẩy
- *      lại vào EXECUTING và gửi giao dịch lần hai.
- */
-
-/** Bảng chuyển tiếp mong đợi, chép TỪ design.md mục 1 — không import từ mã nguồn. */
 const EXPECTED_TRANSITIONS: Record<string, readonly string[]> = {
   PLACED: ['CHECKING', 'EXPIRED'],
   CHECKING: ['EXECUTING', 'REJECTED'],
@@ -39,8 +26,6 @@ const EXPECTED_TRANSITIONS: Record<string, readonly string[]> = {
 
 describe('R4.2 — không có trạng thái "đã trả tiền chưa nhận token"', () => {
   it('không tên trạng thái nào khớp mẫu PAID/PAYMENT/AWAITING_TOKEN/PENDING_DELIVERY/PARTIAL', () => {
-    // Đây là chốt máy kiểm cho R4.2: thêm `PAID_PENDING_TOKEN` là đỏ ngay ở đây,
-    // không phải chờ ai đọc được ghi chú trong tài liệu.
     expect(findPaidPendingDeliveryStatuses()).toEqual([]);
   });
 
@@ -57,8 +42,6 @@ describe('R4.2 — không có trạng thái "đã trả tiền chưa nhận toke
   });
 
   it('chỉ EXECUTING nằm giữa "chưa gửi" và "đã xong" — không có trạng thái trung gian thứ hai', () => {
-    // Sau CHECKING (chưa tốn phí) chỉ còn đúng một chặng có thể tốn phí. Nếu xuất hiện
-    // chặng thứ hai thì đó chính là trạng thái nửa vời mà R4.2 cấm.
     const middle = ORDER_STATUSES.filter(
       (status) => !isTerminalOrderStatus(status) && status !== 'PLACED' && status !== 'CHECKING',
     );
@@ -127,7 +110,6 @@ describe('R4.3 — canTransitionOrder', () => {
     for (const [from, to] of valid) {
       expect(canTransitionOrder(from, to), `${from} -> ${to}`).toBe(true);
     }
-    // 7 trạng thái => 49 cặp; đúng 7 cặp hợp lệ, 42 cặp còn lại phải bị từ chối.
     const total = ORDER_STATUSES.flatMap((from) =>
       ORDER_STATUSES.map((to) => canTransitionOrder(from, to)),
     ).filter(Boolean).length;
@@ -136,18 +118,13 @@ describe('R4.3 — canTransitionOrder', () => {
 
   it('từ chối các chuyển tiếp sai điển hình', () => {
     const invalid: ReadonlyArray<[OrderStatus, OrderStatus, string]> = [
-      // Bỏ qua bước kiểm: gửi giao dịch mà chưa kiểm số dư/ủy quyền/tồn WPT.
       ['PLACED', 'EXECUTING', 'không được nhảy qua bước kiểm'],
-      // Từ chối sau khi đã gửi giao dịch — phải là FAILED, vì REJECTED nghĩa là chưa tốn phí.
       ['EXECUTING', 'REJECTED', 'đã gửi tx thì không còn là REJECTED'],
-      // Đánh dấu hoàn tất mà chưa gửi giao dịch.
       ['CHECKING', 'COMPLETED', 'không hoàn tất khi chưa gửi tx'],
-      // Mở lại lệnh đã đóng để gửi lần hai.
       ['COMPLETED', 'EXECUTING', 'không mở lại lệnh đã hoàn tất'],
       ['REJECTED', 'CHECKING', 'không mở lại lệnh đã từ chối'],
       ['FAILED', 'EXECUTING', 'không gửi lại trên cùng một lệnh'],
       ['EXPIRED', 'CHECKING', 'lệnh quá hạn thì đặt lệnh mới'],
-      // Hết hạn sau khi đã bắt đầu kiểm/gửi.
       ['CHECKING', 'EXPIRED', 'chỉ lệnh chưa kiểm mới hết hạn được'],
       ['EXECUTING', 'EXPIRED', 'đã gửi tx thì không hết hạn'],
     ];

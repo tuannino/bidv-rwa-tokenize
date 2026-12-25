@@ -7,7 +7,6 @@ import { nf, short } from '@/components/withdraw/format';
 import { PAYMENT_WITHDRAW_STATUS_LABELS, PAYMENT_WITHDRAW_STATUS_TONES } from '@/components/withdraw/labels';
 import type { PaymentWithdrawView } from '@/lib/bank/payment-withdraw.service';
 
-/** Một dòng của bảng "Lệnh rút của tôi" (`/withdraw`), dời nguyên văn từ `investor-withdraw.tsx` (FE-UX-04d QĐ-5). */
 export function WithdrawRequestRow({
   row,
   chain,

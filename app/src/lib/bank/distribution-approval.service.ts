@@ -50,65 +50,31 @@ async function recallBlocksDistribution(chain: ChainKey): Promise<string | null>
     : null;
 }
 
-/**
- * FE-08: KIỂM SOÁT VIÊN DUYỆT CON SỐ KỲ RỒI HỆ THỐNG MỚI CHIA.
- *
- * Mục tiêu duy nhất của tệp này: **không đồng VNDB nào rời quỹ chia khi chưa có Kiểm soát viên
- * duyệt đúng số đó**. Ba hành động ghi (`distribution:approve`, chỉ `CONTROLLER`):
- *
- * - `approveDistribution`: duyệt số Kiểm soát viên nhìn thấy; khác phần chưa phân bổ thì từ chối
- *   không gửi gì; khớp thì giữ chỗ kỳ (một kỳ hoạt động mỗi chain), mở kỳ trên chuỗi, so số
- *   thực tế; đúng số thì chốt kỳ vault rồi chia, khác số thì DỪNG ở `AMOUNT_CHANGED`.
- * - `reapproveDistribution`: duyệt lại đúng số trên chuỗi của kỳ `AMOUNT_CHANGED` (hoặc kỳ cũ chưa
- *   có lần duyệt) rồi chia.
- * - `continueDistribution`: tiếp tục kỳ đã `APPROVED` (phục hồi `OPENING`, đối soát vault, chia
- *   tiếp lô còn lại).
- *
- * Kiểm soát viên duyệt TỔNG SỐ, không duyệt danh sách hay tỷ lệ (QĐ-G): danh sách dự kiến trên
- * màn chỉ để tham khảo, quyền hưởng cuối cùng chốt theo ảnh chụp trên chuỗi lúc mở kỳ.
- *
- * Hai chốt chặn cuối (kỳ phải `APPROVED`, vault phải `DONE`) nằm trong lõi
- * `runDistributionRound`, không ở đây: keeper và đường cũ đi qua lõi cũng bị chặn như nhau.
- *
- * LUẬT #1 chain qua `getLedger()`; LUẬT #2 ký nằm trong adapter; LUẬT #3 quyền qua RBAC.
- */
-
-// =============================================================================
-//  KHUNG NHÌN
-// =============================================================================
-
-/** Kết cục của một lần duyệt, duyệt lại hoặc tiếp tục. */
 export type DistributionApprovalOutcome =
   | ApprovedRoundOutcome
-  /** Số trên chuỗi khác số đã duyệt: kỳ ở `OPEN`, không chốt vault, không lô nào. */
   | 'AMOUNT_CHANGED';
 
 export interface DistributionApprovalView {
   outcome: DistributionApprovalOutcome;
   period: DistributionPeriodView;
-  /** Kết quả lượt chia; `null` khi không có lượt nào chạy (`AMOUNT_CHANGED`, `ALREADY_RUNNING`). */
   run: DistributionRunView | null;
   runNo: number;
   message: string;
 }
 
-/** Một người nhận dự kiến: số dư WPT HIỆN TẠI và phần dự kiến bằng đúng `shareOf`. */
 export interface ForecastRow {
   wallet: string;
   balance: string;
   share: string;
-  /** Ví SPV (vault) giữ WPT chưa bán. */
   isVault: boolean;
 }
 
-/** Tiến độ hồ sơ của một kỳ. */
 export interface PayoutProgress {
   total: number;
   paid: number;
   sent: number;
   failed: number;
   expired: number;
-  /** Hồ sơ còn phải chi: `PENDING` + `SENT` + `FAILED`. */
   outstanding: number;
   paidAmount: string;
 }
@@ -116,45 +82,34 @@ export interface PayoutProgress {
 export interface ActivePeriodView {
   period: DistributionPeriodView;
   progress: PayoutProgress;
-  /** Có giao dịch đã lên chuỗi mà chưa có kết luận (mở kỳ, chốt vault, lô): "đang đối soát". */
   pendingOnChain: boolean;
-  /** Việc Kiểm soát viên làm được tiếp, do máy chủ quyết định (màn không tự suy). */
   nextAction: 'REAPPROVE' | 'CONTINUE' | 'MANUAL_REVIEW' | 'NONE';
-  /** Câu mô tả trạng thái cho người xem. */
   note: string;
 }
 
 export interface DistributionOverviewView {
   chain: ChainKey;
-  /** Chain có vault thanh toán (mock, `hardhat-local`, `evm`) mới có luồng chia đã duyệt. */
   supported: boolean;
-  /** Quỹ chia; `null` trên chain không hỗ trợ (không đọc quỹ của chain chưa có hợp đồng chia). */
   pool: {
     poolBalance: string;
     reservedBalance: string;
     unallocatedBalance: string;
-    /** Ngưỡng `distribution.min_new_balance`. */
     threshold: string;
   } | null;
   forecast: {
     rows: ForecastRow[];
     totalSupply: string;
-    /** Tổng phần dự kiến; luôn `<=` phần chưa phân bổ, phần còn lại là phần dư làm tròn. */
     allocated: string;
     dust: string;
-    /** Danh sách chạm giới hạn quét nên KHÔNG đầy đủ: khoá nút duyệt. */
     truncated: boolean;
   } | null;
   active: ActivePeriodView | null;
-  /** Người xem có quyền `distribution:approve`. */
   viewerCanApprove: boolean;
-  /** Lý do chưa duyệt được bây giờ (rỗng = duyệt được với số `unallocatedBalance`). */
   approveBlockers: string[];
 }
 
 export interface DistributionHistoryRow {
   period: DistributionPeriodView;
-  /** Các nguồn đã kích hoạt lượt chia của kỳ, theo thứ tự xuất hiện. */
   triggerSources: ('MANUAL' | 'KEEPER')[];
   runCount: number;
 }
@@ -175,11 +130,6 @@ export interface PayoutRowView {
   batchNo: number | null;
 }
 
-// =============================================================================
-//  DÙNG CHUNG
-// =============================================================================
-
-/** Ghi sổ kiểm toán cho một lần duyệt: luôn kèm mã người thao tác (QĐ-A). */
 async function auditApproval(
   ctx: ChainContext,
   target: string | null,
@@ -196,7 +146,6 @@ async function auditApproval(
   });
 }
 
-/** Từ chối TRƯỚC khi gửi gì: ghi sổ một dòng FAILURE rồi trả lỗi. */
 async function reject<T>(
   ctx: ChainContext,
   target: string | null,
@@ -207,17 +156,6 @@ async function reject<T>(
   return err(code, reason);
 }
 
-/**
- * Mã kỳ của lần duyệt: `<chain>:<ngày UTC>-<số thứ tự trong ngày>`, ví dụ `mock:2026-10-21-01`.
- *
- * Mã chỉ để đọc và làm nhãn trên chuỗi. Trọng tài "một kỳ hoạt động mỗi chain" là `activeChain`,
- * KHÔNG phải sự khác nhau của mã: hai lần duyệt qua ranh giới ngày UTC sinh hai mã khác nhau và
- * vẫn chỉ một lần giữ chỗ thành công. Hai lần duyệt cùng lúc sinh cùng mã thì ràng buộc `periodKey`
- * loại một bên.
- *
- * Bỏ qua cả nhãn ĐÃ CÓ TRÊN CHUỖI mà sổ không biết (sổ bộ nhớ vừa khởi động lại trên một nút
- * Hardhat còn giữ kỳ cũ): mở bằng nhãn đó thì hợp đồng từ chối, và đường phục hồi sẽ đọc nhầm kỳ cũ.
- */
 async function nextPeriodKey(chain: ChainKey, ledger: ChainContext['ledger'], now: Date): Promise<string> {
   const prefix = `${chain}:${now.toISOString().slice(0, 10)}-`;
   const periods = await getDistributionStore().listPeriods({ chain, limit: MAX_RECIPIENT_SCAN });
@@ -226,17 +164,13 @@ async function nextPeriodKey(chain: ChainKey, ledger: ChainContext['ledger'], no
   return `${prefix}${String(next).padStart(2, '0')}`;
 }
 
-/** Câu "chain không hỗ trợ" dùng chung cho màn và service. */
 const unsupportedReason = (chain: ChainKey) =>
   `Chain "${chain}" không có vault thanh toán nên không hỗ trợ luồng chia đã duyệt.`;
 
-/** Kết quả một lượt chia của kỳ đã duyệt, gói thành khung nhìn của lần duyệt. */
 async function approvalViewFromRound(
   ctx: ChainContext,
   period: DistributionPeriodRecord,
 ): Promise<Result<DistributionApprovalView>> {
-  // Vault chốt theo thứ tự kỳ: kỳ trước của chain chưa `DONE` thì kỳ này chờ. Luồng bấm tay tự dọn
-  // phần đó (PoC không có lịch gọi keeper); lỗi ở đây không chặn vì lõi chia kiểm lại vault.
   await reconcileChainPeriods(ctx.chain, ctx.role, ctx.actor);
   const round = await runApprovedPeriod(ctx, period, 'MANUAL');
   if (!round.ok) return round;
@@ -263,25 +197,6 @@ function amountChangedView(period: DistributionPeriodRecord): DistributionApprov
   };
 }
 
-// =============================================================================
-//  DUYỆT (QĐ-C)
-// =============================================================================
-
-/**
- * Kiểm soát viên duyệt chia `expectedAmount` VNDB (QĐ-C).
- *
- * 1. `authorize('distribution:approve')`; sổ kiểm toán ghi cả bốn kết cục (bị chặn quyền, từ chối,
- *    `AMOUNT_CHANGED`, `APPROVED`) kèm mã người thao tác.
- * 2. Chain phải có vault; không thì từ chối, không gửi gì.
- * 3. Đọc phần chưa phân bổ: khác `expectedAmount` thì từ chối "số trong quỹ đã đổi"; dưới ngưỡng
- *    thì từ chối. Không gửi giao dịch.
- * 4. Giữ chỗ kỳ `OPENING` (`activeChain`, số duyệt, người duyệt); trùng thì từ chối "đang có kỳ hoạt
- *    động". Mở kỳ trên chuỗi theo đường SC-06; đọc số thực tế của kỳ trên chuỗi.
- * 5. Đúng số: `APPROVED`, chốt kỳ vault, chia (một lượt, tối đa `max_batches_per_run` lô).
- * 6. Khác số: `AMOUNT_CHANGED`, dừng.
- *
- * @flow distribute:4 | kiểm quyền distribution:approve, chain phải có vault, số duyệt phải bằng phần chưa phân bổ, giữ chỗ kỳ OPENING một kỳ hoạt động mỗi chain, mở trên chuỗi rồi so số thực tế
- */
 export async function approveDistribution(input: unknown): Promise<Result<DistributionApprovalView>> {
   const parsed = approveDistributionSchema.safeParse(input);
   if (!parsed.success) {
@@ -297,12 +212,10 @@ export async function approveDistribution(input: unknown): Promise<Result<Distri
     const ctx = chainContext(chain, role, await currentActorId(role));
     const { ledger, store } = ctx;
 
-    // --- 2. Chain phải có vault ----------------------------------------------
     if (!(await ledger.vaultStatus())) {
       return reject(ctx, null, 'PERIOD_STATE', unsupportedReason(chain));
     }
 
-    // --- 3. Số trong quỹ, ngưỡng, nguồn cung (chỉ đọc) -----------------------
     const unallocated = await ledger.unallocatedProfit();
     if (unallocated !== expected) {
       return reject(
@@ -326,7 +239,6 @@ export async function approveDistribution(input: unknown): Promise<Result<Distri
       return reject(ctx, null, 'NO_CIRCULATING_SUPPLY', 'Tổng cung WPT bằng 0: không có quyền nào để chia.');
     }
 
-    // --- 4a. Một kỳ hoạt động mỗi chain (đọc trước để báo rõ; trọng tài là ràng buộc) ---
     const active = await store.findActivePeriod(chain);
     if (active) {
       return reject(
@@ -348,7 +260,6 @@ export async function approveDistribution(input: unknown): Promise<Result<Distri
       );
     }
 
-    // --- 4b. Giữ chỗ kỳ OPENING kèm số duyệt và người duyệt ------------------
     const periodKey = await nextPeriodKey(chain, ledger, new Date());
     let reserved: DistributionPeriodRecord;
     try {
@@ -378,12 +289,10 @@ export async function approveDistribution(input: unknown): Promise<Result<Distri
       `duyệt chia ${formatAmount(expected)} VNDB, giữ chỗ kỳ ${reserved.id} (${periodKey}), gửi mở kỳ trên chuỗi`,
     );
 
-    // --- 4c. Mở trên chuỗi; kết luận duyệt ghi khi đọc được số thực tế -------
     const opened = await driveOpening(ctx, reserved, 'send');
     if (!opened.ok) return opened;
     const period = opened.data;
 
-    // --- 5, 6. Đúng số thì chia; khác số thì dừng ----------------------------
     if (period.approvalStatus === 'AMOUNT_CHANGED') return ok(amountChangedView(period));
     if (period.approvalStatus !== 'APPROVED') {
       return err('PERIOD_STATE', `Kỳ "${periodKey}" chưa có kết luận duyệt; bấm Tiếp tục để đối soát.`);
@@ -394,17 +303,6 @@ export async function approveDistribution(input: unknown): Promise<Result<Distri
   }
 }
 
-// =============================================================================
-//  DUYỆT LẠI, TIẾP TỤC
-// =============================================================================
-
-/**
- * Duyệt lại đúng số trên chuỗi (QĐ-C): kỳ `AMOUNT_CHANGED`, hoặc kỳ hoạt động chưa có lần duyệt
- * (tạo trước FE-08). `amount` phải bằng đúng số của kỳ trên chuỗi; đúng thì ghi `reapprovedFrom`,
- * số duyệt, người, thời điểm, `APPROVED`, rồi chốt vault và chia.
- *
- * @flow distribute:9 | kiểm quyền distribution:approve, kỳ AMOUNT_CHANGED hoặc chưa duyệt, số duyệt lại phải bằng đúng số trên chuỗi, ghi APPROVED rồi chia
- */
 export async function reapproveDistribution(input: unknown): Promise<Result<DistributionApprovalView>> {
   const parsed = reapproveDistributionSchema.safeParse(input);
   if (!parsed.success) {
@@ -436,7 +334,6 @@ export async function reapproveDistribution(input: unknown): Promise<Result<Dist
       return reject(ctx, key, 'PERIOD_STATE', `Kỳ "${key}" không gắn với kỳ nào trên chuỗi; không duyệt được.`);
     }
 
-    // Số trên chuỗi là sự thật: đọc lại, không tin cột `totalAmount` một mình.
     const onChain = (await ctx.ledger.distributionState(found.distributionId)).amount;
     if (amount !== onChain || onChain !== BigInt(found.totalAmount)) {
       return reject(
@@ -473,12 +370,6 @@ export async function reapproveDistribution(input: unknown): Promise<Result<Dist
   }
 }
 
-/**
- * Tiếp tục kỳ hoạt động đã `APPROVED` (QĐ-C, QĐ-D): kỳ `OPENING` được phục hồi trước (giữ nguyên
- * dữ liệu duyệt, so số thực tế nếu chưa so); rồi một lượt chia (đối soát vault, lô còn lại).
- *
- * @flow distribute:11 | kiểm quyền distribution:approve, phục hồi kỳ OPENING, kỳ phải APPROVED, chạy một lượt chia có ghi nguồn MANUAL
- */
 export async function continueDistribution(input: unknown): Promise<Result<DistributionApprovalView>> {
   const parsed = distributionPeriodSchema.safeParse(input);
   if (!parsed.success) {
@@ -518,10 +409,6 @@ export async function continueDistribution(input: unknown): Promise<Result<Distr
     return toResult(error);
   }
 }
-
-// =============================================================================
-//  ĐỌC (QĐ-F): hai vai vận hành, `reconcile:read`, không ghi sổ kiểm toán
-// =============================================================================
 
 async function progressOf(periodId: string): Promise<PayoutProgress> {
   const rows = await getDistributionStore().listPayouts({ periodId, limit: MAX_RECIPIENT_SCAN });
@@ -571,8 +458,6 @@ function describeActive(
     };
   }
   if (period.vaultCloseStatus === 'CONFLICT') {
-    // HF-04: sự kiện chốt trên chuỗi KHỚP số của kỳ thì CONFLICT chỉ là đối soát đọc log chậm lúc trước:
-    // cho bấm tiếp tục để đối soát lại rồi chia. Khác số hoặc không có thì xử lý tay như cũ.
     return conflictHealable
       ? {
           pendingOnChain,
@@ -593,15 +478,6 @@ function describeActive(
     : { pendingOnChain, nextAction: 'NONE', note: 'Không còn hồ sơ phải chi.' };
 }
 
-/**
- * Tổng quan màn chia (QĐ-F): quỹ, dự kiến, kỳ hoạt động, quyền duyệt của người xem và lý do chưa
- * duyệt được. Mọi con số do máy chủ tính, màn không tự tính.
- *
- * Dự kiến dùng CÙNG nguồn người nhận với lúc chia (`collectRecipients`, gồm vault) và CÙNG công
- * thức `shareOf`, nhưng trên số dư HIỆN TẠI: quyền hưởng cuối cùng chốt theo ảnh chụp lúc mở kỳ.
- *
- * @flow distribute:2 | kiểm quyền reconcile:read, đọc quỹ, dự kiến theo shareOf trên số dư hiện tại, kỳ hoạt động và lý do chưa duyệt được
- */
 export async function getDistributionOverview(input: unknown): Promise<Result<DistributionOverviewView>> {
   const parsed = distributionOverviewSchema.safeParse(input);
   if (!parsed.success) {
@@ -652,7 +528,6 @@ export async function getDistributionOverview(input: unknown): Promise<Result<Di
     let active: ActivePeriodView | null = null;
     if (activeRecord) {
       const progress = await progressOf(activeRecord.id);
-      // HF-04: chỉ đọc chuỗi thêm khi kỳ đang CONFLICT (hiếm).
       let conflictHealable = false;
       if (activeRecord.vaultCloseStatus === 'CONFLICT' && activeRecord.vaultPeriodRef !== null) {
         const close = await ledger
@@ -703,12 +578,6 @@ export async function getDistributionOverview(input: unknown): Promise<Result<Di
   }
 }
 
-/**
- * Lịch sử kỳ chia, phân trang (QĐ-F): người duyệt, thời điểm, số duyệt, số thực tế, từng duyệt
- * lại, nguồn kích hoạt các lượt chia.
- *
- * @flow distribute:20 | kiểm quyền reconcile:read, trang lịch sử kỳ kèm người duyệt, số duyệt, số thực tế, duyệt lại và nguồn kích hoạt
- */
 export async function listDistributionPeriods(
   input: unknown,
 ): Promise<Result<PageView<DistributionHistoryRow>>> {
@@ -741,11 +610,6 @@ export async function listDistributionPeriods(
   }
 }
 
-/**
- * Hồ sơ trả của một kỳ theo từng ví, phân trang (QĐ-F), GỒM ví được chia 0.
- *
- * @flow distribute:22 | kiểm quyền reconcile:read, trang hồ sơ trả từng ví của một kỳ gồm ví được chia 0
- */
 export async function listDistributionPayouts(input: unknown): Promise<Result<PageView<PayoutRowView>>> {
   const parsed = listDistributionPayoutsSchema.safeParse(input);
   if (!parsed.success) {
@@ -777,21 +641,12 @@ export async function listDistributionPayouts(input: unknown): Promise<Result<Pa
   }
 }
 
-// =============================================================================
-//  MỘT LẦN MỞ MÀN: một server action, ba phần độc lập
-// =============================================================================
-
-/**
- * Ba phần màn `/distribution` cần khi mở. Mỗi phần là một `Result` RIÊNG: phần này lỗi (mất kết
- * nối chuỗi, thiếu quyền) không kéo theo phần khác, màn hiện lỗi đúng khối của nó.
- */
 export interface DistributionPageView {
   overview: Result<DistributionOverviewView>;
   periods: Result<PageView<DistributionHistoryRow>>;
   runs: Result<DistributionRunLogView[]>;
 }
 
-/** Bắt cả lỗi ném ra ngoài ý muốn, để một phần không làm hỏng cả lượt. */
 async function settle<T>(run: () => Promise<Result<T>>): Promise<Result<T>> {
   try {
     return await run();
@@ -800,14 +655,6 @@ async function settle<T>(run: () => Promise<Result<T>>): Promise<Result<T>> {
   }
 }
 
-/**
- * Dữ liệu một lần mở màn chia: tổng quan, trang lịch sử kỳ, lịch chạy (FE-08, yêu cầu hiệu năng).
- *
- * Next xếp hàng server action nối tiếp, mỗi action là một lượt Worker (bài học HF-01): ba action khi
- * mở là ba lượt chờ nhau. Hàm này chạy ba phần trong MỘT lượt, song song. Nghiệp vụ và quyền giữ
- * nguyên: mỗi phần gọi đúng service cũ, và service đó tự kiểm quyền của nó (`reconcile:read`) như
- * khi gọi riêng; không có kiểm quyền gộp nào ở đây.
- */
 export async function getDistributionPage(input: unknown): Promise<Result<DistributionPageView>> {
   const parsed = distributionPageSchema.safeParse(input);
   if (!parsed.success) {

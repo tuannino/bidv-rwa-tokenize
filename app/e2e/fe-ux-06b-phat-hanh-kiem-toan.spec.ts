@@ -1,16 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import sampleWallets from '../../packages/shared/src/sample-wallets.json';
 
-/**
- * FE-UX-06b: `/mint` (Phát hành dữ liệu thử), `/audit` (Sổ kiểm toán), khối thông tin token ở `/draft`. Chỉ chạy trên
- * project `mock` (không có trong `testMatch` của project `hardhat`), vai Giao dịch viên. Tệp chạy trước
- * `maker-checker.spec.ts`, `mint.spec.ts`. KHÔNG bấm phát hành với ví đã whitelist; bước KYC chỉ ở ca 2 với ví NDT001 (ví này
- * có thể đã hoặc chưa whitelist tuỳ thứ tự chạy, sau khi bấm phải là `whitelist=true`). Phần đếm (`role`, action) là các
- * test tên bắt đầu "mốc:", chỉ dựa vào chữ `h1` và cách đếm để chạy được trên bản build mốc bằng `--grep mốc:`.
- */
-
 const INVESTOR = sampleWallets.wallets.NDT001;
-/** Ví Hardhat #2, chưa whitelist trên mock: máy chủ từ chối phát hành, không gửi giao dịch (như `mint.spec.ts:91-99`). */
 const NOT_WHITELISTED = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';
 
 type OpsPath = '/mint' | '/audit';
@@ -26,17 +17,12 @@ async function actAsTeller(context: BrowserContext, baseURL: string) {
   ]);
 }
 
-/** "Tải xong" như nhau ở mốc và nhánh mới: `networkidle` cộng 1 giây (debounce 300 ms của `/mint`). */
 async function open(page: Page, path: string) {
   await page.goto(path);
   await page.waitForLoadState('networkidle');
   await page.waitForTimeout(1000);
 }
 
-/**
- * Số `role` trong `main` và số action khi mở màn đo trên `release/ui-v2` @ d2a5bca TRƯỚC khi sửa, bằng các test "mốc:"
- * của tệp này chạy trên máy chủ MỚI (spec chép vào bản mốc).
- */
 type RoleCount = { status: number; note: number; alert: number };
 const ROLE_COUNTS: Record<OpsPath, RoleCount> = {
   '/mint': { status: 0, note: 0, alert: 0 },
@@ -67,7 +53,6 @@ test.describe('FE-UX-06b Phát hành dữ liệu thử, Sổ kiểm toán, khố
     }
   });
 
-  /** Cách đếm như `fix-04-noi-du-lieu-that.spec.ts`, thêm chờ 1 giây. */
   test('mốc: số action khi mở /mint và /audit', async ({ browser, baseURL }) => {
     for (const path of ['/mint', '/audit'] as const) {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });

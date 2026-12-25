@@ -1,4 +1,3 @@
-/** ABI tối giản của bộ điều phối module tuân thủ ERC-3643 PoC. */
 export const modularComplianceAbi = [
   {
     type: 'function',

@@ -57,7 +57,6 @@ describe('SC-07 — adapter rỗng, quyền và menu vault', () => {
     resetMockLedger();
     const mock = createMockLedger('mock');
     const stellar = createStellarLedger('stellar');
-    // Trước BE-13 mock trả `null`; nay vault logic tồn tại từ khi chain mock khởi tạo.
     expect(await mock.vaultStatus()).toMatchObject({
       address: MOCK_VAULT_ADDRESS,
       lockMode: 'UNSET',
@@ -85,7 +84,6 @@ describe('SC-07 — adapter rỗng, quyền và menu vault', () => {
     resetStoreCache();
     resetMockLedger();
     const allowed = await getVaultOverview({ chain: 'mock' });
-    // Trước BE-13 là `status: null`; nay là vault mock ở UNSET (QĐ-G).
     expect(allowed.ok && allowed.data).toMatchObject({
       status: { address: MOCK_VAULT_ADDRESS, lockMode: 'UNSET' },
       history: [],

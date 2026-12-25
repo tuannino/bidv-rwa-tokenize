@@ -7,23 +7,6 @@ import { getStore, getTokenRequestStore, resetMemoryStore, resetStoreCache } fro
 import { MOCK_VAULT_ADDRESS } from '@bidv/shared';
 import { addDays, todayVn } from '@/lib/bank/recall-phase';
 
-/**
- * BE-12 — LẬP–DUYỆT YÊU CẦU MINT / BURN.
- *
- * Mọi ca dùng chuỗi `mock` và bộ lưu trữ trong bộ nhớ, cùng lý do với `issuance-service.test.ts`.
- * Trần đọc từ dòng dự án khởi tạo (`WPT_TOTAL_SUPPLY`), không gõ lại số.
- *
- * Người thực hiện giả lập bằng hai biến: `DEMO_ROLE` (vai) và `DEMO_ACTOR` (mã tài khoản). Tách
- * hai biến là thứ cho ca 5 dựng được "cùng một người, đủ quyền duyệt" — điều bảng quyền một mình
- * không bao giờ cho phép.
- */
-
-/**
- * HF-05: vỏ bọc `@/lib/ledger` mặc định chuyển tiếp nguyên vẹn sang adapter thật. Bật `chainFault`
- * thì biên nhận trả PENDING / FAILED / ném lỗi, hoặc đọc tổng cung ném lỗi: các tình huống mà
- * chuỗi `mock` (luôn CONFIRMED ngay) không tự dựng được. Đếm số lần gửi Mint/Burn để chốt "đối
- * soát không bao giờ gửi giao dịch mới".
- */
 const chainFault = vi.hoisted(() => ({
   receipt: null as null | 'PENDING' | 'FAILED' | 'throw',
   tokenInfoThrows: false,
@@ -68,7 +51,6 @@ vi.mock('@/lib/ledger', async (importOriginal) => {
 });
 
 const CHAIN = 'mock';
-/** BE-13 QĐ-G: Mint đầu trên mock phải vào vault logic, không còn vào ví `NB001`. */
 const SPV = MOCK_VAULT_ADDRESS;
 const INVESTOR = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const CAP = BigInt(WPT_TOTAL_SUPPLY);
@@ -94,12 +76,6 @@ async function ledger() {
 
 const supply = async () => (await (await ledger()).tokenInfo()).totalSupply;
 
-/**
- * Phát hành thẳng một phần trần bằng Giao dịch viên — dựng nền "đã có ví SPV trên chuỗi".
- *
- * FE-22: đây là đường DỮ LIỆU THỬ, nên bật cờ `ENABLE_DEMO_TOKEN_MINT` đúng trong lúc dựng nền rồi
- * tắt — các ca bên dưới chạy như môi trường thật, nơi cờ tắt.
- */
 async function issueDirect(amount: bigint) {
   const { issueInitialSupply } = await import('@/lib/bank/issuance.service');
   const previous = { role: process.env.DEMO_ROLE, actor: process.env.DEMO_ACTOR };
@@ -130,7 +106,6 @@ const burnInput = (amount: bigint | string, burnSource: string) => ({
   reason: 'thu hồi phần chưa bán',
 });
 
-/** Lập một yêu cầu bằng Giao dịch viên, trả mã yêu cầu. */
 async function draft(input: Record<string, unknown>): Promise<string> {
   const { createTokenRequest } = await service();
   teller();
@@ -191,10 +166,6 @@ describe('BE-05: chặn duyệt Mint theo pha thu hồi', () => {
     expect((await getTokenRequestStore().findRequest(id))?.status).toBe('PENDING');
   });
 });
-
-// ===========================================================================
-//  Lập
-// ===========================================================================
 
 describe('ca 1 — lập yêu cầu vượt trần còn lại bị chặn, nêu đúng điều kiện trượt', () => {
   it('vượt trần: REQUEST_CHECK, fieldErrors chỉ có "cap", không ghi yêu cầu nào', async () => {
@@ -292,7 +263,6 @@ describe('ca 2 — yêu cầu đang chờ KHÔNG làm đổi tổng cung', () =>
 });
 
 describe('ca 6 — Burn theo toàn bộ nguồn cung bị chặn khi còn token lưu hành', () => {
-  /** Đưa token ra lưu hành bằng một lần chuyển thẳng qua ledger. */
   async function circulate(amount: bigint) {
     const l = await ledger();
     await l.whitelist(INVESTOR);
@@ -308,7 +278,6 @@ describe('ca 6 — Burn theo toàn bộ nguồn cung bị chặn khi còn token 
 
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    // FIX-02 QĐ-5: số 10 cũng khác tổng cung 1.000 nên điều kiện `fullSupply` trượt cùng lúc.
     expect(Object.keys(result.fieldErrors ?? {})).toEqual(['fullSupply', 'circulation']);
   });
 
@@ -335,10 +304,6 @@ describe('ca 6 — Burn theo toàn bộ nguồn cung bị chặn khi còn token 
     expect(Object.keys(result.fieldErrors ?? {})).toEqual(['undistributed']);
   });
 });
-
-// ===========================================================================
-//  Duyệt
-// ===========================================================================
 
 describe('ca 3 — duyệt thì tổng cung tăng đúng, mã giao dịch được ghi', () => {
   it('duyệt Mint: COMPLETED, người duyệt + mốc + mã giao dịch có mặt, tổng cung tăng đúng', async () => {
@@ -453,7 +418,6 @@ describe('ca 5 — người lập không duyệt được yêu cầu của chín
     await issueDirect(1000n);
     const id = await draft(mintInput(500n));
 
-    // Cùng người GDV001, nay mang vai Kiểm soát viên — đủ quyền `order:approve`.
     controller('GDV001');
     const approved = await approveTokenRequest({ chain: CHAIN, requestId: id });
     const rejected = await rejectTokenRequest({ chain: CHAIN, requestId: id, reason: 'tự huỷ' });
@@ -472,10 +436,6 @@ describe('ca 5 — người lập không duyệt được yêu cầu của chín
     ).toHaveLength(2);
   });
 });
-
-// ===========================================================================
-//  Hai đột biến của spec
-// ===========================================================================
 
 describe('đột biến 1 — hai lần duyệt đồng thời cùng một yêu cầu', () => {
   it('chỉ một lần tác động token: tổng cung tăng đúng một lần, một lần duyệt nhận REQUEST_STATE', async () => {
@@ -504,7 +464,6 @@ describe('đột biến 2 — điều kiện đổi giữa lúc lập và lúc d
     await issueDirect(1000n);
     const id = await draft(mintInput(500n));
 
-    // Giữa lúc lập và lúc duyệt, một lần phát hành khác ăn hết trần.
     await issueDirect(CAP - 1000n);
 
     controller();
@@ -524,17 +483,13 @@ describe('đột biến 2 — điều kiện đổi giữa lúc lập và lúc d
   });
 });
 
-// ===========================================================================
-//  Số việc đang chờ
-// ===========================================================================
-
 describe('ca 8 — số việc đang chờ đếm đúng theo vai', () => {
   it('Giao dịch viên đếm yêu cầu mình lập; Kiểm soát viên đếm yêu cầu người khác lập', async () => {
     const { countPendingWork, rejectTokenRequest } = await service();
     await issueDirect(1000n);
 
-    await draft(burnInput(10n, 'UNDISTRIBUTED')); // GDV001
-    await draft(mintInput(10n)); // GDV001
+    await draft(burnInput(10n, 'UNDISTRIBUTED'));
+    await draft(mintInput(10n));
     actAs('TELLER', 'GDV002');
     const { createTokenRequest } = await service();
     const other = await createTokenRequest(burnInput(20n, 'UNDISTRIBUTED'));
@@ -544,13 +499,11 @@ describe('ca 8 — số việc đang chờ đếm đúng theo vai', () => {
     expect(await countPendingWork('TELLER', 'GDV001')).toEqual({ draft: 2, approval: 0 });
     expect(await countPendingWork('TELLER', 'GDV002')).toEqual({ draft: 1, approval: 0 });
     expect(await countPendingWork('CONTROLLER', 'KSV001')).toEqual({ draft: 0, approval: 3 });
-    // Người lập mang vai duyệt: yêu cầu của chính mình không phải việc chờ mình duyệt.
     expect(await countPendingWork('CONTROLLER', 'GDV001')).toEqual({ draft: 0, approval: 1 });
     for (const role of ['INVESTOR', 'SELLER'] as const) {
       expect(await countPendingWork(role, 'X')).toEqual({ draft: 0, approval: 0 });
     }
 
-    // Đã xử lý thì không còn là việc chờ.
     controller();
     await rejectTokenRequest({ chain: CHAIN, requestId: other.data.request.id, reason: 'trùng' });
     expect(await countPendingWork('CONTROLLER', 'KSV001')).toEqual({ draft: 0, approval: 2 });
@@ -567,14 +520,9 @@ describe('ca 8 — số việc đang chờ đếm đúng theo vai', () => {
   });
 });
 
-// ===========================================================================
-//  HF-05: chưa có biên nhận thì chưa có kết cục; đối soát chốt theo biên nhận
-// ===========================================================================
-
 const audits = async () => getStore().listAudit({ limit: 500 });
 const successOf = async (action: string) =>
   (await audits()).filter((entry) => entry.action === action && entry.outcome === 'SUCCESS');
-/** Dòng `order:approve` SUCCESS do lượt CHỐT ghi: không tính dòng "đã gửi, chưa có biên nhận". */
 const finalizeApprovals = async (requestId: string) =>
   (await successOf('order:approve')).filter(
     (entry) => entry.target === requestId && !entry.detail?.includes('chưa có biên nhận'),
@@ -587,7 +535,6 @@ const project = async () => {
   return getProjectStore().findProject({ tokenSymbol: WPT_TOKEN_SYMBOL, chain: CHAIN });
 };
 
-/** Duyệt khi biên nhận còn PENDING: trả yêu cầu EXECUTING có mã giao dịch. */
 async function approvePending(id: string) {
   const { approveTokenRequest } = await service();
   controller();
@@ -709,7 +656,6 @@ describe('HF-05: đối soát yêu cầu đang thực hiện', () => {
   it('ca 4b: dòng Txn bị mất thì đối soát tạo đúng một dòng, không tạo trùng', async () => {
     const id = await draft(mintInput(700n));
     const txHash = await approvePending(id);
-    // Chỉ xoá sổ giao dịch, giữ yêu cầu: như tiến trình cũ chết trước khi ghi dòng `Txn`.
     const { memoryState } = await import('@/lib/store/memory.state');
     memoryState('txn', () => ({ txns: [] as unknown[], audit: [] as unknown[] })).txns.length = 0;
     expect(await txnsOf(txHash)).toHaveLength(0);

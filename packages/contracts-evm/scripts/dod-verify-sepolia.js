@@ -1,29 +1,4 @@
 const { wptSupplyCap } = require("../../shared/src/token-parameters.json");
-/**
- * LỚP 2 - NGHIỆM THU DoD TRÊN ETHEREUM TESTNET (SEPOLIA)
- *
- * Chạy chu kỳ nghiệp vụ THẬT trên Sepolia và in bằng chứng: số dư trước/sau,
- * hash giao dịch và link Etherscan cho từng bước. Đây là thứ dán vào checkpoint.
- *
- * Cách chạy (từ packages/contracts-evm):
- *   npx hardhat run scripts/dod-verify-sepolia.js --network sepolia
- *
- * Biến môi trường cần có:
- *   SEPOLIA_RPC_URL, PRIVATE_KEY                        (ví ngân hàng, có ETH test)
- *   ADDR_PROJECT_TOKEN, ADDR_VND_TOKEN,
- *   ADDR_PROFIT_DISTRIBUTOR, ADDR_REDEMPTION,
- *   ADDR_IDENTITY_REGISTRY, ADDR_MODULAR_COMPLIANCE,
- *   ADDR_ALLOW_ALL_MODULE                                (địa chỉ đã deploy)
- *   ADDR_ENERGY_ORACLE                                  (tùy chọn, để chạy nhánh oracle)
- *   INVESTOR_A, INVESTOR_B                               (địa chỉ ví nhà đầu tư)
- *
- * Cờ chọn luồng (mặc định chạy cả ba):
- *   ONLY=p4 | p7 | p12
- *
- * LƯU Ý: script này TIÊU ETH THẬT của testnet và thay đổi trạng thái on-chain.
- * Không chạy trên mạng chính. Không dùng script này trên bộ hợp đồng trình diễn có vault:
- * nhánh P4 cũ mint vào ví ngân hàng và sẽ khoá sai ví SPV vĩnh viễn.
- */
 const fs = require("fs");
 const path = require("path");
 const { ethers, network } = require("hardhat");
@@ -45,7 +20,6 @@ function head(t) {
   console.log(`\n${"=".repeat(72)}\n  ${t}\n${"=".repeat(72)}`);
 }
 
-/** Gửi giao dịch, chờ xác nhận, in link tra cứu. */
 async function send(label, txPromise) {
   step += 1;
   process.stdout.write(`  [${step}] ${label} ... `);
@@ -72,10 +46,6 @@ function assertEq(label, actual, expected) {
 
 const ADDRESSES_FILE = path.resolve(__dirname, "../../shared/src/addresses.json");
 
-/**
- * OP-05 QĐ-J (CH-7): chặn cứng trên bộ hợp đồng có vault, không xoá script. Chạy TRƯỚC khi lấy signer
- * hay gửi giao dịch: chain hiện tại có `SpvPaymentVault` trong address book thì từ chối.
- */
 function assertNoVaultSuite(chainId, book) {
   const record = Object.values(book.chains ?? {}).find((entry) => BigInt(entry.chainId) === BigInt(chainId));
   if (record?.contracts?.SpvPaymentVault) {
@@ -143,9 +113,6 @@ async function main() {
     await assertP4Ready(project);
   }
 
-  // =====================================================================
-  //  P4 - MINT
-  // =====================================================================
   if (!ONLY || ONLY === "p4") {
     head("P4 - PHÁT HÀNH WPT");
     const before = await project.balanceOf(investorA);
@@ -163,9 +130,6 @@ async function main() {
     assertEq("số dư WPT của A sau mint", await project.balanceOf(investorA), before + MINT);
   }
 
-  // =====================================================================
-  //  P7 - CHIA LỢI TỨC
-  // =====================================================================
   if (!ONLY || ONLY === "p7") {
     head("P7 - CHIA LỢI TỨC");
     const distributor = await ethers.getContractAt(
@@ -174,7 +138,6 @@ async function main() {
     );
     const distAddr = await distributor.getAddress();
 
-    // Điều kiện gate: distributor phải có SNAPSHOT_ROLE, thiếu là lỗi hay gặp nhất.
     const hasSnap = await project.hasRole(await project.SNAPSHOT_ROLE(), distAddr);
     assertEq("distributor có SNAPSHOT_ROLE", hasSnap, true);
 
@@ -203,13 +166,11 @@ async function main() {
       true
     );
 
-    // Ngân hàng chia hộ để không cần khóa của nhà đầu tư.
     const vndBeforeA = await payout.balanceOf(investorA);
     await send("chia hộ cho A", distributor.distributeTo(id, [investorA]));
     assertEq("VNDB của A sau khi nhận", await payout.balanceOf(investorA), vndBeforeA + entA);
     assertEq("A đã được đánh dấu đã nhận", await distributor.hasClaimed(id, investorA), true);
 
-    // Nhánh oracle (tùy chọn)
     if (process.env.ADDR_ENERGY_ORACLE) {
       head("P7 - NHÁNH ORACLE SẢN LƯỢNG");
       const oracle = await ethers.getContractAt("EnergyOracle", process.env.ADDR_ENERGY_ORACLE);
@@ -227,9 +188,6 @@ async function main() {
     }
   }
 
-  // =====================================================================
-  //  P12 - TẤT TOÁN
-  // =====================================================================
   if (!ONLY || ONLY === "p12") {
     head("P12 - TẤT TOÁN");
     const redemption = await ethers.getContractAt("Redemption", need("ADDR_REDEMPTION"));
@@ -254,8 +212,6 @@ async function main() {
     }
     assertEq("thanh khoản đủ cho lần tất toán", (await payout.balanceOf(redAddr)) >= quote, true);
 
-    // Bản EVM cần approve WPT vì redeem dùng burnFrom.
-    // Ví ngân hàng tự tất toán để không cần khóa của nhà đầu tư.
     const wptBank = await project.balanceOf(bank.address);
     if (wptBank < REDEEM) {
       if (!(await registry.isVerified(bank.address))) {
@@ -274,7 +230,6 @@ async function main() {
     assertEq("VNDB nhận về đúng quote", (await payout.balanceOf(bank.address)) - vndBefore, quote);
   }
 
-  // =====================================================================
   head("TỔNG KẾT NGHIỆM THU");
   const failed = results.filter((r) => r.ok === false);
   const txs = results.filter((r) => r.hash);

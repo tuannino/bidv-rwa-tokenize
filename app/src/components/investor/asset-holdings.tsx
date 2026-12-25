@@ -3,11 +3,6 @@ import { Badge } from '@/components/ui/badge';
 import type { PortfolioView } from '@/lib/bank/portfolio.service';
 import { recallNoticeText } from '@/components/recall/gates';
 
-/**
- * Phần số liệu của hộp "Tài sản đã đầu tư" (FE-UX-04a QĐ-5): dời nguyên văn nhánh `data` từ `asset-summary.tsx`.
- * Chỉ nhận dữ liệu, không gọi action, không có state hay effect.
- */
-
 const nf = (value: string) => {
   try {
     return BigInt(value).toLocaleString('vi-VN');
@@ -35,7 +30,6 @@ export function AssetHoldings({ data }: { data: PortfolioView }) {
         <div className="tabular-nums text-5xl font-semibold tracking-tight">{nf(data.balance)}</div>
       </div>
 
-      {/* Hai ô cạnh nhau từ 640 px: giá trị quy đổi; trạng thái tuân thủ và ví. */}
       <div className="grid gap-3 min-[640px]:grid-cols-2">
         <div className="space-y-1 rounded-[18px] bg-muted p-4">
           <div className="space-y-1">
@@ -44,10 +38,6 @@ export function AssetHoldings({ data }: { data: PortfolioView }) {
               {nf(data.valueVnd)} ₫
             </span>
           </div>
-          {/*
-            Ghi rõ đây KHÔNG phải giá thị trường: hệ thống chưa có thị trường thứ cấp nên
-            không có giá giao dịch. Trình bày như định giá là sai bản chất.
-          */}
           <p className="text-xs text-muted-foreground">
             Quy đổi theo giá phát hành {nf(data.issuePriceVnd)} ₫/
             {data.token.symbol}. Chưa có thị trường thứ cấp nên đây không phải giá giao dịch.
@@ -65,7 +55,6 @@ export function AssetHoldings({ data }: { data: PortfolioView }) {
         </div>
       </div>
 
-      {/* FIX-04 F1: số dư VNDB đọc cùng lời gọi; đọc lỗi thì chỉ dòng này báo, hộp vẫn hiện. */}
       <div className="flex items-baseline justify-between gap-3 border-t border-border pt-3">
         <span className="text-sm text-muted-foreground">Số dư VNDB</span>
         {data.paymentBalance === null ? (

@@ -8,18 +8,12 @@ import { SellerOverviewBody } from '@/components/seller/seller-overview-body';
 import { WITHDRAW_STATUS_LABELS, WITHDRAW_STATUS_TONES } from '@/components/seller/labels';
 import type { SellerOverviewView, SellerWithdrawPolicy } from '@/lib/bank/seller.service';
 
-/**
- * FE-UX-05a (design mục 3): số lời gọi action, effect của `/seller`, `/seller/transactions` (QĐ-2), biểu thức khoá
- * nguyên văn (QĐ-1), `format.ts`, `SellerOverviewBody` dựng bằng `renderToStaticMarkup` với dữ liệu giả, bảng sắc lệnh rút.
- */
-
 const read = (file: string) => readFileSync(join(__dirname, '..', 'src/components', file), 'utf8');
 const count = (source: string, needle: string) => source.split(needle).length - 1;
 const OVERVIEW = 'pages/seller-overview.tsx';
 const TRANSACTIONS = 'pages/seller-transactions.tsx';
 const BODY = 'seller/seller-overview-body.tsx';
 const FORMAT = 'seller/format.ts';
-/** Hook đọc tổng quan, nhãn và sắc lệnh rút tách khỏi hai trang để `/seller/withdraw` không kéo cả trang (QĐ-9, Supervisor duyệt). */
 const HOOK = 'seller/use-seller-overview.ts';
 const LABELS = 'seller/labels.ts';
 const WITHDRAW = 'pages/seller-withdraw.tsx';
@@ -152,9 +146,7 @@ const overview = (): SellerOverviewView => ({
 });
 const body = (data: SellerOverviewView) => renderToStaticMarkup(createElement(SellerOverviewBody, { data }));
 const text = (html: string) => html.replace(/<[^>]+>/g, '');
-/** Khối `[data-kpi]` thứ `i` (theo thứ tự trong HTML) kèm thẻ mở của cha trực tiếp. */
 const kpis = (html: string) => [...html.matchAll(/(<div[^>]*>)<div data-kpi=""[^>]*data-tone="([^"]+)"[^>]*>(.*?)<\/div><\/div>/g)];
-/** Thẻ mở của ô `Stat` có nhãn `label`. */
 const stat = (html: string, label: string) => html.match(new RegExp(`<div class="([^"]*)"><p[^>]*>${label}</p>`))![1];
 
 describe('FE-UX-05a nhóm 3: SellerOverviewBody', () => {

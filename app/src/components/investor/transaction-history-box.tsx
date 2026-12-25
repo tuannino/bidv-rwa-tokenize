@@ -13,25 +13,15 @@ import { OnChainBadge } from './mock-badge';
 import { WalletNotBoundNotice } from './wallet-not-bound-notice';
 import { TransactionTable } from './transaction-table';
 
-/**
- * Hộp 3 — LỊCH SỬ GIAO DỊCH của ví đang kết nối.
- *
- * Lọc theo ví do TẦNG NGHIỆP VỤ làm (`portfolio.service` truyền `wallet` xuống store), không
- * phải ở đây. Component cố tình KHÔNG có bước `.filter()` nào: nếu giao diện tự lọc thì lời gọi
- * server vẫn mang về dữ liệu ví khác, và bất kỳ chỗ nào quên lọc là rò dữ liệu.
- */
-
 export function TransactionHistoryBox() {
   const { address, isConnected } = useAccount();
   const { chain } = useSelectedChain();
 
-  /** Khoá = chain + ví. "Đang tải" suy ra từ khoá cũ, không dùng setState đồng bộ trong effect. */
   const requestKey = `${chain}|${address ?? ''}`;
   const [loaded, setLoaded] = useState<{
     key: string;
     rows: TxnView[];
     error: string | null;
-    /** FIX-01 E1: máy chủ trả `WALLET_NOT_BOUND`, không có giao dịch của ví này. */
     notBound: boolean;
   } | null>(null);
 
@@ -87,7 +77,6 @@ export function TransactionHistoryBox() {
         ) : error ? (
           <Alert tone="bad">{error}</Alert>
         ) : rows.length === 0 ? (
-          /* R7.4: trạng thái rỗng tử tế, không để khoảng trống. */
           <EmptyState icon={<History />}>
             <p className="font-medium text-foreground">Chưa có giao dịch nào</p>
             <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">

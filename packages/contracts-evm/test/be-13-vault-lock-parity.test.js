@@ -3,11 +3,6 @@ const { ethers } = require("hardhat");
 const { deploySpecFixture, whitelist } = require("./helpers/spec-fixture");
 const table = require("./fixtures/be13-vault-lock-table.json");
 
-/**
- * BE-13 QĐ-G: chạy bảng số khoá dùng chung trên hợp đồng thật. Vault mock và hàm thuần của app
- * (`app/test/be-13-mock-vault.test.ts`) chạy CÙNG bảng; ba nơi khớp số sau từng bước thì mock
- * không thể dễ tính hơn hợp đồng. Không sửa `SpvPaymentVault`.
- */
 const LOCK_MODES = { FIXED: 1, PERCENT: 2 };
 
 async function deployVault() {

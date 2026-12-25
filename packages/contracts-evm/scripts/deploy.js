@@ -1,14 +1,4 @@
 const { wptIssuePriceVnd, wptSupplyCap } = require("../../shared/src/token-parameters.json");
-// Triển khai bộ hợp đồng RWA ĐIỆN GIÓ + xuất địa chỉ/ABI sang packages/shared.
-//
-//   npx hardhat run scripts/deploy.js --network localhost
-//
-// Sau khi deploy, script ghi:
-//   packages/shared/src/addresses.json        <- MỘT nguồn sự thật về địa chỉ (web đọc)
-//   packages/shared/generated/<Name>.abi.json <- ABI đầy đủ, CHỈ để test đối chiếu (không ship lên web)
-//
-// Thứ tự deploy KHÔNG được đổi tuỳ tiện: địa chỉ hardhat-local là tất định theo nonce,
-// và addresses.json cho hardhat-local được commit dựa trên thứ tự này.
 const fs = require("fs");
 const path = require("path");
 const { ethers, network, artifacts } = require("hardhat");
@@ -17,13 +7,11 @@ const SHARED_DIR = path.resolve(__dirname, "../../shared");
 const ADDRESSES_FILE = path.join(SHARED_DIR, "src/addresses.json");
 const GENERATED_ABI_DIR = path.join(SHARED_DIR, "generated");
 
-/** Map chainId -> ChainKey của app (xem packages/shared/src/types.ts). */
 function chainKeyFor(chainId) {
   if (chainId === 31337n || chainId === 1337n) return "hardhat-local";
   return "evm";
 }
 
-/** Xuất ABI đầy đủ (không bytecode) để test đối chiếu với ABI tối giản. */
 async function exportAbi(contractName) {
   const artifact = await artifacts.readArtifact(contractName);
   fs.mkdirSync(GENERATED_ABI_DIR, { recursive: true });
@@ -34,7 +22,6 @@ async function exportAbi(contractName) {
   );
 }
 
-/** Cấp tường minh hai vai mà ISigner của ứng dụng cần cho luồng Mint/Burn. */
 async function ensureApplicationSignerRole(token, roleName, account) {
   const role = await token[roleName]();
   if (!(await token.hasRole(role, account))) {
@@ -42,20 +29,12 @@ async function ensureApplicationSignerRole(token, roleName, account) {
   }
 }
 
-/**
- * Ghi addresses.json, GIỮ LẠI các chain khác đã có trong file.
- *
- * CHỈ ghi khi chainId, người triển khai hoặc địa chỉ đổi (OP-03). Triển khai lại lên nút
- * hardhat mới cho đúng địa chỉ cũ thì không ghi: chỉ `deployedAt` đổi, mà ghi vì nó là làm
- * bẩn cây làm việc mỗi lần dựng chuỗi. Trả về true nếu đã ghi.
- */
 function writeAddresses(chainKey, record) {
   let book = { _comment: "", chains: {} };
   if (fs.existsSync(ADDRESSES_FILE)) {
     try {
       book = JSON.parse(fs.readFileSync(ADDRESSES_FILE, "utf8"));
     } catch {
-      /* file hỏng thì ghi lại từ đầu */
     }
   }
   const { deployedAt: _old, ...previous } = book.chains?.[chainKey] ?? {};
@@ -74,14 +53,13 @@ function writeAddresses(chainKey, record) {
 
 async function main() {
   const [deployer] = await ethers.getSigners();
-  const admin = deployer.address; // ngân hàng = admin + minter + agent + snapshot + pauser
+  const admin = deployer.address;
   const { chainId } = await ethers.provider.getNetwork();
   const chainKey = chainKeyFor(chainId);
 
   console.log(`Mạng: ${network.name} (chainId=${chainId}) -> chainKey="${chainKey}"`);
   console.log(`Người triển khai (ngân hàng): ${admin}`);
 
-  // 1) Token — chủ đề ĐIỆN GIÓ. Ký hiệu WPT = Wind Power Token (docs/SPEC.md §1), decimals = 0.
   const wpt = await ethers.deployContract("ProjectToken", [
     "Wind Power Token",
     "WPT",
@@ -96,7 +74,6 @@ async function main() {
   const vnd = await ethers.deployContract("VNDToken", [admin]);
   await vnd.waitForDeployment();
 
-  // 2) Nghiệp vụ (chưa dùng ở P1, deploy sẵn cho P2/P3)
   const distributor = await ethers.deployContract("ProfitDistributor", [
     await wpt.getAddress(),
     await vnd.getAddress(),
@@ -104,7 +81,7 @@ async function main() {
   ]);
   await distributor.waitForDeployment();
 
-  const rate = 1_000_000n; // 1 WPT = 1.000.000 VNDB
+  const rate = 1_000_000n;
   const redemption = await ethers.deployContract("Redemption", [
     await wpt.getAddress(),
     await vnd.getAddress(),
@@ -113,8 +90,6 @@ async function main() {
   ]);
   await redemption.waitForDeployment();
 
-  // 3) ERC-3643 PoC. BẮT BUỘC đặt sau bốn hợp đồng cũ để địa chỉ tất định
-  // ProjectToken/VNDToken/ProfitDistributor/Redemption không đổi.
   const identityRegistry = await ethers.deployContract("IdentityRegistry", [admin]);
   await identityRegistry.waitForDeployment();
 
@@ -124,7 +99,6 @@ async function main() {
   const allowAllModule = await ethers.deployContract("AllowAllModule");
   await allowAllModule.waitForDeployment();
 
-  // 4) Vault luôn triển khai sau bảy hợp đồng cũ để giữ nguyên địa chỉ tất định của chúng.
   const vault = await ethers.deployContract("SpvPaymentVault", [
     await wpt.getAddress(),
     await vnd.getAddress(),
@@ -132,7 +106,6 @@ async function main() {
   ]);
   await vault.waitForDeployment();
 
-  // 5) Matcher thứ chín: đặt ngay sau vault để giữ nguyên tám địa chỉ trước.
   const settlement = await ethers.deployContract("OrderSettlement", [
     await vault.getAddress(),
     admin,
@@ -155,7 +128,6 @@ async function main() {
     await (await settlement.grantRole(await settlement[roleName](), admin)).wait();
   }
 
-  // 5) Distributor cần chốt snapshot trên WPT
   const SNAPSHOT_ROLE = await wpt.SNAPSHOT_ROLE();
   await (await wpt.grantRole(SNAPSHOT_ROLE, await distributor.getAddress())).wait();
   await ensureApplicationSignerRole(wpt, "MINTER_ROLE", admin);
@@ -173,7 +145,6 @@ async function main() {
     OrderSettlement: await settlement.getAddress(),
   };
 
-  // 6) Xuất sang packages/shared
   const written = writeAddresses(chainKey, {
     chainId: Number(chainId),
     deployer: admin,

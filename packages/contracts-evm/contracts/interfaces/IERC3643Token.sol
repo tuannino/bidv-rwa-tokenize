@@ -4,12 +4,6 @@ pragma solidity ^0.8.20;
 import {IIdentityRegistry} from "./IIdentityRegistry.sol";
 import {IERC3643Compliance} from "./IERC3643Compliance.sol";
 
-/**
- * @dev Local subset of T-REX v4.1.6 IToken.
- * Source: package tokenysolutions/t-rex, contracts/token/IToken.sol (pragma 0.8.17).
- * Unsupported by this PoC: recoveryAddress, batchMint, batchBurn, setName,
- * setSymbol and the ONCHAINID identity/claim stack.
- */
 interface IERC3643Token {
     event IdentityRegistryAdded(address indexed _identityRegistry);
     event ComplianceAdded(address indexed _compliance);

@@ -11,7 +11,6 @@ interface ReadTrace {
 }
 const context = new AsyncLocalStorage<ReadTrace>();
 
-/** Không nhận URL, SQL, tham số, error.message hoặc dữ liệu người dùng vào log. */
 function emit(trace: ReadTrace, stage: string, state: string, started: number, error?: unknown) {
   if (!trace.enabled) return;
   const code = (error as { code?: unknown } | null)?.code;
@@ -19,7 +18,6 @@ function emit(trace: ReadTrace, stage: string, state: string, started: number, e
     event: 'op06.read', id: trace.id, stage, state,
     ms: Math.round(performance.now() - started),
     elapsedMs: Math.round(performance.now() - trace.started),
-    // Chỉ SQLSTATE chuẩn, không ghi nội dung exception có thể chứa credential.
     ...(typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? { code } : {}),
   }));
 }
